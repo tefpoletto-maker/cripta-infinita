@@ -1,0 +1,858 @@
+// 5 Novas Classes Jogaveis (V8):
+// - Bruxo (Familiar / Maldicao -> Necromante / Warlock)
+// - Explorador (Armadilhas / Tiro Critico -> Cacador / Patrulheiro)
+// - Druida (Natureza / Animismo -> Xama / Guardiao Espiritual)
+// - Clerigo (Exorcista / Benzedeiro -> Sacerdote / Inquisidor)
+// - Campones (Classe Desafio especial: 5 Oficios em escada Nv.1-5, 20 escolhas livres!)
+
+export const EXTRA_HERO_CLASSES = [
+  // ==========================================
+  // CLASSE 4: BRUXO (Desbloqueavel)
+  // ==========================================
+  {
+    id: 'bruxo',
+    name: 'Bruxo',
+    sprite: 'warlock_base',
+    unlock: { mode: 'paid_or_souls', soulsCost: 450, priceLabel: 'R$ 6,90' },
+    role: 'Pactos sombrios, familiares e maldicoes (tecnica)',
+    stats: { hp: 46, mp: 46, atk: 8, def: 1, crit: 0.09, dodge: 0.05 },
+    baseSkill: {
+      id: 'bx_base', name: 'Seta Sombria', mp: 0, type: 'attack_regen', category: 'magic',
+      attackType: 'weapon', targetMode: 'single', mult: 0.90, mpGain: 6,
+      desc: 'Disparo oculto que restaura 6 MP. Usa o tipo da Arma equipada.',
+    },
+    branches: {
+      A: {
+        id: 'A', name: 'Evocacao (Familiar)', tag: 'Aliados Sombrios',
+        desc: 'Invoca Familiares e mortos-vivos com barra de vida para lutar e absorver dano.',
+        nodes: {
+          1: {
+            name: 'Invocar Diabrete', kind: 'active_passive',
+            summary: 'Ativa (Evoca Diabrete de Fogo) + Passiva (+15% HP em Evocacoes).',
+            passiveBonus: { summonHpPct: 0.15 },
+            skill: {
+              id: 'bx_a1', name: 'Invocar Diabrete', mp: 14, type: 'summon_custom', category: 'magic',
+              attackType: 'fire', targetMode: 'self', summonKind: 'imp',
+              desc: 'Invoca um Diabrete de Fogo com barra de vida que ataca todo turno.',
+            },
+          },
+          3: { name: 'Laco Sombrio', kind: 'passive', summary: 'Evocacoes ganham +30% ATQ e voce sofre 12% menos dano com aliado vivo.', passiveBonus: { summonPower: 0.30 }, flag: 'bx_link' },
+          5: {
+            name: 'Erguer Esqueleto', kind: 'active',
+            summary: 'Ativa (Evoca Esqueleto Maldito resistente + +12 Barreira).',
+            skill: {
+              id: 'bx_a5', name: 'Erguer Esqueleto', mp: 14, type: 'summon_custom', category: 'magic',
+              attackType: 'cursed', targetMode: 'self', summonKind: 'skeleton', shieldBase: 12,
+              desc: 'Invoca Esqueleto Maldito tanque que atrai ataques inimigos.',
+            },
+          },
+          7: { name: 'Pacto das Legioes', kind: 'passive', summary: 'Evocacoes ganham +35% HP Maximo e curam 10% do dano delas ao Bruxo.', passiveBonus: { summonHpPct: 0.35 }, flag: 'bx_summon_leech' },
+          9: { name: 'Senhor dos Familiares', kind: 'capstone', summary: 'Estrela: +20 MP Max e evocacoes causam +35% dano.', passiveBonus: { maxMp: 20, summonPower: 0.35 } },
+        },
+      },
+      B: {
+        id: 'B', name: 'Maldicao (Debuffs)', tag: 'Pragas e Corrupcao',
+        desc: 'Empilha Veneno, Queimadura, Sangramento e Gelo para corroer grupos inteiros.',
+        nodes: {
+          1: {
+            name: 'Praga Maldita', kind: 'active_passive',
+            summary: 'Ativa (Maldito, 2 Alvos + Veneno e Gelo) + Passiva (+25% dano de Veneno).',
+            passiveBonus: { poisonPower: 0.25 },
+            skill: {
+              id: 'bx_b1', name: 'Praga Maldita', mp: 11, type: 'curse_wave', category: 'magic',
+              attackType: 'cursed', targetMode: 'multi2', mult: 1.12,
+              desc: 'Amaldicoa ate 2 inimigos aplicando Veneno e Congelamento.',
+            },
+          },
+          3: { name: 'Agonia Persistente', kind: 'passive', summary: 'Queimadura, Veneno e Sangramento causam +35% dano.', passiveBonus: { poisonPower: 0.35, burnPower: 0.35, bleedPower: 0.35 } },
+          5: {
+            name: 'Detonar Maldicao', kind: 'active',
+            summary: 'Ativa (Maldito, TODOS): causa dano extra para cada penalidade ativa nos alvos.',
+            skill: {
+              id: 'bx_b5', name: 'Detonar Maldicao', mp: 16, type: 'curse_detonate', category: 'magic',
+              attackType: 'cursed', targetMode: 'all', mult: 1.05,
+              desc: 'Atinge TODOS os inimigos com +40% dano por debuff ativo em cada um.',
+            },
+          },
+          7: { name: 'Olho do Tormento', kind: 'passive', summary: 'Inimigos com 2+ penalidades sofrem +25% dano de todas as fontes.', flag: 'bx_torment' },
+          9: { name: 'Maldicao Suprema', kind: 'capstone', summary: 'Estrela: +4 ATQ e ataques basicos aplicam Veneno e Queimadura.', passiveBonus: { atk: 4 }, flag: 'bx_basic_curse' },
+        },
+      },
+    },
+    prestiges: {
+      necromancer: {
+        id: 'necromancer', name: 'Necromante', sprite: 'necromancer',
+        tag: 'Esqueletos, Zumbis e Dreno de Vida',
+        desc: 'Mestre dos mortos-vivos com alta sustentacao sugando vida e mantendo exercito de esqueletos e zumbis.',
+        modSummary: 'Magias ganham [Dreno] (recuperam 10% do dano como Vida) e chance de erguer Zumbi.',
+        passiveName: 'Colheita de Almas',
+        passiveDesc: '+10% Roubo de Vida e +10 HP ao derrotar qualquer inimigo.',
+        passiveBonus: { lifesteal: 0.10, postCombatHeal: 10, maxHp: 14 },
+        skillMods: { magic: { tag: 'Dreno', minorHealPct: 0.10, necroRaise: true } },
+        nodes: {
+          11: {
+            name: 'Sifao Necrotico', kind: 'active',
+            summary: 'Ativa (Maldito, 2 Alvos): drena 35% do dano como Vida e evoca Zumbi resistente.',
+            skill: {
+              id: 'nc_11', name: 'Sifao Necrotico', mp: 16, type: 'necro_siphon', category: 'magic',
+              attackType: 'cursed', targetMode: 'multi2', mult: 1.35, summonKind: 'zombie',
+              desc: 'Suga vida de ate 2 alvos (cura 35% do dano) e ergue um Zumbi.',
+            },
+          },
+          13: { name: 'Ossos Reforcados', kind: 'passive', summary: 'Mortos-vivos ganham +45% HP e +30% ATQ.', passiveBonus: { summonHpPct: 0.45, summonPower: 0.30 } },
+          15: { name: 'Pacto Funebre', kind: 'passive', summary: 'Ao receber cura, gera metade do valor em Barreira.', flag: 'nc_overheal_shield' },
+          17: { name: 'Toque da Tumba', kind: 'passive', summary: '+20% dano em habilidades e +10% Roubo de Vida.', passiveBonus: { skillDmgPct: 0.20, lifesteal: 0.10 } },
+          19: { name: 'Lorde Lich', kind: 'passive', summary: '+26 HP Max, +24 MP Max e +6 MP por turno.', passiveBonus: { maxHp: 26, maxMp: 24, turnMpRegen: 6 } },
+          20: {
+            name: 'Exercito dos Mortos', kind: 'ultimate',
+            summary: 'ULTIMATE (Maldito, TODOS): ergue 2 Mortos-Vivos e drena vida de TODOS os inimigos!',
+            ultimate: {
+              id: 'nc_ult', name: 'Exercito dos Mortos', mp: 24, cooldown: 3, type: 'necro_ult',
+              attackType: 'cursed', targetMode: 'all', mult: 2.15,
+              desc: 'Invoca Esqueleto + Zumbi e drena vida de TODOS os oponentes.',
+            },
+          },
+        },
+      },
+      warlock: {
+        id: 'warlock', name: 'Warlock', sprite: 'warlock',
+        tag: 'Pacto de Sangue, Risco Alto e Sacrificio',
+        desc: 'Paga propria vida e se deixa vulneravel para liberar poder brutal, e sacrifica evocacoes para explodir ou curar.',
+        modSummary: 'Magias ganham [Pacto]: +30% dano e perfuracao, custando 6% de HP atual.',
+        passiveName: 'Preco do Abismo',
+        passiveDesc: '+25% dano bruto e +12% Critico. Quanto menor sua Vida, maior o dano.',
+        passiveBonus: { skillDmgPct: 0.25, crit: 0.12, atk: 4 },
+        skillMods: { magic: { tag: 'Pacto', bloodPricePct: 0.06, bonusMult: 0.25, pierceBonus: 0.3 } },
+        nodes: {
+          11: {
+            name: 'Sacrificio Infernal', kind: 'active',
+            summary: 'Ativa (Fogo, TODOS): explode 1 evocacao viva causando dano massivo em TODOS (ou evoca Diabrete se nao houver).',
+            skill: {
+              id: 'wl_11', name: 'Sacrificio Infernal', mp: 14, type: 'warlock_explode', category: 'magic',
+              attackType: 'fire', targetMode: 'all', mult: 2.1,
+              desc: 'Sacrifica 1 evocacao para explodir TODOS os inimigos com Fogo e Queimadura!',
+            },
+          },
+          13: {
+            name: 'Devorar Familiar', kind: 'active',
+            summary: 'Ativa (Proprio): sacrifica 1 evocacao para curar 45% HP + +20 MP e ganhar Furia.',
+            skill: {
+              id: 'wl_13', name: 'Devorar Familiar', mp: 8, type: 'warlock_consume', category: 'magic',
+              attackType: 'cursed', targetMode: 'self',
+              desc: 'Consome 1 evocacao viva para recuperar 45% HP, +20 MP e +30% ATQ no proximo golpe.',
+            },
+          },
+          15: { name: 'Dor em Poder', kind: 'passive', summary: 'Pagar vida ou sofrer debuff concede +35% ATQ no proximo turno.', flag: 'wl_pain_power' },
+          17: { name: 'Chama do Caos', kind: 'passive', summary: 'Aplica Queimadura em si (1t) ao usar Pacto, mas +40% dano critico.', passiveBonus: { critMultBonus: 0.40 }, flag: 'wl_chaos_burn' },
+          19: { name: 'Avatar Abissal', kind: 'passive', summary: '+8 ATQ, +15% Critico e +20 MP Maximo.', passiveBonus: { atk: 8, crit: 0.15, maxMp: 20 } },
+          20: {
+            name: 'Apocalipse de Sangue', kind: 'ultimate',
+            summary: 'ULTIMATE (Fogo, TODOS): sacrifica 20% HP e todas evocacoes em explosao cataclismica!',
+            ultimate: {
+              id: 'wl_ult', name: 'Apocalipse de Sangue', mp: 22, cooldown: 3, type: 'warlock_ult',
+              attackType: 'fire', targetMode: 'all', mult: 3.1,
+              desc: 'Paga sangue (e explode evocacoes extras) causando dano colossal em TODOS!',
+            },
+          },
+        },
+      },
+    },
+  },
+
+  // ==========================================
+  // CLASSE 5: EXPLORADOR (Desbloqueavel)
+  // ==========================================
+  {
+    id: 'ranger',
+    name: 'Explorador',
+    sprite: 'ranger',
+    unlock: { mode: 'paid_or_souls', soulsCost: 450, priceLabel: 'R$ 6,90' },
+    role: 'Armadilhas taticas, tiros multiplos e companheiro animal',
+    stats: { hp: 56, mp: 42, atk: 9, def: 2, crit: 0.14, dodge: 0.11 },
+    baseSkill: {
+      id: 'rn_base', name: 'Disparo Preciso', mp: 0, type: 'attack', category: 'physical',
+      attackType: 'weapon', targetMode: 'single', mult: 1.0, bonusCrit: 0.08,
+      desc: 'Flecha certeira sem custo de mana. Usa o tipo da Arma (ou Municao ativa).',
+    },
+    branches: {
+      A: {
+        id: 'A', name: 'Armadilhas', tag: 'Debuff, Stun e Elemental',
+        desc: 'Domina o terreno com armadilhas de Fogo, Gelo, Terra e atordoamento em area.',
+        nodes: {
+          1: {
+            name: 'Armadilha de Espinhos', kind: 'active_passive',
+            summary: 'Ativa (Terra, 2 Alvos + Stun/Sangra) + Passiva (+2 DEF, +10 MP Max).',
+            passiveBonus: { def: 2, maxMp: 10 },
+            skill: {
+              id: 'rn_a1', name: 'Armadilha de Espinhos', mp: 10, type: 'heavy_stun', category: 'physical',
+              attackType: 'earth', targetMode: 'multi2', mult: 1.15, stunChance: 0.55, applyBleed: 2,
+              desc: 'Prende ate 2 inimigos em armadilha de Terra com chance de Stun e Sangramento.',
+            },
+          },
+          3: { name: 'Mecanismo Elemental', kind: 'passive', summary: 'Armadilhas e habilidades causam +22% dano e aplicam Congelamento.', passiveBonus: { skillDmgPct: 0.22 }, flag: 'rn_trap_chill' },
+          5: {
+            name: 'Mina Elemental', kind: 'active',
+            summary: 'Ativa (Fogo, TODOS): detona armadilha ignea queimando TODOS os inimigos.',
+            skill: {
+              id: 'rn_a5', name: 'Mina Elemental', mp: 15, type: 'burn', category: 'physical',
+              attackType: 'fire', targetMode: 'all', mult: 1.28,
+              desc: 'Explode armadilha de Fogo em TODOS os inimigos aplicando Queimadura.',
+            },
+          },
+          7: { name: 'Campo Minado', kind: 'passive', summary: 'Comeca todo combate com +14 Barreira e inimigos sofrem +20% dano se tiverem debuff.', passiveBonus: { startShield: 14, comboBonus: 0.20 } },
+          9: { name: 'Engenheiro de Caca', kind: 'capstone', summary: 'Estrela: -2 custo de MP e +12% Esquiva.', passiveBonus: { mpDiscount: 2, dodge: 0.12 } },
+        },
+      },
+      B: {
+        id: 'B', name: 'Tiro Critico', tag: 'Sangramento e Multi-Ataques',
+        desc: 'Rajadas de flechas no mesmo turno com sangramento e criticos letais.',
+        nodes: {
+          1: {
+            name: 'Rajada Dupla', kind: 'active_passive',
+            summary: 'Ativa (2 Flechas + Sangramento) + Passiva (+8% Critico).',
+            passiveBonus: { crit: 0.08 },
+            skill: {
+              id: 'rn_b1', name: 'Rajada Dupla', mp: 10, type: 'multi', category: 'physical',
+              attackType: 'weapon', targetMode: 'multi2', hits: 2, mult: 0.85, applyBleed: 2,
+              desc: 'Dispara 2 flechas velozes que aplicam Sangramento.',
+            },
+          },
+          3: { name: 'Flecha Farpada', kind: 'passive', summary: 'Sangramento causa +50% dano e +10% Critico.', passiveBonus: { bleedPower: 0.50, crit: 0.10 } },
+          5: {
+            name: 'Chuva de Flechas', kind: 'active',
+            summary: 'Ativa (TODOS): 2 saraivadas de flechas atingindo todos os inimigos.',
+            skill: {
+              id: 'rn_b5', name: 'Chuva de Flechas', mp: 15, type: 'multi', category: 'physical',
+              attackType: 'weapon', targetMode: 'all', hits: 2, mult: 0.72, bonusCrit: 0.15,
+              desc: 'Saraivada critica que acerta TODOS os inimigos no mesmo turno.',
+            },
+          },
+          7: { name: 'Olho de Falcao', kind: 'passive', summary: 'Multiplicador de critico +0.35x e perfura 30% da defesa.', passiveBonus: { critMultBonus: 0.35, armorPierce: 0.30 } },
+          9: { name: 'Atirador Implacavel', kind: 'capstone', summary: 'Estrela: +14% Critico e criticos recuperam 6 MP.', passiveBonus: { crit: 0.14 }, flag: 'rg_crit_mp' },
+        },
+      },
+    },
+    prestiges: {
+      hunter: {
+        id: 'hunter', name: 'Cacador', sprite: 'hunter',
+        tag: 'Municao Elemental Seletiva + Armadilhas + Lobo',
+        desc: 'Alterna o tipo elemental das flechas (Fogo/Agua/Raio/Veneno) contra cada alvo, arma mais armadilhas e chama Lobo.',
+        modSummary: 'Ataques usam a Municao Elemental selecionada e liberam Companheiro Lobo.',
+        passiveName: 'Mestre da Caca',
+        passiveDesc: 'Comeca todo combate com Lobo aliado e +20% dano em ataques Super Efetivos (1,5x).',
+        passiveBonus: { atk: 3, crit: 0.08 },
+        flag: 'hunter_start_wolf',
+        skillMods: { attack: { tag: 'Municao', usesHunterAmmo: true } },
+        nodes: {
+          11: {
+            name: 'Trocar Municao', kind: 'active',
+            summary: 'Ativa (0 MP): alterna o tipo dos disparos entre Fogo, Agua/Gelo, Raio e Veneno + dispara!',
+            skill: {
+              id: 'ht_11', name: 'Flecha Elemental', mp: 6, type: 'hunter_cycle_ammo', category: 'physical',
+              attackType: 'fire', targetMode: 'single', mult: 1.35,
+              desc: 'Gira sua municao (Fogo > Agua > Raio > Veneno) e atira no alvo selecionado!',
+            },
+          },
+          13: { name: 'Armadilheiro Nato', kind: 'passive', summary: 'Habilidades aplicam Stun (25%) e +25% dano em armadilhas.', passiveBonus: { skillDmgPct: 0.25 }, flag: 'ht_trap_master' },
+          15: {
+            name: 'Rede de Armadilhas', kind: 'active',
+            summary: 'Ativa (Terra, TODOS): atordoa, sangra e enfraquece TODOS os inimigos.',
+            skill: {
+              id: 'ht_15', name: 'Rede de Armadilhas', mp: 16, type: 'heavy_stun', category: 'physical',
+              attackType: 'earth', targetMode: 'all', mult: 1.35, stunChance: 0.65, applyBleed: 3,
+              desc: 'Armadilhas simultaneas em TODOS os inimigos com Stun e Sangramento.',
+            },
+          },
+          17: { name: 'Lobo Rastreador', kind: 'passive', summary: 'Companheiro animal ganha +40% HP e +35% ATQ.', passiveBonus: { summonHpPct: 0.40, summonPower: 0.35 } },
+          19: { name: 'Presa Marcada', kind: 'passive', summary: '+6 ATQ e +12% Critico.', passiveBonus: { atk: 6, crit: 0.12 } },
+          20: {
+            name: 'Cacada Elemental', kind: 'ultimate',
+            summary: 'ULTIMATE (TODOS): dispara flechas de Fogo, Agua, Raio e Veneno em TODOS os inimigos!',
+            ultimate: {
+              id: 'ht_ult', name: 'Cacada Elemental', mp: 24, cooldown: 3, type: 'hunter_ult',
+              attackType: 'lightning', targetMode: 'all', mult: 2.35,
+              desc: 'Saraivada multielemental que aplica Queimadura, Gelo e Veneno em TODOS.',
+            },
+          },
+        },
+      },
+      warden: {
+        id: 'warden', name: 'Patrulheiro', sprite: 'warden',
+        tag: 'Vinculo Animal Forte + Criticos Letais',
+        desc: 'Luta em sincronia total com seu Lobo Companheiro, ampliando vida/ataque da fera e criticos.',
+        modSummary: 'Ataques ganham [Matilha]: aumentam Critico e curam seu Companheiro Animal.',
+        passiveName: 'Vinculo Selvagem',
+        passiveDesc: 'Comeca todo combate com Lobo Alfa (+50% HP/ATQ) e +14% Critico.',
+        passiveBonus: { crit: 0.14, summonHpPct: 0.50, summonPower: 0.50 },
+        flag: 'hunter_start_wolf',
+        skillMods: { attack: { tag: 'Matilha', bonusCrit: 0.12, healSummons: 10 } },
+        nodes: {
+          11: {
+            name: 'Chamado da Matilha', kind: 'active',
+            summary: 'Ativa (Evoca Lobo Alfa): invoca ou cura completamente seus Lobos + ataque sincronizado!',
+            skill: {
+              id: 'wd_11', name: 'Chamado da Matilha', mp: 14, type: 'summon_custom', category: 'physical',
+              attackType: 'earth', targetMode: 'self', summonKind: 'wolf', shieldBase: 14,
+              desc: 'Evoca Lobo Alfa resistente (ate 2 lobos ativos!) e concede Barreira.',
+            },
+          },
+          13: { name: 'Instinto Sincronizado', kind: 'passive', summary: 'Companheiros atacam 2x se o alvo estiver sangrando ou com debuff.', flag: 'ev_double_strike' },
+          15: { name: 'Presas Criticas', kind: 'passive', summary: '+0.45x multiplicador de critico e +10% Esquiva.', passiveBonus: { critMultBonus: 0.45, dodge: 0.10 } },
+          17: { name: 'Guarda Fiel', kind: 'passive', summary: 'Enquanto houver Companheiro vivo, voce sofre 25% menos dano.', flag: 'ev_symbiotic' },
+          19: { name: 'Lider da Floresta', kind: 'passive', summary: '+6 ATQ, +15% Critico e +40% ATQ das evocacoes.', passiveBonus: { atk: 6, crit: 0.15, summonPower: 0.40 } },
+          20: {
+            name: 'Furia da Matilha', kind: 'ultimate',
+            summary: 'ULTIMATE (2 Alvos): invoca Lobo Alfa + 3 disparos criticos perfurantes!',
+            ultimate: {
+              id: 'wd_ult', name: 'Furia da Matilha', mp: 22, cooldown: 3, type: 'warden_ult',
+              attackType: 'weapon', targetMode: 'multi2', mult: 1.15,
+              desc: 'Chama Lobo Alfa e desfere saraivada critica perfurante em ate 2 alvos.',
+            },
+          },
+        },
+      },
+    },
+  },
+
+  // ==========================================
+  // CLASSE 6: DRUIDA (Desbloqueavel)
+  // ==========================================
+  {
+    id: 'druid',
+    name: 'Druida',
+    sprite: 'druid',
+    unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
+    role: 'Magia da natureza (Terra e cura) ou evocacao de animais',
+    stats: { hp: 58, mp: 48, atk: 8, def: 2, crit: 0.09, dodge: 0.07 },
+    baseSkill: {
+      id: 'dr_base', name: 'Chicote de Vinha', mp: 0, type: 'attack', category: 'magic',
+      attackType: 'weapon', targetMode: 'single', mult: 0.96,
+      desc: 'Golpe natural sem custo de mana. Usa o tipo do Cajado equipado.',
+    },
+    branches: {
+      A: {
+        id: 'A', name: 'Magia da Natureza', tag: 'Terra e Cura',
+        desc: 'Combina impactos de Terra com regeneracao natural e barreiras de casca.',
+        nodes: {
+          1: {
+            name: 'Raizes Esmagadoras', kind: 'active_passive',
+            summary: 'Ativa (Terra, 2 Alvos + cura leve) + Passiva (+16 HP Max, +2 DEF).',
+            passiveBonus: { maxHp: 16, def: 2 },
+            skill: {
+              id: 'dr_a1', name: 'Raizes Esmagadoras', mp: 11, type: 'nature_strike', category: 'magic',
+              attackType: 'earth', targetMode: 'multi2', mult: 1.18, healBase: 10,
+              desc: 'Esmaga ate 2 inimigos com Terra e regenera sua Vida.',
+            },
+          },
+          3: { name: 'Seiva Curativa', kind: 'passive', summary: 'Curas +25% mais fortes e recupera 8 HP ao vencer cada combate.', passiveBonus: { healPower: 0.25, postCombatHeal: 8 } },
+          5: {
+            name: 'Terremoto Vivo', kind: 'active',
+            summary: 'Ativa (Terra, TODOS): abala todos os inimigos com chance de Stun.',
+            skill: {
+              id: 'dr_a5', name: 'Terremoto Vivo', mp: 16, type: 'heavy_stun', category: 'magic',
+              attackType: 'earth', targetMode: 'all', mult: 1.25, stunChance: 0.48,
+              desc: 'Onda sismica de Terra em TODOS os inimigos com chance de Stun.',
+            },
+          },
+          7: { name: 'Pele de Carvalho', kind: 'passive', summary: '+4 DEF e +16 Barreira inicial todo combate.', passiveBonus: { def: 4, startShield: 16 } },
+          9: { name: 'Bencao da Floresta', kind: 'capstone', summary: 'Estrela: +20 HP Max, +18 MP Max e +5 MP por turno.', passiveBonus: { maxHp: 20, maxMp: 18, turnMpRegen: 5 } },
+        },
+      },
+      B: {
+        id: 'B', name: 'Animismo', tag: 'Evocacao de Animais',
+        desc: 'Evoca feras da floresta com barra de vida para lutar e proteger o Druida.',
+        nodes: {
+          1: {
+            name: 'Invocar Lobo', kind: 'active_passive',
+            summary: 'Ativa (Evoca Lobo de Terra) + Passiva (+20% HP em Evocacoes).',
+            passiveBonus: { summonHpPct: 0.20 },
+            skill: {
+              id: 'dr_b1', name: 'Invocar Lobo', mp: 12, type: 'summon_custom', category: 'magic',
+              attackType: 'earth', targetMode: 'self', summonKind: 'wolf',
+              desc: 'Evoca um Lobo da floresta com barra de vida que ataca todo turno.',
+            },
+          },
+          3: { name: 'Uivo da Selva', kind: 'passive', summary: 'Evocacoes ganham +35% ATQ e +15% HP Maximo.', passiveBonus: { summonPower: 0.35, summonHpPct: 0.15 } },
+          5: {
+            name: 'Invocar Espirito Guardiao', kind: 'active',
+            summary: 'Ativa (Evoca Espirito de Agua/Gelo que ataca e gera Barreira).',
+            skill: {
+              id: 'dr_b5', name: 'Espirito da Mata', mp: 15, type: 'summon_custom', category: 'magic',
+              attackType: 'water', targetMode: 'self', summonKind: 'spirit', shieldBase: 14,
+              desc: 'Evoca Espirito Guardiao de Agua/Gelo que protege o grupo.',
+            },
+          },
+          7: { name: 'Comunhao Animal', kind: 'passive', summary: 'Enquanto houver evocacao viva, voce sofre 22% menos dano.', flag: 'ev_symbiotic' },
+          9: { name: 'Alma Selvagem', kind: 'capstone', summary: 'Estrela: evocacoes atacam 2x em alvos com debuff e +30% ATQ.', passiveBonus: { summonPower: 0.30 }, flag: 'ev_double_strike' },
+        },
+      },
+    },
+    prestiges: {
+      shaman: {
+        id: 'shaman', name: 'Xama', sprite: 'shaman',
+        tag: 'Magias Elementais + Transformacao em Fera',
+        desc: 'Domina os 4 elementos e assume a Forma Bestial em combate com enorme forca fisica e resistencia.',
+        modSummary: 'Magias ganham [Totem]: +25% dano elemental e fortalecem sua Forma Bestial.',
+        passiveName: 'Totem dos Elementos',
+        passiveDesc: '+25% dano em habilidades elementais e +18 HP Maximo.',
+        passiveBonus: { skillDmgPct: 0.25, maxHp: 18, atk: 3 },
+        skillMods: { magic: { tag: 'Totem', bonusMult: 0.22 } },
+        nodes: {
+          11: {
+            name: 'Forma de Fera', kind: 'active',
+            summary: 'Ativa (Terra, 1 Alvo + Transforma): golpeia com garra bestial e vira Fera por 4t (+45% ATQ, +4 DEF, +24 ESC)!',
+            skill: {
+              id: 'sh_11', name: 'Forma de Fera', mp: 14, type: 'shaman_beast', category: 'magic',
+              attackType: 'earth', targetMode: 'single', mult: 1.15, shieldBase: 24,
+              desc: 'Ataca com Terra e assume Forma Bestial por 4t: +45% ATQ, +4 DEF e +24 Barreira!',
+            },
+          },
+          13: {
+            name: 'Tempestade Elemental', kind: 'active',
+            summary: 'Ativa (Raio, TODOS): choque elemental que acerta todos os inimigos.',
+            skill: {
+              id: 'sh_13', name: 'Tempestade Elemental', mp: 16, type: 'pierce', category: 'magic',
+              attackType: 'lightning', targetMode: 'all', mult: 1.55,
+              desc: 'Descarga de Raio perfurante em TODOS os inimigos.',
+            },
+          },
+          15: { name: 'Furia Bestial', kind: 'passive', summary: 'Em Forma de Fera, golpes curam 15% do dano e +15% Critico.', flag: 'sh_beast_fury' },
+          17: { name: 'Harmonia Elemental', kind: 'passive', summary: '+24 MP Max e +6 MP por turno.', passiveBonus: { maxMp: 24, turnMpRegen: 6 } },
+          19: { name: 'Xama Ancestral', kind: 'passive', summary: '+6 ATQ e +22% dano em habilidades.', passiveBonus: { atk: 6, skillDmgPct: 0.22 } },
+          20: {
+            name: 'Cataclismo Primal', kind: 'ultimate',
+            summary: 'ULTIMATE (Terra, TODOS): entra em Forma de Fera + esmaga TODOS com Terra e Raio!',
+            ultimate: {
+              id: 'sh_ult', name: 'Cataclismo Primal', mp: 24, cooldown: 3, type: 'shaman_ult',
+              attackType: 'earth', targetMode: 'all', mult: 2.45,
+              desc: 'Ativa Forma Bestial (4t) e devasta TODOS os inimigos com forca primal.',
+            },
+          },
+        },
+      },
+      spirit_guardian: {
+        id: 'spirit_guardian', name: 'Guardiao Espiritual', sprite: 'spirit_guardian',
+        tag: 'Evocacoes Poderosas e Sustentacao',
+        desc: 'Amplia drasticamente vida e poder das evocacoes enquanto cura a si mesmo e seus espiritos.',
+        modSummary: 'Magias ganham [Espiritual]: curam voce e todas evocacoes vivas em +14 HP.',
+        passiveName: 'Santuario dos Espiritos',
+        passiveDesc: '+55% HP e +45% ATQ em evocacoes, +25% poder de cura.',
+        passiveBonus: { summonHpPct: 0.55, summonPower: 0.45, healPower: 0.25 },
+        skillMods: { magic: { tag: 'Espiritual', healSummons: 14, minorHealPct: 0.12 } },
+        nodes: {
+          11: {
+            name: 'Cura Ancestral', kind: 'active',
+            summary: 'Ativa (Proprio): cura 35% do seu HP, cura TODAS evocacoes e gera +26 Barreira.',
+            skill: {
+              id: 'sg_11', name: 'Cura Ancestral', mp: 15, type: 'spirit_heal_all', category: 'defense',
+              attackType: 'water', targetMode: 'self', shieldBase: 26,
+              desc: 'Restaura voce e suas evocacoes, purifica debuffs e cria Barreira.',
+            },
+          },
+          13: { name: 'Espiritos Imortais', kind: 'passive', summary: 'Evocacoes recebem +40% HP Max e +35% ATQ.', passiveBonus: { summonHpPct: 0.40, summonPower: 0.35 } },
+          15: { name: 'Abrigo Natural', kind: 'passive', summary: '-16% dano recebido e +22 HP Maximo.', passiveBonus: { dmgReduction: 0.16, maxHp: 22 } },
+          17: { name: 'Eco Vital', kind: 'passive', summary: '+24 MP Maximo e regenera +7 MP por turno.', passiveBonus: { maxMp: 24, turnMpRegen: 7 } },
+          19: { name: 'Guardiao Supremo', kind: 'passive', summary: '+30 HP Maximo e +40% ATQ das evocacoes.', passiveBonus: { maxHp: 30, summonPower: 0.40 } },
+          20: {
+            name: 'Despertar da Floresta', kind: 'ultimate',
+            summary: 'ULTIMATE (Agua/Gelo, TODOS): invoca 2 Espiritos Ancestrais + cura 50% HP + atinge TODOS!',
+            ultimate: {
+              id: 'sg_ult', name: 'Despertar da Floresta', mp: 26, cooldown: 4, type: 'spirit_ult',
+              attackType: 'water', targetMode: 'all', mult: 1.95,
+              desc: 'Enche o campo de Espiritos Guardioes, cura 50% HP e ataca TODOS.',
+            },
+          },
+        },
+      },
+    },
+  },
+
+  // ==========================================
+  // CLASSE 7: CLERIGO (Desbloqueavel)
+  // ==========================================
+  {
+    id: 'cleric',
+    name: 'Clerigo',
+    sprite: 'cleric',
+    unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
+    role: 'Exorcismo sagrado contra Malditos ou curas e bencaos',
+    stats: { hp: 60, mp: 50, atk: 8, def: 3, crit: 0.08, dodge: 0.05 },
+    baseSkill: {
+      id: 'cl_base', name: 'Golpe Abencoado', mp: 0, type: 'attack', category: 'physical',
+      attackType: 'weapon', targetMode: 'single', mult: 0.96,
+      desc: 'Impacto firme sem custo de mana. Usa o tipo da Arma equipada.',
+    },
+    branches: {
+      A: {
+        id: 'A', name: 'Exorcista', tag: 'Bonus vs Maldito e Protecao',
+        desc: 'Combate criaturas Malditas com dano Sagrado e escudos de fe que reduzem dano.',
+        nodes: {
+          1: {
+            name: 'Luz Exorcista', kind: 'active_passive',
+            summary: 'Ativa (Sagrado, 2 Alvos + Barreira) + Passiva (+30% dano vs Malditos).',
+            passiveBonus: { holyVsEvil: 0.30 },
+            skill: {
+              id: 'cl_a1', name: 'Luz Exorcista', mp: 11, type: 'attack_shield', category: 'magic',
+              attackType: 'holy', targetMode: 'multi2', mult: 1.25, shieldBase: 14, holy: true,
+              desc: 'Luz Sagrada em ate 2 alvos (devastadora vs Malditos) + Barreira.',
+            },
+          },
+          3: { name: 'Manto Consagrado', kind: 'passive', summary: '+3 DEF e reduz 15% de todo dano recebido.', passiveBonus: { def: 3, dmgReduction: 0.15 } },
+          5: {
+            name: 'Selo de Banimento', kind: 'active',
+            summary: 'Ativa (Sagrado, TODOS): atinge TODOS com dano Sagrado e chance de Stun.',
+            skill: {
+              id: 'cl_a5', name: 'Selo de Banimento', mp: 15, type: 'heavy_stun', category: 'magic',
+              attackType: 'holy', targetMode: 'all', mult: 1.25, stunChance: 0.45, holy: true,
+              desc: 'Selo Sagrado em TODOS os inimigos com chance de atordoar.',
+            },
+          },
+          7: { name: 'Furia Purificadora', kind: 'passive', summary: '+25% dano contra Malditos e +18% dano em habilidades.', passiveBonus: { holyVsEvil: 0.25, skillDmgPct: 0.18 } },
+          9: { name: 'Egide Divina', kind: 'capstone', summary: 'Estrela: +24 Barreira inicial todo combate e +3 DEF.', passiveBonus: { startShield: 24, def: 3 } },
+        },
+      },
+      B: {
+        id: 'B', name: 'Benzedeiro', tag: 'Curas, Buffs e Purificacao',
+        desc: 'Sustentacao suprema com curas fortes, remocao de penalidades e buffs de batalha.',
+        nodes: {
+          1: {
+            name: 'Prece de Cura', kind: 'active_passive',
+            summary: 'Ativa (Proprio: Cura + Barreira + Purifica) + Passiva (+20% poder de cura).',
+            passiveBonus: { healPower: 0.20 },
+            skill: {
+              id: 'cl_b1', name: 'Prece de Cura', mp: 10, type: 'shield_heal', category: 'defense',
+              attackType: 'holy', targetMode: 'self', healBase: 24, shieldBase: 12, cleanse: true,
+              desc: 'Restaura Vida, cria Barreira e remove todas as penalidades.',
+            },
+          },
+          3: { name: 'Ervas e Bencaos', kind: 'passive', summary: '+20 HP Max, +15 MP Max e +10 HP ao vencer cada combate.', passiveBonus: { maxHp: 20, maxMp: 15, postCombatHeal: 10 } },
+          5: {
+            name: 'Bencao de Coragem', kind: 'active',
+            summary: 'Ativa (Sagrado, 1 Alvo): cura, purifica, da +25% ATQ no proximo turno e ataca!',
+            skill: {
+              id: 'cl_b5', name: 'Bencao de Coragem', mp: 13, type: 'cleric_bless', category: 'defense',
+              attackType: 'holy', targetMode: 'single', mult: 1.2, healBase: 20, cleanse: true, holy: true,
+              desc: 'Cura HP, purifica debuffs, da +25% ATQ e golpeia com luz Sagrada.',
+            },
+          },
+          7: { name: 'Graca Infinita', kind: 'passive', summary: '+6 MP por turno e curas +25% mais fortes.', passiveBonus: { turnMpRegen: 6, healPower: 0.25 } },
+          9: { name: 'Aura Imaculada', kind: 'capstone', summary: 'Estrela: +26 HP Max e -14% dano recebido.', passiveBonus: { maxHp: 26, dmgReduction: 0.14 } },
+        },
+      },
+    },
+    prestiges: {
+      priest: {
+        id: 'priest', name: 'Sacerdote', sprite: 'priest',
+        tag: 'Protecao Suprema e Sustentacao',
+        desc: 'Ergue barreiras invenciveis, purifica qualquer praga e mantem HP e MP sempre altos.',
+        modSummary: 'Habilidades ganham [Divino]: +12 Barreira e purificacao automatica.',
+        passiveName: 'Muralha da Fe',
+        passiveDesc: '+30% poder de cura/barreira, +24 HP Max e -12% dano recebido.',
+        passiveBonus: { healPower: 0.30, maxHp: 24, dmgReduction: 0.12 },
+        skillMods: {
+          magic: { tag: 'Divino', cleanse: true, minorHealPct: 0.15 },
+          defense: { tag: 'Divino', cleanse: true },
+          attack: { tag: 'Divino', holy: true, minorHealPct: 0.15 },
+        },
+        nodes: {
+          11: {
+            name: 'Cupula Sagrada', kind: 'active',
+            summary: 'Ativa (Sagrado, TODOS): cria +38 Barreira, cura 28 HP e dispara onda Sagrada proporcional a sua Barreira!',
+            skill: {
+              id: 'pr_11', name: 'Cupula Sagrada', mp: 14, type: 'priest_dome', category: 'defense',
+              attackType: 'holy', targetMode: 'all', mult: 0.95, shieldBase: 38, healBase: 28, cleanse: true, holy: true,
+              desc: 'Ergue Barreira divina, cura, purifica e converte parte da Barreira em dano Sagrado em TODOS.',
+            },
+          },
+          13: { name: 'Fe Inquebravel', kind: 'passive', summary: '+25 Barreira inicial todo combate e +4 DEF.', passiveBonus: { startShield: 25, def: 4 } },
+          15: { name: 'Luz Perpetua', kind: 'passive', summary: 'Regenera +8 MP por turno e +25% cura.', passiveBonus: { turnMpRegen: 8, healPower: 0.25 } },
+          17: { name: 'Escudo Espelhado', kind: 'passive', summary: '-15% dano recebido e +25 HP Max.', passiveBonus: { dmgReduction: 0.15, maxHp: 25 } },
+          19: { name: 'Sumo Sacerdote', kind: 'passive', summary: '+35 HP Max, +25 MP Max e +20% dano Sagrado.', passiveBonus: { maxHp: 35, maxMp: 25, skillDmgPct: 0.20 } },
+          20: {
+            name: 'Milagre Solar', kind: 'ultimate',
+            summary: 'ULTIMATE (Sagrado, TODOS): cura 65% HP, +55 Barreira e fulmina TODOS com Luz Sagrada!',
+            ultimate: {
+              id: 'pr_ult', name: 'Milagre Solar', mp: 24, cooldown: 3, type: 'priest_ult',
+              attackType: 'holy', targetMode: 'all', mult: 2.15, holy: true, cleanse: true,
+              desc: 'Cura 65% HP, gera 55 Barreira, purifica tudo e castiga TODOS os inimigos.',
+            },
+          },
+        },
+      },
+      inquisitor: {
+        id: 'inquisitor', name: 'Inquisidor', sprite: 'inquisitor',
+        tag: 'Combatente Sagrado de Dano Direto',
+        desc: 'Troca a passividade pela espada ardente: dano direto alto, perfuracao e julgamento implacavel.',
+        modSummary: 'Ataques ganham [Inquisicao]: viram tipo Sagrado, +16% dano e perfuram 35% da defesa.',
+        passiveName: 'Lamina da Inquisicao',
+        passiveDesc: '+4 ATQ, +10% Critico e ataques ignoram 35% da defesa inimiga.',
+        passiveBonus: { atk: 4, crit: 0.10, armorPierce: 0.35 },
+        skillMods: {
+          attack: { tag: 'Inquisicao', forceAttackType: 'holy', holy: true, bonusMult: 0.16, pierceBonus: 0.35 },
+          magic: { tag: 'Inquisicao', forceAttackType: 'holy', holy: true, bonusMult: 0.16, pierceBonus: 0.35 },
+        },
+        nodes: {
+          11: {
+            name: 'Sentenca Flamejante', kind: 'active',
+            summary: 'Ativa (Sagrado, 2 Alvos): golpe perfurante brutal que aplica Queimadura.',
+            skill: {
+              id: 'iq_11', name: 'Sentenca Flamejante', mp: 15, type: 'burn', category: 'physical',
+              attackType: 'holy', targetMode: 'multi2', mult: 1.58, holy: true, pierceBonus: 0.45,
+              desc: 'Ataque Sagrado perfurante em ate 2 inimigos que incendeia os alvos.',
+            },
+          },
+          13: { name: 'Zelo Implacavel', kind: 'passive', summary: '+16% dano em habilidades e +10% Critico.', passiveBonus: { skillDmgPct: 0.16, crit: 0.10 } },
+          15: { name: 'Cacador de Hereges', kind: 'passive', summary: '+30% dano vs Malditos e +4 ATQ.', passiveBonus: { holyVsEvil: 0.30, atk: 4 } },
+          17: { name: 'Fervor de Guerra', kind: 'passive', summary: 'Criticos recuperam 8 MP e +10% Roubo de Vida.', passiveBonus: { lifesteal: 0.10 }, flag: 'rg_crit_mp' },
+          19: { name: 'Carrasco Divino', kind: 'passive', summary: '+5 ATQ e +0.35x multiplicador de critico.', passiveBonus: { atk: 5, critMultBonus: 0.35 } },
+          20: {
+            name: 'Cruzada Final', kind: 'ultimate',
+            summary: 'ULTIMATE (Sagrado, TODOS): execucao sagrada critica perfurante em TODOS os inimigos!',
+            ultimate: {
+              id: 'iq_ult', name: 'Cruzada Final', mp: 24, cooldown: 3, type: 'paladin_ult',
+              attackType: 'holy', targetMode: 'all', mult: 2.85, holy: true, cleanse: true,
+              desc: 'Dano Sagrado critico perfurante extremo em TODOS os inimigos + cura.',
+            },
+          },
+        },
+      },
+    },
+  },
+
+  // ==========================================
+  // CLASSE 8: CAMPONES (CLASSE DESAFIO ESPECIAL - ARVORE DE 5 OFICIOS EM ESCADA, SEM PRESTIGIO!)
+  // ==========================================
+  {
+    id: 'peasant',
+    name: 'Campones',
+    sprite: 'peasant',
+    isPeasant: true,
+    unlock: { mode: 'challenge', desc: 'Desbloqueado APENAS ao concluir o 5o Andar com TODAS as outras 7 classes do jogo!' },
+    role: 'Desafio sem prestigio: 5 Oficios em escada livre ate Nv.20',
+    stats: { hp: 44, mp: 28, atk: 6, def: 1, crit: 0.06, dodge: 0.06 },
+    baseSkill: {
+      id: 'ps_base', name: 'Golpe de Forcado', mp: 0, type: 'attack', category: 'physical',
+      attackType: 'weapon', targetMode: 'single', mult: 0.92,
+      desc: 'Estocada humilde de forcado sem custo de mana. Usa o tipo da Arma.',
+    },
+    branches: {},
+    prestiges: {},
+    // 5 Oficios em escada linear (Nv.1 -> Nv.5★ em cada ramo; 20 escolhas livres sem pular degraus!)
+    crafts: {
+      cook: {
+        id: 'cook', name: 'Cozinheiro', short: 'Cozinh.', color: '#ff944d',
+        desc: 'Prepara comidas curativas e explode Panelas de Pressao nos inimigos.',
+        steps: {
+          1: {
+            name: 'Marmita Caseira', summary: 'Ativa: prepara comida quente que cura HP e MP como pocao!',
+            skill: {
+              id: 'ck_1', name: 'Marmita Caseira', mp: 6, type: 'shield_heal', category: 'defense',
+              attackType: 'fire', targetMode: 'self', healBase: 22, shieldBase: 8,
+              desc: 'Comida caseira reconfortante que recupera HP e da Barreira.',
+            },
+          },
+          2: { name: 'Tempero Forte', summary: 'Passiva: +16 HP Maximo e comidas/curas +35% mais fortes.', passiveBonus: { maxHp: 16, healPower: 0.35 } },
+          3: {
+            name: 'Panela de Pressao', summary: 'Ativa (Fogo, TODOS): explode a panela causando dano massivo + Queimadura!',
+            skill: {
+              id: 'ck_3', name: 'Panela de Pressao', mp: 14, type: 'burn', category: 'physical',
+              attackType: 'fire', targetMode: 'all', mult: 1.75,
+              desc: 'Explosao de vapor e Fogo em TODOS os inimigos + Queimadura!',
+            },
+          },
+          4: { name: 'Banquete de Campanha', summary: 'Passiva: cura 14 HP apos cada combate e +24 HP Maximo.', passiveBonus: { postCombatHeal: 14, maxHp: 24 } },
+          5: {
+            name: 'Caldeirao Supremo ★', summary: 'Estrela (Fogo, TODOS): super explosao de caldeirao + cura 40% HP + Purifica!',
+            skill: {
+              id: 'ck_5', name: 'Caldeirao Supremo', mp: 20, type: 'peasant_cauldron', category: 'physical',
+              attackType: 'fire', targetMode: 'all', mult: 2.4, cleanse: true,
+              desc: 'Explode o Caldeirao em TODOS os inimigos, cura 40% HP e purifica debuffs!',
+            },
+          },
+        },
+      },
+      smith: {
+        id: 'smith', name: 'Ferreiro', short: 'Ferreiro', color: '#deb887',
+        desc: 'Refina os proprios equipamentos sozinho na mochila e golpeia com bigorna.',
+        steps: {
+          1: {
+            name: 'Martelo de Bigorna', summary: 'Ativa (Terra, 1 Alvo) + libera Refino Proprio ate +1 direto no EQP!',
+            flag: 'peasant_smith_1',
+            skill: {
+              id: 'sm_1', name: 'Martelo de Bigorna', mp: 8, type: 'heavy_stun', category: 'physical',
+              attackType: 'earth', targetMode: 'single', mult: 1.32, stunChance: 0.45,
+              desc: 'Martelada de Terra com chance de Stun.',
+            },
+          },
+          2: { name: 'Tempera Caseira', summary: 'Passiva: +3 ATQ, +2 DEF e libera Refino Proprio ate +2 (-25% ouro)!', passiveBonus: { atk: 3, def: 2 }, flag: 'peasant_smith_2' },
+          3: {
+            name: 'Golpe Incandescente', summary: 'Ativa (Fogo, 2 Alvos): forja em brasa que acerta 2 inimigos e gera Barreira.',
+            skill: {
+              id: 'sm_3', name: 'Golpe Incandescente', mp: 13, type: 'attack_shield', category: 'physical',
+              attackType: 'fire', targetMode: 'multi2', mult: 1.4, shieldBase: 18,
+              desc: 'Ataque de Fogo em ate 2 inimigos gerando Barreira de aco.',
+            },
+          },
+          4: { name: 'Mestre da Bigorna', summary: 'Passiva: libera Refino Proprio ate +3 (-40% ouro) e +18 Barreira inicial!', passiveBonus: { startShield: 18 }, flag: 'peasant_smith_3' },
+          5: { name: 'Forja Viva ★', summary: 'Estrela: +6 ATQ, +4 DEF e +28% dano em todas as habilidades!', passiveBonus: { atk: 6, def: 4, skillDmgPct: 0.28 } },
+        },
+      },
+      locksmith: {
+        id: 'locksmith', name: 'Chaveiro', short: 'Chaveiro', color: '#f7d547',
+        desc: 'Escapa de armadilhas facilmente e consegue itens muito melhores em baus.',
+        steps: {
+          1: { name: 'Gazua Agil', summary: 'Passiva: 100% de sucesso em Armadilhas + +8% Esquiva!', passiveBonus: { dodge: 0.08 }, flag: 'peasant_trap_immune' },
+          2: { name: 'Olho de Bau', summary: 'Passiva: Baus garantem +1 raridade nos itens e +30% Ouro coletado!', passiveBonus: { goldPct: 0.30 }, flag: 'peasant_chest_luck' },
+          3: {
+            name: 'Chave Mestra', summary: 'Ativa (Neutro, 1 Alvo): ataque perfurante que rouba Ouro e pode dar Stun!',
+            skill: {
+              id: 'lk_3', name: 'Chave Mestra', mp: 10, type: 'peasant_steal', category: 'physical',
+              attackType: 'neutral', targetMode: 'single', mult: 1.45, stunChance: 0.5,
+              desc: 'Perfura armadura, rouba Ouro direto do alvo e pode atordoar.',
+            },
+          },
+          4: { name: 'Saqueador de Cofres', summary: 'Passiva: +14% Critico e 3x mais chance de Pedra de Encantamento em baus!', passiveBonus: { crit: 0.14 }, flag: 'peasant_chest_stone' },
+          5: { name: 'Mestre das Fechaduras ★', summary: 'Estrela: revela o mapa do andar inteiro + +14% Esquiva + +14% Critico!', passiveBonus: { dodge: 0.14, crit: 0.14 }, flag: 'peasant_map_vision' },
+        },
+      },
+      petdad: {
+        id: 'petdad', name: 'Pai de Pet', short: 'Pai Pet', color: '#8ae8ff',
+        desc: 'Evoca caes e gatos valentes com barra de vida para lutar ao seu lado!',
+        steps: {
+          1: {
+            name: 'Chamar Caramelo', summary: 'Ativa (Evoca Cao Caramelo tanque com barra de vida que ataca e protege!)',
+            skill: {
+              id: 'pd_1', name: 'Chamar Caramelo', mp: 10, type: 'summon_custom', category: 'physical',
+              attackType: 'earth', targetMode: 'self', summonKind: 'dog',
+              desc: 'Invoca o fiel Cao Caramelo com barra de vida e alta chance de proteger o dono!',
+            },
+          },
+          2: {
+            name: 'Chamar Gatito', summary: 'Ativa (Evoca Gato Laranja veloz de Raio; lute com Cao + Gato juntos!)',
+            skill: {
+              id: 'pd_2', name: 'Chamar Gatito', mp: 10, type: 'summon_custom', category: 'physical',
+              attackType: 'lightning', targetMode: 'self', summonKind: 'cat',
+              desc: 'Invoca Gato Arranhador de Raio de alto dano (ate 2 pets juntos!).',
+            },
+          },
+          3: { name: 'Racao Premium', summary: 'Passiva: seus pets ganham +50% HP Maximo e +45% Ataque!', passiveBonus: { summonHpPct: 0.50, summonPower: 0.45 } },
+          4: {
+            name: 'Passeio no Parque', summary: 'Ativa (Proprio): cura voce e TODOS seus pets vivos + +20 Barreira!',
+            skill: {
+              id: 'pd_4', name: 'Passeio no Parque', mp: 12, type: 'spirit_heal_all', category: 'defense',
+              attackType: 'water', targetMode: 'self', shieldBase: 20,
+              desc: 'Cura voce e seus pets, limpa penalidades e ergue Barreira.',
+            },
+          },
+          5: { name: 'Matilha do Amor ★', summary: 'Estrela: pets atacam 2x em alvos com debuff e voce sofre 25% menos dano com pet vivo!', flag: 'ev_symbiotic', passiveBonus: { summonPower: 0.35 } },
+        },
+      },
+      teacher: {
+        id: 'teacher', name: 'Professor', short: 'Prof.', color: '#c77dff',
+        desc: 'Aprende magias basicas e encanta seus proprios equipamentos sozinho!',
+        steps: {
+          1: {
+            name: 'Raio de Giz', summary: 'Ativa (Raio, 1 Alvo + recupera 10 MP) + Passiva (+16 MP Max)!',
+            passiveBonus: { maxMp: 16 },
+            skill: {
+              id: 'tc_1', name: 'Raio de Giz', mp: 4, type: 'attack_regen', category: 'magic',
+              attackType: 'lightning', targetMode: 'single', mult: 1.22, mpGain: 10,
+              desc: 'Magia basica precisa de Raio que ainda devolve 10 MP!',
+            },
+          },
+          2: { name: 'Encantamento Proprio', summary: 'Passiva: libera Encantar Proprio Equipamento direto no EQP sem precisar da sala!', flag: 'peasant_enchanter' },
+          3: {
+            name: 'Aula de Quimica', summary: 'Ativa (Veneno, 2 Alvos): mistura quimica que envenena e congela 2 alvos + +25% XP!',
+            passiveBonus: { xpPct: 0.25 },
+            skill: {
+              id: 'tc_3', name: 'Aula de Quimica', mp: 12, type: 'poison_chill', category: 'magic',
+              attackType: 'poison', targetMode: 'multi2', mult: 1.25, applyPoison: 3,
+              desc: 'Reacao quimica em ate 2 inimigos aplicando Veneno e Gelo.',
+            },
+          },
+          4: { name: 'Didatica Arcana', summary: 'Passiva: -2 custo de MP, +22% dano de habilidades e encantamento proprio GRATIS (0 ouro)!', passiveBonus: { mpDiscount: 2, skillDmgPct: 0.22 }, flag: 'peasant_free_enchant' },
+          5: {
+            name: 'Prova Final ★', summary: 'Estrela (Agua/Gelo, TODOS): magia suprema em TODOS os inimigos + +30 MP Max!',
+            passiveBonus: { maxMp: 30, turnMpRegen: 6 },
+            skill: {
+              id: 'tc_5', name: 'Prova Final', mp: 18, type: 'pierce', category: 'magic',
+              attackType: 'water', targetMode: 'all', mult: 2.1,
+              desc: 'Magia perfurante de Agua/Gelo em TODOS os inimigos!',
+            },
+          },
+        },
+      },
+    },
+  },
+];
+
+export const EXTRA_WEAPON_TEMPLATES = {
+  bruxo: [
+    { name: 'Grimorio Maldito', attackType: 'cursed', effect: 'bleed', effectLabel: 'Maldito | Aplica Sangramento', build: (p) => ({ atk: Math.max(2, Math.round(2.7 * p)), maxMp: Math.round(6 * p) }) },
+    { name: 'Cajado de Ossos', attackType: 'cursed', effect: 'vamp', effectLabel: 'Maldito | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), lifesteal: 0.1, maxHp: Math.round(5 * p) }) },
+    { name: 'Varinha Venenosa', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(8 * p) }) },
+    { name: 'Orbe Infernal', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.9 * p)), crit: 0.06 }) },
+    { name: 'Foice Sombria', attackType: 'cursed', effect: 'pierce', effectLabel: 'Maldito | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.8 * p)) }) },
+  ],
+  ranger: [
+    { name: 'Arco Longo de Aco', attackType: 'neutral', effect: 'crit', effectLabel: 'Neutro | Critico elevado', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: Number(Math.min(0.22, 0.07 + 0.03 * p).toFixed(2)) }) },
+    { name: 'Arco Venenoso', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), crit: 0.05 }) },
+    { name: 'Besta de Fogo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.8 * p)) }) },
+    { name: 'Arco Glacial', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congelamento', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), dodge: 0.06 }) },
+    { name: 'Arco Serrilhado', attackType: 'earth', effect: 'bleed', effectLabel: 'Terra | Aplica Sangramento', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: 0.05 }) },
+  ],
+  druid: [
+    { name: 'Cajado de Raizes', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), def: Math.max(1, Math.round(1.3 * p)), maxHp: Math.round(7 * p) }) },
+    { name: 'Totem da Tempestade', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: 0.08 }) },
+    { name: 'Cajado da Mare', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congela alvo', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
+    { name: 'Galho Incandescente', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.8 * p)), maxMp: Math.round(5 * p) }) },
+    { name: 'Cajado da Vida', attackType: 'earth', effect: 'vamp', effectLabel: 'Terra | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.1, maxHp: Math.round(6 * p) }) },
+  ],
+  cleric: [
+    { name: 'Maca Sagrada', attackType: 'holy', effect: 'stun', effectLabel: 'Sagrado | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), def: Math.max(1, Math.round(1.0 * p)) }) },
+    { name: 'Cetro da Aurora', attackType: 'holy', effect: 'vamp', effectLabel: 'Sagrado | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.1, maxMp: Math.round(8 * p) }) },
+    { name: 'Martelo Inquisidor', attackType: 'holy', effect: 'heavy', effectLabel: 'Sagrado | Alto dano bruto', build: (p) => ({ atk: Math.max(3, Math.round(3.1 * p)) }) },
+    { name: 'Incensario Igneo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), maxMp: Math.round(6 * p) }) },
+    { name: 'Lanca Consagrada', attackType: 'holy', effect: 'pierce', effectLabel: 'Sagrado | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), maxHp: Math.round(6 * p) }) },
+  ],
+  peasant: [
+    { name: 'Forcado Reforcado', attackType: 'neutral', effect: 'heavy', effectLabel: 'Neutro | Impacto rural', build: (p) => ({ atk: Math.max(2, Math.round(2.7 * p)) }) },
+    { name: 'Frigideira Quente', attackType: 'fire', effect: 'stun', effectLabel: 'Fogo | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), def: Math.max(1, Math.round(0.9 * p)) }) },
+    { name: 'Martelo de Obra', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxHp: Math.round(6 * p) }) },
+    { name: 'Chave Inglesa', attackType: 'lightning', effect: 'pierce', effectLabel: 'Raio | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), crit: 0.07 }) },
+    { name: 'Regua Encantada', attackType: 'water', effect: 'arcane', effectLabel: 'Agua/Gelo | +MP e +3 MP/turno', build: (p) => ({ atk: Math.max(2, Math.round(2.1 * p)), maxMp: Math.round(10 * p) }) },
+  ],
+};
+
+export const EXTRA_STARTER_GEAR = {
+  bruxo: {
+    weapon: { id: 'st_bx', slot: 'weapon', name: 'Grimorio Rasgado', rarity: 0, attackType: 'cursed', weaponEffect: null, effectLabel: 'Maldito | Grimorio inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxMp: 4 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_bxa', slot: 'armor', name: 'Manto Sombrio', rarity: 0, setId: 'skeleton', elementType: 'cursed', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    accessory: null,
+  },
+  ranger: {
+    weapon: { id: 'st_rn', slot: 'weapon', name: 'Arco de Madeira', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Arco inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, crit: 0.02 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_rna', slot: 'armor', name: 'Capa de Couro', rarity: 0, setId: 'shadow', elementType: 'poison', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
+    accessory: null,
+  },
+  druid: {
+    weapon: { id: 'st_dr', slot: 'weapon', name: 'Galho Simples', rarity: 0, attackType: 'earth', weaponEffect: null, effectLabel: 'Terra | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_dra', slot: 'armor', name: 'Tunica de Musgo', rarity: 0, setId: 'gargoyle', elementType: 'earth', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
+    accessory: null,
+  },
+  cleric: {
+    weapon: { id: 'st_cl', slot: 'weapon', name: 'Maca Simples', rarity: 0, attackType: 'holy', weaponEffect: null, effectLabel: 'Sagrado | Maca inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_cla', slot: 'armor', name: 'Veste de Novico', rarity: 0, setId: 'seraph', elementType: 'holy', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    accessory: null,
+  },
+  peasant: {
+    weapon: { id: 'st_ps', slot: 'weapon', name: 'Forcado Velho', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Ferramenta rural', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1 }, sell: 4 },
+    helmet: null,
+    armor: { id: 'st_psa', slot: 'armor', name: 'Camisa de Algodao', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { maxHp: 3 }, sell: 4 },
+    accessory: null,
+  },
+};

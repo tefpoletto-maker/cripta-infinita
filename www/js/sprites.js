@@ -1,0 +1,548 @@
+// Motor Grafico 16-bit SNES/GBA (64x64 RGBA) com:
+// - 52 sprites reais, 4 biomas arquitetonicos, variantes visuais e frames de acao
+// - Arena multi-inimigos (1 a 3 oponentes simultaneos com mira dourada de selecao)
+// - Ate 2 evocacoes independentes com barra de vida propria na arena
+
+const SPRITE_KEYS = [
+  'warrior', 'mage', 'rogue',
+  'warlock_base', 'ranger', 'druid', 'cleric', 'peasant', 'beast_form',
+  'paladin', 'mercenary', 'archmage', 'evoker', 'assassin', 'trickster',
+  'necromancer', 'warlock', 'hunter', 'warden', 'shaman', 'spirit_guardian', 'priest', 'inquisitor',
+  'elem_fire', 'elem_ice', 'elem_earth', 'elem_avatar',
+  'pet_dog', 'pet_cat', 'pet_wolf', 'pet_spirit',
+  'slime_acid', 'slime_frost', 'slime_magma',
+  'goblin_raider', 'goblin_shaman', 'goblin_berserker',
+  'skeleton_warrior', 'skeleton_cursed',
+  'orc_brute', 'orc_armored',
+  'cultist_shadow', 'cultist_blood',
+  'mimic', 'mummy', 'spider', 'rat', 'bat',
+  'demon_imp', 'demon_abyss',
+  'knight_dark', 'knight_spectral',
+  'boss_goblin', 'boss_lich', 'boss_minotaur', 'boss_golem', 'boss_dragon', 'boss_abyss',
+  'chest', 'campfire', 'trap', 'riddle', 'altar', 'merchant', 'fountain', 'portal',
+  'torch', 'banner_red', 'banner_blue', 'banner_purple',
+];
+
+const BIOME_KEYS = ['biome_stone', 'biome_desert', 'biome_jungle', 'biome_lava'];
+
+const rawImages = new Map();
+const biomeImages = new Map();
+const variantCache = new Map();
+const whiteCache = new Map();
+
+function loadImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+export async function preloadAllSprites() {
+  const spTasks = SPRITE_KEYS.map(async (k) => {
+    const img = await loadImage(`assets/sprites/${k}.png`);
+    if (img) rawImages.set(k, img);
+  });
+  const bmTasks = BIOME_KEYS.map(async (k) => {
+    const img = await loadImage(`assets/biomes/${k}.png`);
+    if (img) biomeImages.set(k, img);
+  });
+  await Promise.all([...spTasks, ...bmTasks]);
+}
+
+function makeFallback64() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#5e3c85';
+  ctx.fillRect(16, 16, 32, 32);
+  return c;
+}
+
+export function getSpriteCanvas(key, variant = 0, isElite = false) {
+  const cacheKey = `${key}_v${variant}_${isElite ? 'e' : 'n'}`;
+  if (variantCache.has(cacheKey)) return variantCache.get(cacheKey);
+
+  const img = rawImages.get(key);
+  if (!img) return makeFallback64();
+
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0, 64, 64);
+
+  if (variant > 0 || isElite) {
+    const data = ctx.getImageData(0, 0, 64, 64);
+    const d = data.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 20) continue;
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      if (r < 28 && g < 28 && b < 28) continue;
+
+      if (variant === 1) {
+        r = Math.min(255, Math.round(r * 1.18 + 12));
+        g = Math.min(255, Math.round(g * 0.96));
+        b = Math.min(255, Math.round(b * 0.84));
+      } else if (variant === 2) {
+        r = Math.min(255, Math.round(r * 0.88));
+        g = Math.min(255, Math.round(g * 1.02 + 8));
+        b = Math.min(255, Math.round(b * 1.24 + 14));
+      } else if (variant === 3) {
+        r = Math.min(255, Math.round(r * 1.06 + 10));
+        g = Math.min(255, Math.round(g * 0.72));
+        b = Math.min(255, Math.round(b * 1.32 + 18));
+      }
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;
+    }
+    ctx.putImageData(data, 0, 0);
+
+    if (variant === 2) {
+      ctx.fillStyle = '#120e1a'; ctx.fillRect(3, 30, 12, 16);
+      ctx.fillStyle = '#8fa3bf'; ctx.fillRect(4, 31, 10, 14);
+      ctx.fillStyle = '#3b4f6e'; ctx.fillRect(5, 32, 8, 12);
+      ctx.fillStyle = '#f7d547'; ctx.fillRect(8, 34, 2, 8);
+    }
+    if (isElite) {
+      ctx.fillStyle = '#120e1a'; ctx.fillRect(21, 1, 22, 6);
+      ctx.fillStyle = '#f7b731'; ctx.fillRect(22, 2, 20, 4);
+      ctx.fillStyle = '#fff5a8'; ctx.fillRect(23, 0, 3, 3);
+      ctx.fillStyle = '#ff2e63'; ctx.fillRect(30, 0, 4, 4);
+      ctx.fillStyle = '#fff5a8'; ctx.fillRect(38, 0, 3, 3);
+    }
+  }
+
+  variantCache.set(cacheKey, c);
+  return c;
+}
+
+function getWhiteFlashCanvas(srcCanvas, cacheKey) {
+  if (whiteCache.has(cacheKey)) return whiteCache.get(cacheKey);
+  const c = document.createElement('canvas');
+  c.width = srcCanvas.width;
+  c.height = srcCanvas.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(srcCanvas, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  whiteCache.set(cacheKey, c);
+  return c;
+}
+
+// Posicoes canonicas de 1, 2 ou 3 inimigos na arena 480x300 (usadas por render, VFX e clique de alvo)
+export function getEnemySlotCoords(count, idx) {
+  if (count <= 1) return { x: 372, y: 178, size: 120 };
+  if (count === 2) {
+    const slots = [
+      { x: 306, y: 184, size: 92 },
+      { x: 412, y: 204, size: 92 },
+    ];
+    return slots[idx] || slots[0];
+  }
+  const slots = [
+    { x: 266, y: 176, size: 80 },
+    { x: 354, y: 194, size: 82 },
+    { x: 432, y: 210, size: 82 },
+  ];
+  return slots[idx] || slots[0];
+}
+
+// Posicoes canonicas de ate 2 evocacoes aliadas na arena 480x300
+export function getSummonSlotCoords(idx) {
+  const slots = [
+    { x: 184, y: 224, size: 62 },
+    { x: 192, y: 282, size: 62 },
+  ];
+  return slots[idx] || slots[0];
+}
+
+function drawAnimatedActor(ctx, spriteImg, cacheKey, cx, baseY, size, anim, facingDir, animTick) {
+  const action = anim ? anim.state : 'idle';
+  const p = anim && anim.duration > 0 ? Math.min(1, 1 - anim.timer / anim.duration) : 0;
+
+  let dx = 0;
+  let dy = 0;
+  let sx = 1;
+  let sy = 1;
+  let rot = 0;
+  let useWhiteFlash = false;
+
+  if (action === 'idle') {
+    const breath = Math.sin(animTick * 0.11 + (facingDir < 0 ? 1.6 : 0) + cx * 0.03);
+    sy = breath > 0 ? 1.02 : 0.97;
+    sx = breath > 0 ? 0.99 : 1.02;
+    dy = breath > 0 ? -2 : 1;
+  } else if (action === 'attack') {
+    if (p < 0.3) {
+      const k = p / 0.3;
+      dx = -facingDir * 12 * k;
+      rot = -facingDir * 0.12 * k;
+      sx = 0.93; sy = 1.06;
+    } else if (p < 0.72) {
+      const k = Math.sin(((p - 0.3) / 0.42) * Math.PI);
+      dx = facingDir * 44 * k;
+      dy = -8 * k;
+      rot = facingDir * 0.15 * k;
+      sx = 1.08; sy = 0.93;
+    } else {
+      const k = 1 - (p - 0.72) / 0.28;
+      dx = facingDir * 12 * k;
+      rot = facingDir * 0.04 * k;
+    }
+  } else if (action === 'cast') {
+    const pulse = Math.sin(p * Math.PI);
+    dy = -12 * pulse;
+    sx = 1 + 0.06 * pulse;
+    sy = 1 + 0.07 * pulse;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(247, 213, 71, 0.88)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY - 2, size * 0.42 * (0.7 + pulse * 0.3), 10, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (action === 'dodge') {
+    const k = Math.sin(p * Math.PI);
+    dx = -facingDir * 40 * k;
+    dy = -8 * k;
+    rot = -facingDir * 0.2 * k;
+    ctx.save();
+    [0.32, 0.62].forEach((trail, idx) => {
+      ctx.globalAlpha = 0.24 + idx * 0.14;
+      ctx.drawImage(spriteImg, cx - size / 2 + dx * trail, baseY - size + dy * trail, size, size);
+    });
+    ctx.globalAlpha = 0.75 * k;
+    ctx.fillStyle = '#99f3ff';
+    ctx.fillRect(cx + facingDir * 14, baseY - size * 0.65, 20, 3);
+    ctx.fillRect(cx + facingDir * 22, baseY - size * 0.42, 16, 3);
+    ctx.restore();
+  } else if (action === 'hurt') {
+    const k = 1 - p;
+    const jitter = Math.sin(animTick * 1.9) * 5 * k;
+    dx = -facingDir * 16 * k + jitter;
+    dy = -5 * Math.sin(p * Math.PI);
+    rot = -facingDir * 0.18 * k;
+    sx = 1.06; sy = 0.92;
+    useWhiteFlash = p < 0.35 || (p < 0.65 && Math.floor(animTick / 2) % 2 === 0);
+  }
+
+  ctx.save();
+  ctx.translate(Math.round(cx + dx), Math.round(baseY + dy));
+  if (rot !== 0) ctx.rotate(rot);
+  ctx.scale(sx, sy);
+  const imgToDraw = useWhiteFlash ? getWhiteFlashCanvas(spriteImg, cacheKey) : spriteImg;
+  ctx.drawImage(imgToDraw, Math.round(-size / 2), Math.round(-size), size, size);
+  ctx.restore();
+}
+
+function drawBiomeBackdrop(ctx, W, H, theme, animTick, wallHeight) {
+  const bImg = biomeImages.get(theme.biomeKey);
+  if (bImg) {
+    const tileW = 160;
+    for (let x = -16; x < W + 16; x += tileW) {
+      ctx.drawImage(bImg, 0, 0, bImg.width, Math.floor(bImg.height * 0.62), x, -6, tileW, wallHeight + 8);
+    }
+    const dim = ctx.createLinearGradient(0, 0, 0, wallHeight);
+    dim.addColorStop(0, 'rgba(8, 7, 14, 0.32)');
+    dim.addColorStop(1, 'rgba(8, 7, 14, 0.56)');
+    ctx.fillStyle = dim;
+    ctx.fillRect(-16, -16, W + 32, wallHeight + 18);
+  } else {
+    ctx.fillStyle = theme.wall;
+    ctx.fillRect(-16, -16, W + 32, wallHeight + 18);
+  }
+
+  ctx.fillStyle = '#0d0b14';
+  ctx.fillRect(-16, wallHeight - 3, W + 32, 6);
+  ctx.fillStyle = theme.trim || '#5c5347';
+  ctx.fillRect(-16, wallHeight - 1, W + 32, 2);
+
+  const floorGrad = ctx.createLinearGradient(0, wallHeight, 0, H);
+  floorGrad.addColorStop(0, theme.floor);
+  floorGrad.addColorStop(1, theme.floorDark || '#15131f');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(-16, wallHeight + 3, W + 32, H - wallHeight + 16);
+
+  const step = 32;
+  for (let y = wallHeight + 6; y < H + 8; y += step) {
+    for (let x = -8; x < W + 8; x += step) {
+      const alt = ((Math.floor(x / step) + Math.floor(y / step)) % 2) === 0;
+      ctx.fillStyle = alt ? theme.floorAccent : 'rgba(0,0,0,0.16)';
+      ctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      ctx.fillRect(x + 2, y + 2, step - 4, 2);
+    }
+  }
+
+  const bannerKey = theme.banner || 'banner_red';
+  const bannerImg = rawImages.get(bannerKey);
+  if (bannerImg) {
+    ctx.drawImage(bannerImg, 108, 18, 34, 58);
+    ctx.drawImage(bannerImg, W - 142, 18, 34, 58);
+  }
+
+  const torchImg = rawImages.get('torch');
+  const flicker = Math.sin(animTick * 0.22) * 5;
+  [36, W - 70].forEach((tx) => {
+    const cx = tx + 17;
+    const cy = 36;
+    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62 + flicker);
+    grad.addColorStop(0, 'rgba(255, 194, 71, 0.36)');
+    grad.addColorStop(0.5, 'rgba(240, 104, 34, 0.14)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 62 + flicker, 0, Math.PI * 2);
+    ctx.fill();
+    if (torchImg) {
+      const bobF = flicker > 0 ? -1 : 0;
+      ctx.drawImage(torchImg, tx, 20 + bobF, 34, 56);
+    }
+  });
+}
+
+export function drawExploreScene(canvas, state, animTick) {
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const W = canvas.width;
+  const H = canvas.height;
+  const theme = state.theme;
+  const shake = state.vfx ? state.vfx.getShakeOffset() : { x: 0, y: 0 };
+
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
+  drawBiomeBackdrop(ctx, W, H, theme, animTick, 118);
+
+  const room = state.room;
+  if (room) {
+    const drawArchDoor = (x, y, w, h, isBossGate = false) => {
+      if (isBossGate) {
+        const glow = 0.45 + Math.sin(animTick * 0.16) * 0.25;
+        ctx.fillStyle = `rgba(255, 46, 99, ${glow})`;
+        ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
+        ctx.fillStyle = '#120814';
+        ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+        ctx.fillStyle = '#8f1632';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#380914';
+        ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+        ctx.fillStyle = '#f7d547';
+        ctx.fillRect(x + Math.floor(w / 2) - 5, y + Math.floor(h / 2) - 5, 10, 10);
+        ctx.fillStyle = '#ff2e63';
+        ctx.fillRect(x + Math.floor(w / 2) - 3, y + Math.floor(h / 2) - 3, 6, 6);
+        return;
+      }
+      ctx.fillStyle = '#0d0b14';
+      ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+      ctx.fillStyle = '#6e4726';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#3d2410';
+      ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+      ctx.fillStyle = '#f7d547';
+      ctx.fillRect(x + Math.floor(w / 2) - 3, y + Math.floor(h / 2) - 3, 6, 6);
+    };
+    const bDir = room.isBossAntechamber ? room.bossDir : null;
+    if (room.exits.N) drawArchDoor(W / 2 - 24, 62, 48, 54, bDir === 'N');
+    if (room.exits.S) drawArchDoor(W / 2 - 24, H - 18, 48, 18, bDir === 'S');
+    if (room.exits.W) drawArchDoor(0, H / 2 - 10, 18, 48, bDir === 'W');
+    if (room.exits.E) drawArchDoor(W - 18, H / 2 - 10, 18, 48, bDir === 'E');
+  }
+
+  const hero = getSpriteCanvas(state.heroSprite);
+  const hCx = 132;
+  const hBaseY = Math.floor(H * 0.86);
+  ctx.fillStyle = 'rgba(0,0,0,0.52)';
+  ctx.beginPath();
+  ctx.ellipse(hCx, hBaseY - 4, 42, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawAnimatedActor(ctx, hero, state.heroSprite, hCx, hBaseY, 128, state.heroAnim, 1, animTick);
+
+  if (state.entitySprite) {
+    const ent = getSpriteCanvas(state.entitySprite);
+    const eCx = W - 132;
+    const eBaseY = Math.floor(H * 0.86);
+    if (room && room.isBossAntechamber && state.entitySprite === 'campfire') {
+      const pulse = 56 + Math.sin(animTick * 0.14) * 8;
+      const aura = ctx.createRadialGradient(eCx, eBaseY - 42, 8, eCx, eBaseY - 42, pulse);
+      aura.addColorStop(0, 'rgba(255, 213, 71, 0.45)');
+      aura.addColorStop(0.55, 'rgba(255, 64, 96, 0.22)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(eCx, eBaseY - 42, pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.52)';
+    ctx.beginPath();
+    ctx.ellipse(eCx, eBaseY - 4, 42, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawAnimatedActor(ctx, ent, state.entitySprite, eCx, eBaseY, 128, { state: 'idle', timer: 0, duration: 1 }, -1, animTick);
+  }
+
+  if (state.vfx) state.vfx.draw(ctx, W, H);
+  ctx.restore();
+}
+
+// Mini barra de HP pixel art desenhada na arena (para Evocacoes e inimigos secundarios)
+function drawCanvasHpBar(ctx, cx, y, width, hp, maxHp, barColor = '#45cc6a') {
+  const x = Math.round(cx - width / 2);
+  const pct = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+  ctx.fillStyle = '#090a10';
+  ctx.fillRect(x - 1, y - 1, width + 2, 7);
+  ctx.fillStyle = '#23273b';
+  ctx.fillRect(x, y, width, 5);
+  ctx.fillStyle = pct <= 0.28 ? '#e33b4f' : (pct <= 0.55 ? '#f0b429' : barColor);
+  ctx.fillRect(x, y, Math.round(width * pct), 5);
+}
+
+// ==========================================
+// ARENA 16-BIT MULTI-INIMIGOS (1-3) + ATE 2 EVOCACOES COM HP
+// ==========================================
+export function drawBattleScene(canvas, state, animTick) {
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const W = canvas.width;
+  const H = canvas.height;
+  const theme = state.theme;
+  const shake = state.vfx ? state.vfx.getShakeOffset() : { x: 0, y: 0 };
+
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
+
+  drawBiomeBackdrop(ctx, W, H, theme, animTick, 126);
+
+  // Plataforma Inferior Esquerda (Heroi)
+  const hPlatX = 94;
+  const hPlatY = H - 22;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+  ctx.beginPath();
+  ctx.ellipse(hPlatX, hPlatY + 6, 70, 17, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = theme.platform || '#38364a';
+  ctx.beginPath();
+  ctx.ellipse(hPlatX, hPlatY, 66, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(247, 213, 71, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Inimigos (1, 2 ou 3) em formacao escalonada
+  const enemies = state.enemies || [];
+  const totalCount = enemies.length;
+  enemies.forEach((en, idx) => {
+    if (!en || en.hp <= 0) return;
+    const slot = getEnemySlotCoords(totalCount, idx);
+    const isSelected = idx === state.selectedEnemyIdx;
+    const isBoss = Boolean(en.isBoss);
+    const isElite = Boolean(en.isElite);
+    const size = isBoss && totalCount === 1 ? 136 : (isBoss ? Math.round(slot.size * 1.15) : slot.size);
+
+    // Plataforma individual do inimigo
+    const radX = Math.round(size * 0.48);
+    const radY = Math.round(size * 0.13);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.54)';
+    ctx.beginPath();
+    ctx.ellipse(slot.x, slot.y + 5, radX + 4, radY + 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = theme.platform || '#38364a';
+    ctx.beginPath();
+    ctx.ellipse(slot.x, slot.y, radX, radY, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = isSelected ? '#f7d547' : 'rgba(217, 165, 59, 0.35)';
+    ctx.lineWidth = isSelected ? 3 : 1.5;
+    ctx.stroke();
+
+    // Aura para Boss ou Elite
+    if (isBoss || isElite) {
+      const pulse = Math.round(size * 0.55) + Math.sin(animTick * 0.14) * 6;
+      const aura = ctx.createRadialGradient(slot.x, slot.y - size * 0.45, 8, slot.x, slot.y - size * 0.45, pulse);
+      aura.addColorStop(0, isBoss ? 'rgba(232, 76, 136, 0.44)' : 'rgba(255, 165, 34, 0.38)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(slot.x, slot.y - size * 0.45, pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const variant = en.visualVariant || 0;
+    const eKey = `${en.sprite}_v${variant}_${isElite ? 'e' : 'n'}`;
+    const eImg = getSpriteCanvas(en.sprite, variant, isElite);
+    const animObj = (state.enemyAnims && state.enemyAnims[idx]) || { state: 'idle', timer: 0, duration: 1 };
+    drawAnimatedActor(ctx, eImg, eKey, slot.x, slot.y + 6, size, animObj, -1, animTick);
+
+    // Mini barra HP sob inimigos em batalhas multiplas
+    if (totalCount > 1) {
+      drawCanvasHpBar(ctx, slot.x, slot.y + 8, 54, en.hp, en.maxHp, '#45cc6a');
+    }
+
+    // Mira dourada pulsante acima do alvo selecionado!
+    if (isSelected && totalCount > 1) {
+      const bob = Math.sin(animTick * 0.2) * 3;
+      const ay = slot.y - size - 8 + bob;
+      ctx.fillStyle = '#090a10';
+      ctx.beginPath();
+      ctx.moveTo(slot.x, ay + 11);
+      ctx.lineTo(slot.x - 9, ay - 2);
+      ctx.lineTo(slot.x + 9, ay - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f7d547';
+      ctx.beginPath();
+      ctx.moveTo(slot.x, ay + 8);
+      ctx.lineTo(slot.x - 6, ay);
+      ctx.lineTo(slot.x + 6, ay);
+      ctx.closePath();
+      ctx.fill();
+    }
+  });
+
+  // Clones Ilusorios (Trapaceiro Arcano)
+  if (state.illusions > 0) {
+    const heroImg = getSpriteCanvas(state.heroSprite);
+    const sway = Math.sin(animTick * 0.15) * 4;
+    ctx.globalAlpha = 0.34;
+    ctx.drawImage(heroImg, hPlatX - 78, hPlatY - 108 + sway, 108, 108);
+    if (state.illusions > 1) {
+      ctx.drawImage(heroImg, hPlatX - 18, hPlatY - 108 - sway, 108, 108);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Heroi 64x64 animado
+  const heroImg = getSpriteCanvas(state.heroSprite);
+  drawAnimatedActor(ctx, heroImg, state.heroSprite, hPlatX, hPlatY + 6, 118, state.heroAnim, 1, animTick);
+
+  // Ate 2 Evocacoes Independentes com Barra de Vida propria!
+  const summons = state.summons || [];
+  summons.forEach((sm, idx) => {
+    if (!sm || sm.hp <= 0) return;
+    const sSlot = getSummonSlotCoords(idx);
+    const hoverY = Math.sin(animTick * 0.16 + idx * 1.9) * 3;
+    const smImg = getSpriteCanvas(sm.sprite);
+    const sAnim = (state.summonAnims && state.summonAnims[idx]) || { state: 'idle', timer: 0, duration: 1 };
+
+    // Sombra + plataforma menor
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(sSlot.x, sSlot.y + 2, 24, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawAnimatedActor(ctx, smImg, sm.sprite, sSlot.x, sSlot.y + hoverY, sSlot.size, sAnim, 1, animTick);
+    drawCanvasHpBar(ctx, sSlot.x, sSlot.y + 4, 46, sm.hp, sm.maxHp, '#4fd1e8');
+  });
+
+  if (state.vfx) state.vfx.draw(ctx, W, H);
+
+  if (state.lowHp) {
+    const alpha = 0.18 + Math.sin(animTick * 0.16) * 0.08;
+    ctx.strokeStyle = `rgba(227, 59, 79, ${alpha})`;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(0, 0, W, H);
+  }
+
+  ctx.restore();
+}

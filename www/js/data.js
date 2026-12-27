@@ -1,0 +1,1030 @@
+// Dados completos V7:
+// - Sistema de 2 conjuntos de tipos (Elemental: Agua/Gelo > Fogo > Terra > Raio > Agua/Gelo | Oculto: Veneno > Sagrado > Maldito > Veneno) + Neutro
+// - Tipagem dupla (1 ou 2 tipos) para monstros e para o jogador (Capacete + Armadura), e tipo do ataque basico pela Arma
+// - Habilidades com modo de alvo: single (1 alvo), multi2 (ate 2 alvos), all (todos), self (proprio/evocacao)
+// - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
+// - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
+
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js';
+
+export const FLOOR_THEMES = [
+  { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
+  { name: 'Tumba do Deserto', biomeKey: 'biome_desert', banner: 'banner_blue', wall: '#382a1e', floor: '#4a3826', floorDark: '#241b12', floorAccent: '#5c4630', platform: '#695035', trim: '#c9a059' },
+  { name: 'Templo da Selva', biomeKey: 'biome_jungle', banner: 'banner_red', wall: '#192920', floor: '#24382c', floorDark: '#101c15', floorAccent: '#2e4738', platform: '#365442', trim: '#6b9468' },
+  { name: 'Forja Infernal', biomeKey: 'biome_lava', banner: 'banner_purple', wall: '#2b1318', floor: '#38191e', floorDark: '#1a0a0d', floorAccent: '#4a2126', platform: '#59262b', trim: '#d96b2b' },
+];
+
+// ==========================================
+// SISTEMA DE TIPOS (2 CONJUNTOS PEDRA-PAPEL-TESOURA + NEUTRO)
+// ==========================================
+export const COMBAT_TYPES = {
+  neutral: {
+    id: 'neutral', name: 'Neutro', short: 'NEU', color: '#cfd6e6', bg: '#373c4f',
+    beats: null, losesTo: null,
+    desc: 'Tipo Neutro: causa 1x em todos os tipos e recebe 1x de todos os tipos.',
+  },
+  // Conjunto 1: Ciclo Elemental (Agua/Gelo -> Fogo -> Terra -> Raio -> Agua/Gelo)
+  water: {
+    id: 'water', name: 'Agua/Gelo', short: 'AGU', color: '#8ae8ff', bg: '#165a7d',
+    beats: 'fire', losesTo: 'lightning',
+    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Fogo. Fraco contra Raio.',
+  },
+  fire: {
+    id: 'fire', name: 'Fogo', short: 'FOG', color: '#ffb26b', bg: '#8a2b13',
+    beats: 'earth', losesTo: 'water',
+    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Terra. Fraco contra Agua/Gelo.',
+  },
+  earth: {
+    id: 'earth', name: 'Terra', short: 'TER', color: '#deb887', bg: '#5c4024',
+    beats: 'lightning', losesTo: 'fire',
+    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Raio. Fraco contra Fogo.',
+  },
+  lightning: {
+    id: 'lightning', name: 'Raio', short: 'RAI', color: '#fff078', bg: '#70580b',
+    beats: 'water', losesTo: 'earth',
+    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Agua/Gelo. Fraco contra Terra.',
+  },
+  // Conjunto 2: Triangulo Oculto (Veneno -> Sagrado -> Maldito -> Veneno)
+  poison: {
+    id: 'poison', name: 'Veneno', short: 'VEN', color: '#85ff9e', bg: '#1e5c2c',
+    beats: 'holy', losesTo: 'cursed',
+    desc: 'Triangulo Oculto: causa 1,5x e resiste (0,5x) a Sagrado. Fraco contra Maldito.',
+  },
+  holy: {
+    id: 'holy', name: 'Sagrado', short: 'SAG', color: '#fff5b8', bg: '#7a5c14',
+    beats: 'cursed', losesTo: 'poison',
+    desc: 'Triangulo Oculto: causa 1,5x e resiste (0,5x) a Maldito. Fraco contra Veneno.',
+  },
+  cursed: {
+    id: 'cursed', name: 'Maldito', short: 'MAL', color: '#d89eff', bg: '#4e1d6e',
+    beats: 'poison', losesTo: 'holy',
+    desc: 'Triangulo Oculto: causa 1,5x e resiste (0,5x) a Veneno. Fraco contra Sagrado.',
+  },
+};
+
+export function normalizeType(t) {
+  if (!t || t === 'neutral') return 'neutral';
+  if (t === 'ice') return 'water';
+  if (t === 'burn') return 'fire';
+  if (t === 'chill') return 'water';
+  return COMBAT_TYPES[t] ? t : 'neutral';
+}
+
+// Calcula multiplicador com suporte a 1 ou 2 tipos defensivos:
+// Vantagem (+1) e resistencia (-1) se anulam para 1.0x (Neutro).
+// Ex: Agua vs [Fogo, Raio] = +1 (Fogo) e -1 (Raio) = 0 -> 1.0x Neutro!
+export function getTypeMultiplier(rawAtkType, rawDefTypes) {
+  const atkType = normalizeType(rawAtkType);
+  if (atkType === 'neutral') return { mult: 1.0, relation: 'neutral' };
+  const atkInfo = COMBAT_TYPES[atkType];
+  if (!atkInfo) return { mult: 1.0, relation: 'neutral' };
+
+  const uniqueDefs = [...new Set((rawDefTypes || ['neutral']).map(normalizeType))].filter((t) => t !== 'neutral');
+  if (uniqueDefs.length === 0) return { mult: 1.0, relation: 'neutral' };
+
+  let net = 0;
+  for (const d of uniqueDefs) {
+    if (atkInfo.beats === d) net += 1;
+    else if (atkInfo.losesTo === d) net -= 1;
+  }
+
+  if (net > 0) return { mult: 1.5, relation: 'super' };
+  if (net < 0) return { mult: 0.5, relation: 'resist' };
+  return { mult: 1.0, relation: 'neutral' };
+}
+
+// Dicionario de explicacoes para hover/toque nas caixinhas de status em combate
+export const STATUS_TOOLTIPS = {
+  shield: {
+    title: 'Barreira (ESC)',
+    desc: 'Absorve dano direto antes de reduzir a Vida (HP). Parte ou toda a barreira pode ser quebrada por ataques.',
+  },
+  poison: {
+    title: 'Veneno (VEN)',
+    desc: 'Causa dano toxico continuo no inicio de cada turno ate os turnos acabarem. Pode ativar combos do Ladino.',
+  },
+  bleed: {
+    title: 'Sangramento (SANG)',
+    desc: 'Causa dano fisico continuo por turno. Habilidades de Mercenario e Assassino ampliam dano em alvos sangrando.',
+  },
+  burn: {
+    title: 'Queimadura (QUEIM)',
+    desc: 'Incendeia o alvo causando dano de fogo todo turno. Amplificada por passivas igneas.',
+  },
+  chill: {
+    title: 'Congelamento (GELO)',
+    desc: 'Enfraquece os movimentos do alvo, reduzindo o Ataque causado em cerca de 25% enquanto durar.',
+  },
+  stun: {
+    title: 'Atordoado (STUN)',
+    desc: 'Impede o alvo de agir no proximo turno, fazendo ele perder completamente a intencao atual.',
+  },
+  illusion: {
+    title: 'Esquiva Ilusoria (ILUS)',
+    desc: 'Clones ilusorios anulam completamente o proximo ataque recebido e disparam um contra-ataque de Raio.',
+  },
+  summon: {
+    title: 'Evocacao Elemental',
+    desc: 'Criatura aliada com barra de vida propria. Ataca automaticamente todo turno com seu elemento e pode absorver ataques inimigos no seu lugar.',
+  },
+  fury: {
+    title: 'Furia (+ATQ)',
+    desc: 'O combatente recebeu bonus de ataque crescente durante esta batalha.',
+  },
+  evil: {
+    title: 'Criatura Maligna',
+    desc: 'Alvo vulneravel a passivas sagradas do Paladino e bonus de dano Sagrado.',
+  },
+  elite: {
+    title: 'Inimigo Elite',
+    desc: 'Oponente reforcado com coroa dourada. Garante Equipamento Incomum+ e chance rara de Pedra de Encantamento.',
+  },
+  beast: {
+    title: 'Forma Bestial (FERA)',
+    desc: 'Transformacao do Xama: +45% Ataque e +4 Defesa enquanto durar.',
+  },
+  ammo: {
+    title: 'Municao Elemental (MUN)',
+    desc: 'Tipo elemental selecionado pelo Cacador para seus disparos.',
+  },
+  armorBuff: {
+    title: 'Pocao de Armadura (+DEF)',
+    desc: 'Concede Defesa fixa extra ate o fim do combate atual alem da Barreira imediata.',
+  },
+};
+
+export const TARGET_LABELS = {
+  single: '1 Alvo',
+  multi2: '2 Alvos',
+  all: 'Todos',
+  self: 'Proprio',
+};
+
+export const HERO_CLASSES = [
+  {
+    id: 'warrior',
+    name: 'Guerreiro',
+    sprite: 'warrior',
+    unlock: { mode: 'free' },
+    role: 'Combate corpo a corpo versatil',
+    stats: { hp: 74, mp: 40, atk: 9, def: 3, crit: 0.09, dodge: 0.06 },
+    baseSkill: {
+      id: 'w_base',
+      name: 'Corte Firme',
+      mp: 0,
+      type: 'attack_regen',
+      category: 'physical',
+      attackType: 'weapon',
+      targetMode: 'single',
+      mult: 1.0,
+      mpGain: 6,
+      desc: 'Golpe confiavel sem custo de mana que recupera 6 MP. Usa o tipo da Arma.',
+    },
+    branches: {
+      A: {
+        id: 'A',
+        name: 'Lamina Agil',
+        tag: '+Dano e +Esquiva',
+        desc: 'Foco em velocidade, golpes multiplos e esquiva mortal.',
+        nodes: {
+          1: {
+            name: 'Estocada Veloz',
+            kind: 'active_passive',
+            summary: 'Ativa Estocada Veloz (1 Alvo) + Passiva (+3 ATQ, +7% Esquiva).',
+            passiveBonus: { atk: 3, dodge: 0.07 },
+            skill: {
+              id: 'w_a1', name: 'Estocada Veloz', mp: 8, type: 'attack', category: 'physical',
+              attackType: 'weapon', targetMode: 'single',
+              mult: 1.38, bonusCrit: 0.18, desc: 'Ataque rapido com alta chance de critico.',
+            },
+          },
+          3: {
+            name: 'Reflexo de Duelista',
+            kind: 'passive',
+            summary: '+7% Esquiva. Esquivar concede +25% ATQ no turno seguinte.',
+            passiveBonus: { dodge: 0.07 },
+            flag: 'w_dodge_fury',
+          },
+          5: {
+            name: 'Danca das Laminas',
+            kind: 'active',
+            summary: 'Ativa (2 Alvos): golpeia ate 2 oponentes com cortes velozes.',
+            skill: {
+              id: 'w_a5', name: 'Danca das Laminas', mp: 14, type: 'multi', category: 'physical',
+              attackType: 'weapon', targetMode: 'multi2',
+              hits: 2, mult: 0.92, desc: 'Acerta ate 2 inimigos (ou 2x no mesmo se houver so 1).',
+            },
+          },
+          7: {
+            name: 'Fio Afiado',
+            kind: 'passive',
+            summary: '+20% dano em habilidades fisicas e +8% Critico.',
+            passiveBonus: { skillDmgPct: 0.2, crit: 0.08 },
+          },
+          9: {
+            name: 'Mestre da Agilidade',
+            kind: 'capstone',
+            summary: 'Estrela: +10% Esquiva e contra-ataque automatico ao esquivar.',
+            passiveBonus: { dodge: 0.1 },
+            flag: 'w_dodge_counter',
+          },
+        },
+      },
+      B: {
+        id: 'B',
+        name: 'Muralha Viva',
+        tag: '+Vida e +Defesa',
+        desc: 'Foco em resistencia extrema, barreiras e sustentacao.',
+        nodes: {
+          1: {
+            name: 'Golpe de Escudo',
+            kind: 'active_passive',
+            summary: 'Ativa Golpe de Escudo (Terra, 2 Alvos + Barreira) + Passiva (+24 HP, +3 DEF).',
+            passiveBonus: { maxHp: 24, def: 3 },
+            skill: {
+              id: 'w_b1', name: 'Golpe de Escudo', mp: 9, type: 'attack_shield', category: 'defense',
+              attackType: 'earth', targetMode: 'multi2',
+              mult: 0.98, shieldBase: 16, desc: 'Onda de escudo de Terra em ate 2 alvos e gera Barreira.',
+            },
+          },
+          3: {
+            name: 'Pele de Aco',
+            kind: 'passive',
+            summary: '+3 DEF e reduz 14% de todo dano recebido.',
+            passiveBonus: { def: 3, dmgReduction: 0.14 },
+          },
+          5: {
+            name: 'Postura Inabalavel',
+            kind: 'active',
+            summary: 'Ativa (Proprio): cria barreira forte e recupera Vida.',
+            skill: {
+              id: 'w_b5', name: 'Postura Inabalavel', mp: 14, type: 'shield_heal', category: 'defense',
+              attackType: 'earth', targetMode: 'self',
+              shieldBase: 26, healBase: 20, desc: 'Ergue defesa solida, gera barreira e cura ferimentos.',
+            },
+          },
+          7: {
+            name: 'Vigor de Tita',
+            kind: 'passive',
+            summary: '+32 HP Maximo e cura 10 HP ao vencer cada combate.',
+            passiveBonus: { maxHp: 32, postCombatHeal: 10 },
+          },
+          9: {
+            name: 'Bastiao Supremo',
+            kind: 'capstone',
+            summary: 'Estrela: comeca todo combate com 24 de Barreira e +4 DEF.',
+            passiveBonus: { def: 4, startShield: 24 },
+          },
+        },
+      },
+    },
+    prestiges: {
+      paladin: {
+        id: 'paladin',
+        name: 'Paladino',
+        sprite: 'paladin',
+        tag: 'Sustentacao, Sagrado e Purificacao',
+        desc: 'Focado em sustentabilidade, dano Sagrado contra Malditos e remocao de penalidades.',
+        modSummary: 'Skills de dano viram tipo [Sagrado] (+cura leve); skills de defesa ganham [Purifica].',
+        passiveName: 'Aura Sagrada',
+        passiveDesc: '+30% dano extra contra Malditos e recupera 10% do dano causado como Vida.',
+        passiveBonus: { holyVsEvil: 0.30, lifesteal: 0.12, maxHp: 24, atk: 3 },
+        skillMods: {
+          attack: { tag: 'Sagrado', holy: true, forceAttackType: 'holy', bonusMult: 0.15, minorHealPct: 0.14 },
+          defense: { tag: 'Purifica', cleanse: true },
+        },
+        nodes: {
+          11: {
+            name: 'Martelo Purificador',
+            kind: 'active',
+            summary: 'Ativa (Sagrado, 2 Alvos): golpe sagrado forte que purifica penalidades e cura HP.',
+            skill: {
+              id: 'p_11', name: 'Martelo Purificador', mp: 14, type: 'holy_cleanse', category: 'physical',
+              attackType: 'holy', targetMode: 'multi2',
+              mult: 1.68, healBase: 24, holy: true, cleanse: true,
+              desc: 'Onda Sagrada em ate 2 alvos, cura HP e remove penalidades.',
+            },
+          },
+          13: { name: 'Fe Inabalavel', kind: 'passive', summary: '+24 HP Maximo, +3 DEF e +10% reducao de dano.', passiveBonus: { maxHp: 24, def: 3, dmgReduction: 0.1 } },
+          15: { name: 'Luz Redentora', kind: 'passive', summary: 'Curas e barreiras +25% mais fortes; bonus sagrado +20%.', passiveBonus: { healPower: 0.25, holyVsEvil: 0.2 } },
+          17: { name: 'Escudo da Graca', kind: 'passive', summary: 'Recupera 8 MP e +10 Barreira ao usar habilidades sagradas ou de cura.', flag: 'paladin_grace' },
+          19: { name: 'Bencao Eterna', kind: 'passive', summary: '+30 HP Maximo e +18% dano em habilidades.', passiveBonus: { maxHp: 30, skillDmgPct: 0.18 } },
+          20: {
+            name: 'Julgamento Celestial',
+            kind: 'ultimate',
+            summary: 'ULTIMATE (Sagrado, TODOS): pilar sagrado em todos os inimigos, purifica tudo e cura 45% HP.',
+            ultimate: {
+              id: 'p_ult', name: 'Julgamento Celestial', mp: 24, cooldown: 3, type: 'paladin_ult',
+              attackType: 'holy', targetMode: 'all',
+              mult: 2.35, holy: true, cleanse: true,
+              desc: 'Dano Sagrado em TODOS os inimigos, purifica penalidades e cura 45% HP.',
+            },
+          },
+        },
+      },
+      mercenary: {
+        id: 'mercenary',
+        name: 'Mercenario',
+        sprite: 'mercenary',
+        tag: 'Perfurante, Sangramento e Esquiva',
+        desc: 'Focado em dano direto perfurante, sangramento acumulavel e alta esquiva.',
+        modSummary: 'Skills de dano ganham [Sangra] e perfuram 35% da defesa inimiga.',
+        passiveName: 'Lamina Serrilhada',
+        passiveDesc: '+10% Esquiva e ataques ignoram 35% da defesa inimiga.',
+        passiveBonus: { dodge: 0.1, armorPierce: 0.35, atk: 4 },
+        skillMods: { attack: { tag: 'Sangra', applyBleed: 2, pierceBonus: 0.35 } },
+        nodes: {
+          11: {
+            name: 'Corte Perfurante',
+            kind: 'active',
+            summary: 'Ativa (1 Alvo): ignora 100% da defesa, aplica Sangramento e dobra bonus se ja sangrar.',
+            skill: {
+              id: 'm_11', name: 'Corte Perfurante', mp: 15, type: 'pierce_bleed', category: 'physical',
+              attackType: 'weapon', targetMode: 'single',
+              mult: 1.65, applyBleed: 3, desc: 'Ignora toda armadura, causa Sangramento e dano extra se sangrando.',
+            },
+          },
+          13: { name: 'Instinto Letal', kind: 'passive', summary: '+10% Esquiva e +18% Critico contra inimigos com Sangramento.', passiveBonus: { dodge: 0.1 }, flag: 'merc_bleed_crit' },
+          15: { name: 'Hemorragia', kind: 'passive', summary: 'Sangramento causa +60% dano por turno e +15% dano de habilidades.', passiveBonus: { bleedPower: 0.6, skillDmgPct: 0.15 } },
+          17: { name: 'Passo Evasivo', kind: 'passive', summary: 'Golpe perfurante concede +16% Esquiva no turno seguinte.', flag: 'merc_evasive' },
+          19: { name: 'Sede de Batalha', kind: 'passive', summary: '+6 ATQ e +12% Critico.', passiveBonus: { atk: 6, crit: 0.12 } },
+          20: {
+            name: 'Execucao Sanguinaria',
+            kind: 'ultimate',
+            summary: 'ULTIMATE (TODOS): tempestade de cortes que detona Sangramento de todos os inimigos!',
+            ultimate: {
+              id: 'm_ult', name: 'Execucao Sanguinaria', mp: 22, cooldown: 3, type: 'merc_ult',
+              attackType: 'weapon', targetMode: 'all',
+              hits: 2, mult: 1.15, desc: 'Ataques perfurantes em TODOS que explodem Sangramento acumulado.',
+            },
+          },
+        },
+      },
+    },
+  },
+
+  // ==========================================
+  // CLASSE 2: MAGO
+  // ==========================================
+  {
+    id: 'mage',
+    name: 'Mago',
+    sprite: 'mage',
+    unlock: { mode: 'free' },
+    role: 'Magias destrutivas ou controle elemental',
+    stats: { hp: 54, mp: 60, atk: 10, def: 2, crit: 0.11, dodge: 0.06 },
+    baseSkill: {
+      id: 'mg_base',
+      name: 'Centelha Arcana',
+      mp: 0,
+      type: 'attack_regen',
+      category: 'magic',
+      attackType: 'weapon',
+      targetMode: 'single',
+      mult: 0.9,
+      mpGain: 10,
+      desc: 'Disparo basico que restaura 10 MP. Usa o tipo do Cajado equipado.',
+    },
+    branches: {
+      A: {
+        id: 'A',
+        name: 'Fogo e Raio',
+        tag: 'Dano Explosivo',
+        desc: 'Magias ofensivas em area focadas em queimadura, choques e criticos.',
+        nodes: {
+          1: {
+            name: 'Bola de Fogo',
+            kind: 'active_passive',
+            summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+3 ATQ Magico).',
+            passiveBonus: { atk: 3 },
+            skill: {
+              id: 'mg_a1', name: 'Bola de Fogo', mp: 12, type: 'burn', category: 'magic',
+              element: 'fire', attackType: 'fire', targetMode: 'multi2',
+              mult: 1.38, desc: 'Explosao de Fogo em ate 2 inimigos com Queimadura por 3 turnos.',
+            },
+          },
+          3: { name: 'Chama Intensa', kind: 'passive', summary: 'Queimadura causa +45% dano e +8% Critico magico.', passiveBonus: { burnPower: 0.45, crit: 0.08 } },
+          5: {
+            name: 'Relampago',
+            kind: 'active',
+            summary: 'Ativa (Raio, TODOS): cadeia eletrica perfurante em todos os oponentes.',
+            skill: {
+              id: 'mg_a5', name: 'Relampago', mp: 16, type: 'pierce', category: 'magic',
+              element: 'lightning', attackType: 'lightning', targetMode: 'all',
+              mult: 1.48, bonusCrit: 0.2, desc: 'Descarga de Raio em TODOS os inimigos com alto critico.',
+            },
+          },
+          7: { name: 'Sobrecarga Arcana', kind: 'passive', summary: '+22% dano em todas as magias ofensivas.', passiveBonus: { skillDmgPct: 0.22 } },
+          9: { name: 'Furia Elemental', kind: 'capstone', summary: 'Estrela: +14% Critico magico e recupera 8 MP ao acertar critico.', passiveBonus: { crit: 0.14 }, flag: 'mg_crit_mp' },
+        },
+      },
+      B: {
+        id: 'B',
+        name: 'Gelo e Terra',
+        tag: 'Controle e Protecao',
+        desc: 'Magias de Agua/Gelo e Terra para congelamento, atordoamento e protecao.',
+        nodes: {
+          1: {
+            name: 'Lanca de Gelo',
+            kind: 'active_passive',
+            summary: 'Ativa Lanca de Gelo (Agua/Gelo, 1 Alvo + Congela) + Passiva (+18 HP, +3 DEF).',
+            passiveBonus: { maxHp: 18, def: 3 },
+            skill: {
+              id: 'mg_b1', name: 'Lanca de Gelo', mp: 11, type: 'chill', category: 'magic',
+              element: 'water', attackType: 'water', targetMode: 'single',
+              mult: 1.34, desc: 'Dano de Agua/Gelo que reduz o ataque do alvo por 2 turnos.',
+            },
+          },
+          3: { name: 'Armadura de Rocha', kind: 'passive', summary: 'Ganha +12 Barreira sempre que lancar magia de Agua/Gelo ou Terra.', flag: 'mg_rock_shield' },
+          5: {
+            name: 'Prisao de Pedra',
+            kind: 'active',
+            summary: 'Ativa (Terra, 2 Alvos): esmaga ate 2 inimigos com alta chance de Stun.',
+            skill: {
+              id: 'mg_b5', name: 'Prisao de Pedra', mp: 16, type: 'heavy_stun', category: 'magic',
+              element: 'earth', attackType: 'earth', targetMode: 'multi2',
+              mult: 1.32, stunChance: 0.72, desc: 'Rochas de Terra em ate 2 alvos com alta chance de Stun.',
+            },
+          },
+          7: { name: 'Dominio Glacial', kind: 'passive', summary: 'Inimigos congelados ou atordoados sofrem +30% de dano.', flag: 'mg_control_amp' },
+          9: { name: 'Muralha Telurica', kind: 'capstone', summary: 'Estrela: +24 MP Maximo, +4 DEF e -2 custo de MP nas magias.', passiveBonus: { maxMp: 24, def: 4, mpDiscount: 2 } },
+        },
+      },
+    },
+    prestiges: {
+      archmage: {
+        id: 'archmage',
+        name: 'Arquimago',
+        sprite: 'archmage',
+        tag: 'Dano Bruto Amplificado',
+        desc: 'Amplia drasticamente o poder destrutivo e a perfuracao das magias.',
+        modSummary: 'Todas as magias ganham [Amplificada] (+20% dano bruto e perfuracao magica).',
+        passiveName: 'Poder Arcano Supremo',
+        passiveDesc: '+20% dano bruto em todas as magias e +20 MP Maximo.',
+        passiveBonus: { skillDmgPct: 0.20, maxMp: 20, atk: 3 },
+        skillMods: { magic: { tag: 'Amplificada', bonusMult: 0.20, pierceBonus: 0.35 } },
+        nodes: {
+          11: {
+            name: 'Explosao Estelar',
+            kind: 'active',
+            summary: 'Ativa (Neutro, TODOS): magia arcana massiva que atravessa toda defesa.',
+            skill: {
+              id: 'am_11', name: 'Explosao Estelar', mp: 20, type: 'pierce', category: 'magic',
+              attackType: 'neutral', targetMode: 'all',
+              mult: 1.75, desc: 'Energia pura em TODOS os inimigos ignorando defesa.',
+            },
+          },
+          13: { name: 'Fluxo de Mana', kind: 'passive', summary: '+30 MP Maximo e regenera +7 MP no inicio de cada turno.', passiveBonus: { maxMp: 30, turnMpRegen: 7 } },
+          15: { name: 'Ressonancia', kind: 'passive', summary: 'A cada 2 magias no combate, a proxima causa +40% dano.', flag: 'am_resonance' },
+          17: { name: 'Mente Brilhante', kind: 'passive', summary: '+12% Critico magico e reduz custo de MP em 2.', passiveBonus: { crit: 0.12, mpDiscount: 2 } },
+          19: { name: 'Singularidade', kind: 'passive', summary: '+16% dano em todas as magias e +4 ATQ.', passiveBonus: { skillDmgPct: 0.16, atk: 4 } },
+          20: {
+            name: 'Cataclismo Meteorico',
+            kind: 'ultimate',
+            summary: 'ULTIMATE (Fogo, TODOS): chuva de meteoros em todos os inimigos com Queimadura.',
+            ultimate: {
+              id: 'am_ult', name: 'Cataclismo Meteorico', mp: 28, cooldown: 3, type: 'archmage_ult',
+              attackType: 'fire', targetMode: 'all',
+              mult: 2.75, desc: 'Dano de Fogo extremo em TODOS os inimigos, ignora defesa e incendeia.',
+            },
+          },
+        },
+      },
+      evoker: {
+        id: 'evoker',
+        name: 'Evocador',
+        sprite: 'evoker',
+        tag: 'Ate 2 Elementais com Barra de Vida',
+        desc: 'Transforma suas magias em ate 2 Elementais vivos que atacam e absorvem golpes no seu lugar.',
+        modSummary: 'Magias ganham [Evocacao]: invocam Elemental do elemento da magia (ate 2 ativos!).',
+        passiveName: 'Vinculo Elemental',
+        passiveDesc: 'Ate 2 Elementais simultaneos com HP proprio que atacam e atraem golpes inimigos.',
+        passiveBonus: { maxHp: 18, maxMp: 15 },
+        skillMods: { magic: { tag: 'Evocacao', summonsElemental: true } },
+        nodes: {
+          11: {
+            name: 'Golem Elemental',
+            kind: 'active',
+            summary: 'Ativa (Terra, Evoca): invoca Golem tanque (alta Vida + alta chance de atrair ataques + Barreira).',
+            skill: {
+              id: 'ev_11', name: 'Golem Elemental', mp: 18, type: 'summon_golem', category: 'magic',
+              element: 'earth', attackType: 'earth', targetMode: 'self',
+              shieldBase: 22, desc: 'Invoca Golem de Terra resistente que protege o heroi e ataca todo turno.',
+            },
+          },
+          13: { name: 'Pacto dos Espiritos', kind: 'passive', summary: 'Evocacoes ganham +40% HP Maximo e +45% Ataque.', passiveBonus: { summonHpPct: 0.40, summonPower: 0.45 } },
+          15: { name: 'Escudo Simbiotico', kind: 'passive', summary: 'Enquanto houver Evocacao viva, voce sofre 25% menos dano.', flag: 'ev_symbiotic' },
+          17: { name: 'Furia Invocada', kind: 'passive', summary: 'Evocacoes atacam duas vezes se o alvo tiver penalidade.', flag: 'ev_double_strike' },
+          19: { name: 'Coro dos Elementos', kind: 'passive', summary: 'Evocacoes ganham +40% dano e +20 MP Maximo.', passiveBonus: { summonPower: 0.4, maxMp: 20 } },
+          20: {
+            name: 'Avatar Elemental',
+            kind: 'ultimate',
+            summary: 'ULTIMATE (Raio, TODOS + Evoca): invoca Avatar Supremo de alta Vida e atinge todos!',
+            ultimate: {
+              id: 'ev_ult', name: 'Avatar Elemental', mp: 26, cooldown: 4, type: 'evoker_ult',
+              attackType: 'lightning', targetMode: 'all',
+              mult: 2.0, desc: 'Invoca o Avatar dos Elementos (alta Vida e Ataque) e eletrocuta TODOS.',
+            },
+          },
+        },
+      },
+    },
+  },
+
+  // ==========================================
+  // CLASSE 3: LADINO
+  // ==========================================
+  {
+    id: 'rogue',
+    name: 'Ladino',
+    sprite: 'rogue',
+    unlock: { mode: 'free' },
+    role: 'Venenos letais ou criticos precisos',
+    stats: { hp: 60, mp: 42, atk: 10, def: 2, crit: 0.17, dodge: 0.13 },
+    baseSkill: {
+      id: 'rg_base',
+      name: 'Corte Furtivo',
+      mp: 0,
+      type: 'attack',
+      category: 'physical',
+      attackType: 'weapon',
+      targetMode: 'single',
+      mult: 1.0,
+      bonusCrit: 0.1,
+      desc: 'Corte agil com bonus de critico. Usa o tipo da Adaga equipada.',
+    },
+    branches: {
+      A: {
+        id: 'A',
+        name: 'Mestre do Veneno',
+        tag: 'Veneno Acumulavel',
+        desc: 'Enfraquece e derrete grupos com toxinas persistentes.',
+        nodes: {
+          1: {
+            name: 'Lamina Toxica',
+            kind: 'active_passive',
+            summary: 'Ativa Lamina Toxica (Veneno, 1 Alvo) + Passiva (+20% dano de Veneno).',
+            passiveBonus: { poisonPower: 0.2 },
+            skill: {
+              id: 'rg_a1', name: 'Lamina Toxica', mp: 9, type: 'poison', category: 'physical',
+              attackType: 'poison', targetMode: 'single',
+              mult: 1.15, applyPoison: 3, desc: 'Corte de Veneno que intoxica o alvo por 3 turnos.',
+            },
+          },
+          3: { name: 'Toxina Corrosiva', kind: 'passive', summary: 'Inimigos envenenados perdem 35% da defesa contra seus ataques.', flag: 'rg_corrosive' },
+          5: {
+            name: 'Frasco de Praga',
+            kind: 'active',
+            summary: 'Ativa (Veneno, TODOS): nuvem toxica que envenena e enfraquece todos os inimigos.',
+            skill: {
+              id: 'rg_a5', name: 'Frasco de Praga', mp: 14, type: 'poison_chill', category: 'physical',
+              attackType: 'poison', targetMode: 'all',
+              mult: 0.95, applyPoison: 4, desc: 'Aplica Veneno e Congelamento em TODOS os oponentes.',
+            },
+          },
+          7: { name: 'Veneno Letal', kind: 'passive', summary: 'Veneno causa +55% de dano por turno e +10% Esquiva.', passiveBonus: { poisonPower: 0.55, dodge: 0.1 } },
+          9: { name: 'Mestre Alquimista', kind: 'capstone', summary: 'Estrela: Corte Furtivo tem 70% de chance de aplicar Veneno.', flag: 'rg_basic_poison' },
+        },
+      },
+      B: {
+        id: 'B',
+        name: 'Ataque Critico',
+        tag: 'Criticos Devastadores',
+        desc: 'Foco em golpes cirurgicos de multiplicador extremo.',
+        nodes: {
+          1: {
+            name: 'Golpe Preciso',
+            kind: 'active_passive',
+            summary: 'Ativa Golpe Preciso (1 Alvo, +40% Critico) + Passiva (+10% Critico).',
+            passiveBonus: { crit: 0.1 },
+            skill: {
+              id: 'rg_b1', name: 'Golpe Preciso', mp: 10, type: 'attack', category: 'physical',
+              attackType: 'weapon', targetMode: 'single',
+              mult: 1.32, bonusCrit: 0.4, desc: 'Ataque focado em pontos vitais com altissima chance de critico.',
+            },
+          },
+          3: { name: 'Ponto Vital', kind: 'passive', summary: 'Multiplicador de critico sobe de 1.65x para 2.05x.', passiveBonus: { critMultBonus: 0.4 } },
+          5: {
+            name: 'Emboscada',
+            kind: 'active',
+            summary: 'Ativa (Maldito, 2 Alvos): Critico garantido em ate 2 inimigos e +20% Esquiva.',
+            skill: {
+              id: 'rg_b5', name: 'Emboscada', mp: 16, type: 'ambush', category: 'physical',
+              attackType: 'cursed', targetMode: 'multi2',
+              mult: 1.32, desc: 'Golpe sombrio critico garantido em ate 2 alvos + Esquiva.',
+            },
+          },
+          7: { name: 'Frenesi Critico', kind: 'passive', summary: 'Acertar critico restaura 8 MP e +8% Esquiva.', passiveBonus: { dodge: 0.08 }, flag: 'rg_crit_mp' },
+          9: { name: 'Olho Mortal', kind: 'capstone', summary: 'Estrela: +16% Critico e acertos criticos ignoram 50% da defesa.', passiveBonus: { crit: 0.16 }, flag: 'rg_crit_pierce' },
+        },
+      },
+    },
+    prestiges: {
+      assassin: {
+        id: 'assassin',
+        name: 'Assassino',
+        sprite: 'assassin',
+        tag: 'Combos Encadeados (Veneno > Stun > Sangra)',
+        desc: 'Prepara combos: Envenenado leva Stun; Stun leva Sangramento e dano massivo.',
+        modSummary: 'Golpes previos ganham [Combo]: Veneno dispara Stun; Stun dispara Sangramento +45% dano.',
+        passiveName: 'Cadeia Letal',
+        passiveDesc: '+25% dano contra inimigos com Veneno, Stun ou Sangramento.',
+        passiveBonus: { comboBonus: 0.25, atk: 3 },
+        skillMods: { attack: { tag: 'Combo', comboChain: true } },
+        nodes: {
+          11: {
+            name: 'Golpe do Gatilho',
+            kind: 'active',
+            summary: 'Ativa (Veneno, 2 Alvos): encadeia Limpo>Veneno | Veneno>Stun | Stun>Sangra | Sangra>Crit.',
+            skill: {
+              id: 'as_11', name: 'Golpe do Gatilho', mp: 14, type: 'assassin_combo', category: 'physical',
+              attackType: 'poison', targetMode: 'multi2',
+              mult: 1.28, desc: 'Encadeia combos de status em ate 2 alvos simultaneos.',
+            },
+          },
+          13: { name: 'Oportunista', kind: 'passive', summary: 'Cada penalidade diferente no inimigo concede +22% dano extra.', flag: 'as_opportunist' },
+          15: { name: 'Execucao Silenciosa', kind: 'passive', summary: 'Ativar combo restaura 10 MP e perfura 40% da defesa.', passiveBonus: { armorPierce: 0.4 }, flag: 'as_combo_mp' },
+          17: { name: 'Marca da Morte', kind: 'passive', summary: 'Aplicar Stun ou Sangramento garante Critico no proximo ataque.', flag: 'as_death_mark' },
+          19: { name: 'Sombra Letal', kind: 'passive', summary: '+14% Critico e +20% dano em habilidades.', passiveBonus: { crit: 0.14, skillDmgPct: 0.2 } },
+          20: {
+            name: 'Sinfonia das Sombras',
+            kind: 'ultimate',
+            summary: 'ULTIMATE (Maldito, TODOS): cadeia completa de Veneno, Stun, Sangramento e Critico em TODOS!',
+            ultimate: {
+              id: 'as_ult', name: 'Sinfonia das Sombras', mp: 24, cooldown: 3, type: 'assassin_ult',
+              attackType: 'cursed', targetMode: 'all',
+              mult: 0.85, desc: 'Executa Veneno -> Stun -> Sangramento -> Critico em TODOS os inimigos.',
+            },
+          },
+        },
+      },
+      trickster: {
+        id: 'trickster',
+        name: 'Trapaceiro Arcano',
+        sprite: 'trickster',
+        tag: 'Esquiva Ilusoria e Dano Elemental',
+        desc: 'Cria clones ilusorios que anulam ataques e imbui armas com Fogo, Agua/Gelo e Raio.',
+        modSummary: 'Golpes previos ganham [Elemental] (+35% dano elemental perfurante + efeito elemental).',
+        passiveName: 'Lamina Ilusoria',
+        passiveDesc: '+12% Esquiva e ataques adicionam +22% dano Elemental que ignora armadura fisica.',
+        passiveBonus: { dodge: 0.12, elementalBonus: 0.22 },
+        skillMods: { attack: { tag: 'Elemental', elementalImbue: true } },
+        nodes: {
+          11: {
+            name: 'Espelho das Sombras',
+            kind: 'active',
+            summary: 'Ativa (Proprio): cria 2 cargas de Esquiva Ilusoria (anula ataques e contra-ataca com Raio).',
+            skill: {
+              id: 'tr_11', name: 'Espelho das Sombras', mp: 14, type: 'illusion_mirror', category: 'magic',
+              attackType: 'lightning', targetMode: 'self',
+              illusionGain: 2, desc: 'Gera 2 Ilusoes que anulam golpes inimigos e contra-atacam com Raio.',
+            },
+          },
+          13: { name: 'Manto Fantasma', kind: 'passive', summary: 'Comeca todo combate com 1 Esquiva Ilusoria e +6% Esquiva.', passiveBonus: { dodge: 0.06, startIllusions: 1 } },
+          15: { name: 'Lamina Prismatica', kind: 'passive', summary: 'Dano elemental dos ataques sobe +16% e aplica Queimadura/Gelo.', passiveBonus: { elementalBonus: 0.16 } },
+          17: { name: 'Contra-Ilusao', kind: 'passive', summary: 'Esquivar (normal ou ilusorio) dispara Raio e recupera 8 MP.', flag: 'tr_illusion_counter' },
+          19: { name: 'Mestre dos Espelhos', kind: 'passive', summary: '+10% Esquiva, +10% Critico e +20 MP Maximo.', passiveBonus: { dodge: 0.1, crit: 0.1, maxMp: 20 } },
+          20: {
+            name: 'Tempestade Fantasma',
+            kind: 'ultimate',
+            summary: 'ULTIMATE (Raio, TODOS): gera 2 Ilusoes e acerta TODOS os inimigos com Fogo, Gelo e Raio!',
+            ultimate: {
+              id: 'tr_ult', name: 'Tempestade Fantasma', mp: 24, cooldown: 3, type: 'trickster_ult',
+              attackType: 'lightning', targetMode: 'all',
+              mult: 2.1, desc: 'Cria 2 Ilusoes e desfere tempestade prismatica critica em TODOS.',
+            },
+          },
+        },
+      },
+    },
+  },
+  ...EXTRA_HERO_CLASSES,
+];
+
+export function xpRequiredForLevel(level) {
+  const table = [
+    22, 30, 38, 48, 60, 72, 86, 102, 120, 140,
+    162, 186, 212, 240, 270, 302, 336, 372, 410, 450,
+  ];
+  if (level < table.length) return table[level];
+  return Math.round(450 + (level - 19) * 85);
+}
+
+// Reliquias Eternas (salvas entre rodadas e aprimoraveis ate Nv.5 na Forja!)
+export const PERMANENT_RELICS = [
+  { id: 'ruby_ring', name: 'Anel de Rubi', cost: 25, maxLvl: 5, desc: '+18% Vida Maxima por nivel em todas as runs.', bonus: { hpPct: 0.18 } },
+  { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 25, maxLvl: 5, desc: '+20% Mana Maxima e +2 MP por sala (por nivel).', bonus: { mpPct: 0.20, roomMp: 2 } },
+  { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 5, desc: '+3 Ataque base permanente por nivel.', bonus: { atkFlat: 3 } },
+  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 5, desc: '+2 Defesa base permanente por nivel.', bonus: { defFlat: 2 } },
+  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 5, desc: '+25% Ouro e Almas Eternas coletadas por nivel.', bonus: { goldPct: 0.25 } },
+  { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 5, desc: '+22% XP ganho por nivel para subir a arvore rapido.', bonus: { xpPct: 0.22 } },
+  { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 45, maxLvl: 5, desc: '+5% Esquiva e +5% Critico por nivel.', bonus: { dodge: 0.05, crit: 0.05 } },
+  { id: 'dragon_tooth', name: 'Dente de Dragao', cost: 55, maxLvl: 5, desc: '+14% dano em todas as habilidades por nivel.', bonus: { skillDmgPct: 0.14 } },
+  { id: 'vampire_fang', name: 'Presa Vampirica', cost: 70, maxLvl: 4, desc: 'Recupera +5% do dano causado como Vida por nivel.', bonus: { lifesteal: 0.05 } },
+  { id: 'cartographer_eye', name: 'Olho do Cartografo', cost: 50, maxLvl: 1, desc: 'Revela o conteudo das salas adjacentes no minimapa.', bonus: { revealAdjacent: 1 } },
+  { id: 'phoenix_heart', name: 'Coracao de Fenix', cost: 130, maxLvl: 1, desc: 'Revive 1x por run com 45% de Vida.', bonus: { autoRevive: 1 } },
+];
+
+// Monstros, Elites e Bosses 16-bit 64x64 com 1 ou 2 tipos + tipo de ataque proprio
+export const MONSTERS = [
+  { name: 'Rato Gigante', sprite: 'rat', types: ['neutral'], attackType: 'neutral', hp: 38, atk: 10, def: 1, xp: 17, gold: 10, minFloor: 1, trait: 'bleed', pattern: ['attack', 'multi', 'debuff'] },
+  { name: 'Morcego Eletrico', sprite: 'bat', types: ['lightning'], attackType: 'lightning', hp: 36, atk: 11, def: 1, xp: 17, gold: 10, minFloor: 1, pattern: ['multi', 'attack', 'heavy'] },
+  { name: 'Slime Acido', sprite: 'slime_acid', types: ['poison', 'water'], attackType: 'poison', hp: 42, atk: 11, def: 2, xp: 18, gold: 11, minFloor: 1, trait: 'poison', pattern: ['attack', 'debuff', 'heavy'] },
+  { name: 'Slime de Magma', sprite: 'slime_magma', types: ['fire', 'earth'], attackType: 'fire', hp: 50, atk: 13, def: 3, xp: 23, gold: 14, minFloor: 1, trait: 'burn', pattern: ['debuff', 'heavy', 'attack'] },
+  { name: 'Slime Glacial', sprite: 'slime_frost', types: ['water'], attackType: 'water', hp: 52, atk: 12, def: 4, xp: 23, gold: 14, minFloor: 1, trait: 'chill', pattern: ['defend', 'debuff', 'heavy'] },
+  { name: 'Goblin Saqueador', sprite: 'goblin_raider', types: ['earth'], attackType: 'earth', hp: 46, atk: 12, def: 2, xp: 21, gold: 15, minFloor: 1, pattern: ['attack', 'multi', 'defend'] },
+  { name: 'Goblin Xama', sprite: 'goblin_shaman', types: ['lightning', 'poison'], attackType: 'lightning', hp: 44, atk: 14, def: 2, xp: 24, gold: 17, minFloor: 1, trait: 'poison', pattern: ['debuff', 'fury', 'heavy'] },
+  { name: 'Goblin Blindado', sprite: 'goblin_berserker', types: ['earth', 'fire'], attackType: 'fire', hp: 58, atk: 16, def: 3, xp: 30, gold: 21, minFloor: 2, trait: 'bleed', pattern: ['fury', 'multi', 'heavy'] },
+  { name: 'Esqueleto Guerreiro', sprite: 'skeleton_warrior', types: ['cursed'], attackType: 'cursed', hp: 54, atk: 13, def: 4, xp: 25, gold: 16, minFloor: 1, evil: true, pattern: ['defend', 'attack', 'heavy'] },
+  { name: 'Esqueleto Arqueiro', sprite: 'skeleton_cursed', types: ['cursed', 'poison'], attackType: 'poison', hp: 58, atk: 16, def: 3, xp: 31, gold: 21, minFloor: 2, evil: true, trait: 'poison', pattern: ['debuff', 'multi', 'heavy'] },
+  { name: 'Mumia Antiga', sprite: 'mummy', types: ['cursed', 'earth'], attackType: 'cursed', hp: 64, atk: 15, def: 4, xp: 32, gold: 22, minFloor: 2, evil: true, trait: 'poison', pattern: ['defend', 'debuff', 'heavy'] },
+  { name: 'Aranha Gigante', sprite: 'spider', types: ['poison'], attackType: 'poison', hp: 60, atk: 16, def: 3, xp: 33, gold: 22, minFloor: 1, trait: 'poison', pattern: ['debuff', 'multi', 'heavy'] },
+  { name: 'Kobold Brutamontes', sprite: 'orc_brute', types: ['fire', 'earth'], attackType: 'earth', hp: 74, atk: 17, def: 4, xp: 36, gold: 24, minFloor: 2, pattern: ['fury', 'heavy', 'attack'] },
+  { name: 'Golem de Pedra', sprite: 'orc_armored', types: ['earth'], attackType: 'earth', hp: 84, atk: 16, def: 8, xp: 42, gold: 28, minFloor: 2, pattern: ['defend', 'heavy', 'defend'] },
+  { name: 'Sentinela Radiante', sprite: 'knight_dark', types: ['holy', 'earth'], attackType: 'holy', hp: 76, atk: 17, def: 6, xp: 40, gold: 28, minFloor: 2, pattern: ['defend', 'attack', 'heavy'] },
+  { name: 'Cultista Sombrio', sprite: 'cultist_shadow', types: ['cursed', 'fire'], attackType: 'fire', hp: 60, atk: 18, def: 3, xp: 38, gold: 25, minFloor: 2, evil: true, trait: 'burn', pattern: ['fury', 'debuff', 'heavy'] },
+  { name: 'Cultista de Sangue', sprite: 'cultist_blood', types: ['cursed'], attackType: 'cursed', hp: 70, atk: 19, def: 4, xp: 44, gold: 29, minFloor: 3, evil: true, trait: 'bleed', pattern: ['debuff', 'multi', 'heavy'] },
+  { name: 'Mimico Voraz', sprite: 'mimic', types: ['neutral'], attackType: 'neutral', hp: 82, atk: 18, def: 6, xp: 46, gold: 42, minFloor: 2, pattern: ['defend', 'heavy', 'multi'] },
+  { name: 'Demonio Menor', sprite: 'demon_imp', types: ['fire', 'lightning'], attackType: 'fire', hp: 88, atk: 21, def: 5, xp: 52, gold: 34, minFloor: 3, evil: true, trait: 'burn', pattern: ['multi', 'debuff', 'heavy'] },
+  { name: 'Demonio Abissal', sprite: 'demon_abyss', types: ['cursed', 'fire'], attackType: 'cursed', hp: 102, atk: 24, def: 6, xp: 62, gold: 40, minFloor: 4, evil: true, trait: 'poison', pattern: ['fury', 'heavy', 'multi'] },
+  { name: 'Cavaleiro Osseo', sprite: 'knight_dark', types: ['cursed', 'earth'], attackType: 'cursed', hp: 106, atk: 23, def: 9, xp: 64, gold: 44, minFloor: 4, evil: true, trait: 'bleed', pattern: ['defend', 'heavy', 'debuff'] },
+  { name: 'Espectro da Lanterna', sprite: 'knight_spectral', types: ['water', 'cursed'], attackType: 'water', hp: 98, atk: 25, def: 7, xp: 68, gold: 46, minFloor: 3, evil: true, trait: 'chill', pattern: ['debuff', 'multi', 'heavy'] },
+];
+
+export const ELITES = [
+  { name: 'Minotauro Executor', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', hp: 108, atk: 17, def: 5, xp: 54, gold: 40, souls: 20, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'heavy', 'defend', 'multi'] },
+  { name: 'Campeao Goblin', sprite: 'goblin_berserker', types: ['earth', 'poison'], attackType: 'poison', hp: 94, atk: 16, def: 4, xp: 48, gold: 36, souls: 18, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'multi', 'heavy', 'defend'] },
+  { name: 'Espectro Sombrio', sprite: 'knight_spectral', types: ['water', 'cursed'], attackType: 'water', hp: 104, atk: 17, def: 6, xp: 52, gold: 40, souls: 20, minFloor: 2, trait: 'chill', evil: true, pattern: ['defend', 'debuff', 'heavy', 'multi'] },
+  { name: 'Lorde Demonio', sprite: 'demon_abyss', types: ['fire', 'cursed'], attackType: 'fire', hp: 150, atk: 24, def: 7, xp: 76, gold: 56, souls: 28, minFloor: 3, trait: 'burn', evil: true, pattern: ['debuff', 'fury', 'multi', 'heavy'] },
+];
+
+export const BOSSES = [
+  { name: 'Rei Goblin', sprite: 'boss_goblin', types: ['earth', 'poison'], attackType: 'earth', hp: 132, atk: 16, def: 4, special: 'Grito de Guerra', trait: 'bleed', evil: false, pattern: ['fury', 'multi', 'defend', 'heavy'] },
+  { name: 'Lich Antigo', sprite: 'boss_lich', types: ['cursed', 'water'], attackType: 'cursed', hp: 192, atk: 21, def: 6, special: 'Dreno Necrotico', trait: 'poison', evil: true, pattern: ['debuff', 'defend', 'heavy', 'multi'] },
+  { name: 'Minotauro Rei', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', hp: 225, atk: 24, def: 8, special: 'Machado Titanico', trait: 'bleed', evil: false, pattern: ['fury', 'heavy', 'multi', 'defend'] },
+  { name: 'Golem de Magma', sprite: 'boss_golem', types: ['fire', 'earth'], attackType: 'fire', hp: 255, atk: 26, def: 10, special: 'Esmagamento Igneo', trait: 'burn', evil: false, pattern: ['defend', 'heavy', 'fury', 'heavy'] },
+  { name: 'Dragao de Cinzas', sprite: 'boss_dragon', types: ['fire', 'lightning'], attackType: 'fire', hp: 295, atk: 29, def: 9, special: 'Sopro Flamejante', trait: 'burn', evil: false, pattern: ['debuff', 'multi', 'fury', 'heavy'] },
+  { name: 'Olho do Abismo', sprite: 'boss_abyss', types: ['cursed', 'lightning'], attackType: 'lightning', hp: 340, atk: 33, def: 10, special: 'Raio do Caos', trait: 'poison', evil: true, pattern: ['fury', 'debuff', 'multi', 'heavy'] },
+];
+
+// ==========================================
+// 4 SLOTS + 15 ARMAS TEMATICAS (COM TIPO) + 7 CONJUNTOS DE ARMADURA (1 POR TIPO)
+// ==========================================
+export const EQUIP_SLOTS = [
+  { id: 'weapon', label: 'Arma' },
+  { id: 'helmet', label: 'Capacete' },
+  { id: 'armor', label: 'Armadura' },
+  { id: 'accessory', label: 'Colar/Acessorio' },
+];
+
+export const MAX_UPGRADE_LVL = 3;
+
+export const EQUIP_RARITIES = [
+  { id: 'common', label: 'Comum', color: '#cfd6e6', mult: 1.0, sell: 14, maxEnchants: 1 },
+  { id: 'uncommon', label: 'Incomum', color: '#58e083', mult: 1.35, sell: 24, maxEnchants: 1 },
+  { id: 'rare', label: 'Raro', color: '#59a6ff', mult: 1.75, sell: 38, maxEnchants: 1 },
+  { id: 'legendary', label: 'Lendario', color: '#ffae2b', mult: 2.3, sell: 68, maxEnchants: 2 },
+];
+
+export function getMaxEnchants(item) {
+  if (!item) return 1;
+  const r = EQUIP_RARITIES[item.rarity || 0];
+  return r ? r.maxEnchants : 1;
+}
+
+// 7 Conjuntos de Armadura (Capacete + Armadura definem os tipos defensivos do jogador!)
+export const ARMOR_SETS = {
+  gargoyle: {
+    id: 'gargoyle', name: 'Gargula', elementType: 'earth', color: '#deb887',
+    pieces: { helmet: 'Elmo de Gargula', armor: 'Couraca de Gargula', accessory: 'Colar de Pedra Viva' },
+    bonus2: '+14 Barreira inicial e +3 DEF',
+    bonus3: 'Pele Petrificada (-18% dano recebido e reflete 20% do dano)',
+  },
+  phoenix: {
+    id: 'phoenix', name: 'Fenix', elementType: 'fire', color: '#ff944d',
+    pieces: { helmet: 'Diadema de Brasas', armor: 'Manto Incandescente', accessory: 'Colar de Cinzas' },
+    bonus2: '+16% dano em habilidades e +20 HP',
+    bonus3: 'Chama Viva (ataques queimam e cura 8% HP ao vencer)',
+  },
+  glacier: {
+    id: 'glacier', name: 'Geleira', elementType: 'water', color: '#8ae8ff',
+    pieces: { helmet: 'Elmo Glacial', armor: 'Cota de Gelo', accessory: 'Colar da Mare' },
+    bonus2: '+16 HP Max e +18 MP Max',
+    bonus3: 'Manto Gelido (reduz 15% dano e congela atacantes)',
+  },
+  arcane: {
+    id: 'arcane', name: 'Tempestade', elementType: 'lightning', color: '#fff078',
+    pieces: { helmet: 'Tiara Trovejante', armor: 'Tunica da Tempestade', accessory: 'Colar de Safira' },
+    bonus2: '+22 MP Max e +5 MP por turno',
+    bonus3: 'Fluxo Supremo (-2 custo de MP e +20% dano em habilidades)',
+  },
+  shadow: {
+    id: 'shadow', name: 'Vibora', elementType: 'poison', color: '#85ff9e',
+    pieces: { helmet: 'Capuz da Vibora', armor: 'Veste Venenosa', accessory: 'Colar da Peconha' },
+    bonus2: '+12% Esquiva e +15 MP Max',
+    bonus3: 'Vulto Ilusorio (comeca todo combate com 1 Esquiva Ilusoria)',
+  },
+  seraph: {
+    id: 'seraph', name: 'Serafim', elementType: 'holy', color: '#fff5b8',
+    pieces: { helmet: 'Coroa Radiante', armor: 'Armadura Sagrada', accessory: 'Colar da Aurora' },
+    bonus2: '+22 HP Max e +8% Roubo de Vida',
+    bonus3: 'Luz Protetora (purifica penalidades e +15% cura/barreira)',
+  },
+  skeleton: {
+    id: 'skeleton', name: 'Esqueleto', elementType: 'cursed', color: '#d89eff',
+    pieces: { helmet: 'Cranio Coroado', armor: 'Costelas de Osso', accessory: 'Colar Necrotico' },
+    bonus2: '+10% Critico e +8% Esquiva',
+    bonus3: 'Pacto Osseo (revive 1x por andar com 30% de Vida)',
+  },
+};
+
+// 5 Familias de Armas por Classe (15 armas tematicas com attackType para o ataque basico!)
+export const WEAPON_TEMPLATES = {
+  warrior: [
+    { name: 'Maca Atordoante', attackType: 'earth', effect: 'stun', effectLabel: 'Terra | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), def: Math.max(1, Math.round(0.9 * p)) }) },
+    { name: 'Lamina Sagrada', attackType: 'holy', effect: 'holy', effectLabel: 'Sagrado | +bonus vs Malditos', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), maxHp: Math.round(6 * p) }) },
+    { name: 'Machado Serrilhado', attackType: 'cursed', effect: 'bleed', effectLabel: 'Maldito | Aplica Sangramento', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: 0.05 }) },
+    { name: 'Montante de Aco', attackType: 'neutral', effect: 'heavy', effectLabel: 'Neutro | Alto dano bruto', build: (p) => ({ atk: Math.max(3, Math.round(3.3 * p)) }) },
+    { name: 'Lanca Perfurante', attackType: 'lightning', effect: 'pierce', effectLabel: 'Raio | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), def: Math.max(1, Math.round(1.0 * p)) }) },
+  ],
+  mage: [
+    { name: 'Cajado de Fogo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.9 * p)), maxMp: Math.round(5 * p) }) },
+    { name: 'Cajado de Gelo', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Aplica Congelamento', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
+    { name: 'Cajado de Raio', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ atk: Math.max(2, Math.round(2.7 * p)), crit: 0.09 }) },
+    { name: 'Cajado de Terra', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ atk: Math.max(2, Math.round(2.2 * p)), def: Math.max(1, Math.round(1.4 * p)), maxHp: Math.round(7 * p) }) },
+    { name: 'Cajado Arcano Geral', attackType: 'neutral', effect: 'arcane', effectLabel: 'Neutro | +MP e +3 MP/turno', build: (p) => ({ atk: Math.max(2, Math.round(2.0 * p)), maxMp: Math.round(12 * p) }) },
+  ],
+  rogue: [
+    { name: 'Adaga Venenosa', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), crit: 0.04 }) },
+    { name: 'Adaga da Precisao', attackType: 'lightning', effect: 'crit', effectLabel: 'Raio | Critico elevado', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), crit: Number(Math.min(0.24, 0.08 + 0.03 * p).toFixed(2)) }) },
+    { name: 'Adaga das Sombras', attackType: 'cursed', effect: 'dodge', effectLabel: 'Maldito | Esquiva elevada', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), dodge: Number(Math.min(0.2, 0.07 + 0.03 * p).toFixed(2)) }) },
+    { name: 'Adaga Pesada de Aco', attackType: 'neutral', effect: 'heavy', effectLabel: 'Neutro | Stats fisicos maiores', build: (p) => ({ atk: Math.max(3, Math.round(3.1 * p)), maxHp: Math.round(5 * p) }) },
+    { name: 'Adaga Vampirica', attackType: 'cursed', effect: 'vamp', effectLabel: 'Maldito | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), lifesteal: 0.1 }) },
+  ],
+  ...EXTRA_WEAPON_TEMPLATES,
+};
+
+const ARMOR_SET_KEYS = Object.keys(ARMOR_SETS);
+
+export const STARTER_GEAR = {
+  warrior: {
+    weapon: { id: 'st_w', slot: 'weapon', name: 'Espada Enferrujada', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Arma inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_wa', slot: 'armor', name: 'Couraca Gasta', rarity: 0, setId: 'gargoyle', elementType: 'earth', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
+    accessory: null,
+  },
+  mage: {
+    weapon: { id: 'st_m', slot: 'weapon', name: 'Cajado Rachado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxMp: 4 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_ma', slot: 'armor', name: 'Tunica Puida', rarity: 0, setId: 'arcane', elementType: 'lightning', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    accessory: null,
+  },
+  rogue: {
+    weapon: { id: 'st_r', slot: 'weapon', name: 'Adaga Cega', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Adaga inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, crit: 0.02 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_ra', slot: 'armor', name: 'Veste Remendada', rarity: 0, setId: 'shadow', elementType: 'poison', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
+    accessory: null,
+  },
+  ...EXTRA_STARTER_GEAR,
+};
+
+export function generateEquipment(floor, minRarity = 0, forcedSlot = null, classId = 'warrior') {
+  const slot = forcedSlot || EQUIP_SLOTS[Math.floor(Math.random() * EQUIP_SLOTS.length)].id;
+  let rarity = minRarity;
+  const roll = Math.random() + floor * 0.05;
+  if (roll > 1.08) rarity = Math.max(rarity, 3);
+  else if (roll > 0.78) rarity = Math.max(rarity, 2);
+  else if (roll > 0.45) rarity = Math.max(rarity, 1);
+  rarity = Math.min(3, rarity);
+
+  // Equipamentos encontrados podem vir refinados em +1 ou +2 (forja chega ate +3!)
+  const upgRoll = Math.random() + (floor - 1) * 0.04 + rarity * 0.06;
+  const upgradeLvl = upgRoll > 1.06 ? 2 : (upgRoll > 0.72 ? 1 : 0);
+
+  const rInfo = EQUIP_RARITIES[rarity];
+  const power = (1 + (floor - 1) * 0.4) * rInfo.mult;
+
+  if (slot === 'weapon') {
+    const pool = WEAPON_TEMPLATES[classId] || WEAPON_TEMPLATES.warrior;
+    const tpl = pool[Math.floor(Math.random() * pool.length)];
+    const stats = tpl.build(power);
+    return {
+      id: `eq_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+      slot: 'weapon',
+      name: tpl.name,
+      rarity,
+      attackType: tpl.attackType || 'neutral',
+      weaponEffect: tpl.effect,
+      effectLabel: tpl.effectLabel,
+      upgradeLvl,
+      spentGold: 0,
+      enchants: [],
+      stats,
+      sell: Math.round(rInfo.sell * (1 + (floor - 1) * 0.25 + upgradeLvl * 0.2)),
+    };
+  }
+
+  const setId = ARMOR_SET_KEYS[Math.floor(Math.random() * ARMOR_SET_KEYS.length)];
+  const setObj = ARMOR_SETS[setId];
+  const stats = {};
+
+  if (slot === 'helmet') {
+    stats.def = Math.max(1, Math.round(1.6 * power));
+    stats.maxMp = Math.round(6 * power);
+    if (rarity >= 2) stats.maxHp = Math.round(6 * power);
+  } else if (slot === 'armor') {
+    stats.def = Math.max(2, Math.round(2.1 * power));
+    stats.maxHp = Math.round(11 * power);
+  } else {
+    stats.crit = Number(Math.min(0.16, 0.03 + 0.02 * power).toFixed(2));
+    stats.dodge = Number(Math.min(0.16, 0.03 + 0.02 * power).toFixed(2));
+    if (setId === 'arcane' || setId === 'glacier') stats.maxMp = Math.round(10 * power);
+    if (setId === 'gargoyle') stats.startShield = Math.round(6 * power);
+    if (setId === 'phoenix' || setId === 'seraph') stats.maxHp = Math.round(8 * power);
+  }
+
+  return {
+    id: `eq_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+    slot,
+    name: setObj.pieces[slot],
+    rarity,
+    setId,
+    elementType: setObj.elementType,
+    upgradeLvl,
+    spentGold: 0,
+    enchants: [],
+    stats,
+    sell: Math.round(rInfo.sell * (1 + (floor - 1) * 0.25 + upgradeLvl * 0.2)),
+  };
+}
+
+export function formatEquipStats(stats) {
+  if (!stats) return 'Sem bonus';
+  const labels = {
+    atk: (v) => `+${v} ATQ`,
+    def: (v) => `+${v} DEF`,
+    maxHp: (v) => `+${v} HP`,
+    maxMp: (v) => `+${v} MP`,
+    crit: (v) => `+${Math.round(v * 100)}% CRIT`,
+    dodge: (v) => `+${Math.round(v * 100)}% ESQ`,
+    startShield: (v) => `+${v} ESC Inicial`,
+    lifesteal: (v) => `+${Math.round(v * 100)}% Roubo Vida`,
+    revealAdjacent: () => 'Revela Minimapa',
+  };
+  return Object.entries(stats)
+    .filter(([, v]) => v)
+    .map(([k, v]) => (labels[k] ? labels[k](v) : `${k} +${v}`))
+    .join(' | ');
+}
+
+export const ENCHANT_CRYSTALS = [
+  { id: 'crys_fire', name: 'Pedra Ignea', kind: 'offensive', icon: 'crystal_red', desc: '+3 ATQ e aplica Queimadura nos ataques.', bonus: { atk: 3 }, tag: 'Igneo', effect: 'burn', sell: 32 },
+  { id: 'crys_venom', name: 'Pedra Toxica', kind: 'offensive', icon: 'crystal_arcane', desc: '+2 ATQ e aplica Veneno nos ataques.', bonus: { atk: 2 }, tag: 'Toxico', effect: 'poison', sell: 32 },
+  { id: 'crys_blood', name: 'Pedra Sanguinaria', kind: 'offensive', icon: 'crystal_red', desc: '+6% Critico e aplica Sangramento.', bonus: { crit: 0.06 }, tag: 'Sanguinario', effect: 'bleed', sell: 36 },
+  { id: 'crys_arcane', name: 'Pedra Arcana', kind: 'offensive', icon: 'crystal_arcane', desc: '+14 MP Maximo e +12% dano em habilidades.', bonus: { maxMp: 14, skillDmgPct: 0.12 }, tag: 'Arcano', effect: null, sell: 36 },
+  { id: 'crys_wall', name: 'Pedra da Muralha', kind: 'defensive', icon: 'crystal_blue', desc: '+3 DEF e +10 Barreira inicial.', bonus: { def: 3, startShield: 10 }, tag: 'Muralha', effect: null, sell: 32 },
+  { id: 'crys_vital', name: 'Pedra Vital', kind: 'defensive', icon: 'crystal_blue', desc: '+22 HP Maximo e -6% dano recebido.', bonus: { maxHp: 22, dmgReduction: 0.06 }, tag: 'Vital', effect: null, sell: 36 },
+  { id: 'crys_ghost', name: 'Pedra Espectral', kind: 'defensive', icon: 'crystal_arcane', desc: '+8% Esquiva.', bonus: { dodge: 0.08 }, tag: 'Espectral', effect: null, sell: 32 },
+  { id: 'crys_holy', name: 'Pedra Sagrada', kind: 'defensive', icon: 'crystal_blue', desc: '+7% Roubo de Vida e +2 DEF.', bonus: { lifesteal: 0.07, def: 2 }, tag: 'Sagrado', effect: 'holy', sell: 40 },
+];
+
+export function rollRandomCrystal() {
+  const base = ENCHANT_CRYSTALS[Math.floor(Math.random() * ENCHANT_CRYSTALS.length)];
+  return { ...base, uid: `cry_${Date.now()}_${Math.floor(Math.random() * 9999)}`, itemKind: 'crystal' };
+}
+
+export function getEquipIconKey(item) {
+  if (!item) return 'item_armor';
+  if (item.slot === 'weapon') {
+    const n = (item.name || '').toLowerCase();
+    if (n.includes('cajado') || n.includes('varinha') || n.includes('galho') || n.includes('totem') || n.includes('cetro') || n.includes('grimorio') || n.includes('orbe') || n.includes('regua')) return 'item_staff';
+    if (n.includes('adaga') || n.includes('arco') || n.includes('besta') || n.includes('lanca') || n.includes('forcado')) return 'item_dagger';
+    if (n.includes('maca') || n.includes('machado') || n.includes('martelo') || n.includes('frigideira') || n.includes('chave') || n.includes('foice') || n.includes('incensario')) return 'item_mace';
+    return 'item_sword';
+  }
+  if (item.slot === 'helmet') {
+    return (item.setId === 'shadow' || item.setId === 'arcane') ? 'item_hood' : 'item_helm';
+  }
+  if (item.slot === 'armor') {
+    return (item.setId === 'arcane' || item.setId === 'phoenix' || item.setId === 'shadow') ? 'item_robe' : 'item_armor';
+  }
+  return item.setId === 'skeleton' ? 'item_skull_neck' : 'item_amulet';
+}
+
+export const RIDDLES = [
+  { q: 'Tenho cidades, mas nao tenho casas. Tenho rios, mas nao tenho agua. O que sou?', options: ['Um Mapa', 'Uma Ampulheta', 'Um Espelho'], answer: 0 },
+  { q: 'Quanto mais voce tira de mim, maior eu fico. O que sou?', options: ['Uma Divida', 'Um Buraco', 'Uma Sombra'], answer: 1 },
+  { q: 'Nao tenho boca, mas falo. Nao tenho ouvidos, mas ouco. Vivo nas cavernas. Quem sou?', options: ['O Vento', 'O Eco', 'O Fantasma'], answer: 1 },
+  { q: 'Se me alimentar, eu vivo. Se me der agua, eu morro. O que sou?', options: ['O Fogo', 'A Ferrugem', 'A Pedra'], answer: 0 },
+  { q: 'Quebro apenas quando voce pronuncia meu nome. O que sou?', options: ['O Vidro', 'O Silencio', 'O Gelo'], answer: 1 },
+  { q: 'Sempre estou a sua frente, mas voce nunca consegue me ver. O que sou?', options: ['O Futuro', 'O Horizonte', 'O Escuro'], answer: 0 },
+  { q: 'No RPG de mesa, qual dado decide acertos criticos e falhas criticas?', options: ['D6', 'D12', 'D20'], answer: 2 },
+  { q: 'Corro sem pernas, caio sem me machucar e jamais volto para tras. O que sou?', options: ['Um Rio', 'O Tempo', 'Uma Flecha'], answer: 0 },
+];
+
+export const TRAPS = [
+  { name: 'Espinhos Retrateis', desc: 'O chao range e placas de pressao afundam sob seus pes!' },
+  { name: 'Nevoa Venenosa', desc: 'Fendas na parede expelem um gas verde sufocante!' },
+  { name: 'Lamina Pendular', desc: 'Uma foice de aco corta o corredor em ritmo mortal!' },
+  { name: 'Runa Explosiva', desc: 'Um selo arcano brilha no ladrilho central prestes a detonar!' },
+];

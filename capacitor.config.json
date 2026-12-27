@@ -1,0 +1,13 @@
+{
+  "appId": "com.criptainfinita.game",
+  "appName": "Cripta Infinita",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "AdMob": {
+      "initializeForTesting": true
+    }
+  }
+}

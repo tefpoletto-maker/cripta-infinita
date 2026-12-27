@@ -1,0 +1,5012 @@
+import { SoundEngine } from './audio.js';
+import { AdMobBridge } from './admob.js';
+import { VfxEngine } from './vfx.js';
+import {
+  preloadAllSprites,
+  getSpriteCanvas,
+  drawExploreScene,
+  drawBattleScene,
+  getEnemySlotCoords,
+  getSummonSlotCoords,
+} from './sprites.js';
+import {
+  FLOOR_THEMES,
+  COMBAT_TYPES,
+  normalizeType,
+  getTypeMultiplier,
+  STATUS_TOOLTIPS,
+  TARGET_LABELS,
+  HERO_CLASSES,
+  PERMANENT_RELICS,
+  MONSTERS,
+  ELITES,
+  BOSSES,
+  RIDDLES,
+  TRAPS,
+  xpRequiredForLevel,
+  MAX_UPGRADE_LVL,
+  getMaxEnchants,
+  EQUIP_SLOTS,
+  EQUIP_RARITIES,
+  ARMOR_SETS,
+  STARTER_GEAR,
+  rollRandomCrystal,
+  getEquipIconKey,
+  generateEquipment,
+  formatEquipStats,
+} from './data.js';
+import {
+  ROOM_TYPES,
+  ROOM_META,
+  generateFloorMaze,
+  revealNeighbors,
+  getAdjacentRoom,
+} from './dungeon.js';
+
+const SAVE_KEY = 'cripta_infinita_save_v4';
+const GAME_VERSION = 'v0.8.5 Beta';
+const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
+const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
+const MAX_BACKPACK = 10;
+const MAX_SUMMONS = 2;
+
+const sfx = new SoundEngine();
+const ads = new AdMobBridge();
+const vfx = new VfxEngine();
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('cripta_infinita_save_v3');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const validIds = HERO_CLASSES.map((c) => c.id);
+      if (!validIds.includes(parsed.selectedClassId)) parsed.selectedClassId = 'warrior';
+      return {
+        souls: parsed.souls ?? 10,
+        bestFloor: parsed.bestFloor ?? 1,
+        ownedRelics: parsed.ownedRelics ?? [],
+        equippedRelics: parsed.equippedRelics ?? [],
+        relicLevels: parsed.relicLevels ?? {},
+        unlockedClasses: parsed.unlockedClasses ?? ['warrior', 'mage', 'rogue'],
+        clearedClasses: parsed.clearedClasses ?? [],
+        adSoulDate: parsed.adSoulDate || '',
+        adSoulCount: parsed.adSoulCount ?? 0,
+        selectedClassId: parsed.selectedClassId || 'warrior',
+      };
+    }
+  } catch (e) {
+    console.warn('Falha ao carregar save:', e);
+  }
+  return {
+    souls: 10,
+    bestFloor: 1,
+    ownedRelics: [],
+    equippedRelics: [],
+    relicLevels: {},
+    unlockedClasses: ['warrior', 'mage', 'rogue'],
+    clearedClasses: [],
+    adSoulDate: '',
+    adSoulCount: 0,
+    selectedClassId: 'warrior',
+  };
+}
+
+const MAX_DAILY_SOUL_ADS = 3;
+
+function getLocalDateKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function getDailySoulAdsRemaining() {
+  const today = getLocalDateKey();
+  if (state.meta.adSoulDate !== today) {
+    state.meta.adSoulDate = today;
+    state.meta.adSoulCount = 0;
+  }
+  return Math.max(0, MAX_DAILY_SOUL_ADS - (state.meta.adSoulCount || 0));
+}
+
+function writeSave(data) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (e) {
+    console.warn('Falha ao salvar:', e);
+  }
+}
+
+function makeAnimState() {
+  return { state: 'idle', timer: 0, duration: 1 };
+}
+
+const state = {
+  meta: loadSave(),
+  run: null,
+  animTick: 0,
+  heroAnim: makeAnimState(),
+  enemyAnims: [makeAnimState(), makeAnimState(), makeAnimState()],
+  summonAnims: [makeAnimState(), makeAnimState()],
+  pinnedTooltipEl: null,
+};
+
+const $ = (id) => document.getElementById(id);
+const screens = {
+  menu: $('screen-menu'),
+  forge: $('screen-forge'),
+  game: $('screen-game'),
+};
+
+function showScreen(name) {
+  Object.values(screens).forEach((el) => el.classList.remove('active'));
+  screens[name].classList.add('active');
+  hideTooltip();
+}
+
+function setLog(msg) {
+  $('combat-log').textContent = msg;
+}
+
+function getHeroPoint() {
+  const isBattle = state.run && state.run.mode === 'combat';
+  return isBattle ? { x: 94, y: 218 } : { x: 132, y: 174 };
+}
+
+function getEnemyPoint(idx = 0) {
+  const r = state.run;
+  if (!r || r.mode !== 'combat' || !r.enemies || r.enemies.length === 0) return { x: 352, y: 170 };
+  const slot = getEnemySlotCoords(r.enemies.length, idx);
+  return { x: slot.x, y: slot.y - Math.round(slot.size * 0.48) };
+}
+
+function getSummonPoint(idx = 0) {
+  const slot = getSummonSlotCoords(idx);
+  return { x: slot.x, y: slot.y - Math.round(slot.size * 0.45) };
+}
+
+function playHeroAnim(action, dur = 22) {
+  state.heroAnim.state = action;
+  state.heroAnim.timer = dur;
+  state.heroAnim.duration = dur;
+}
+
+function playEnemyAnim(idx, action, dur = 20) {
+  if (!state.enemyAnims[idx]) state.enemyAnims[idx] = makeAnimState();
+  state.enemyAnims[idx].state = action;
+  state.enemyAnims[idx].timer = dur;
+  state.enemyAnims[idx].duration = dur;
+}
+
+function playSummonAnim(idx, action, dur = 20) {
+  if (!state.summonAnims[idx]) state.summonAnims[idx] = makeAnimState();
+  state.summonAnims[idx].state = action;
+  state.summonAnims[idx].timer = dur;
+  state.summonAnims[idx].duration = dur;
+}
+
+function pulseUi(id, cls) {
+  const el = $(id);
+  if (!el) return;
+  el.classList.remove('ui-hit-pulse', 'ui-heal-pulse');
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+function addFloaterAt(text, color, x, y, big = false) {
+  vfx.addFloater(text, color, x, y - 24, big);
+}
+
+function itemIconImg(key) {
+  return `<img class="item-icon" src="assets/items/${key}.png" alt="">`;
+}
+
+function renderTypeBadge(typeId, extraAttrs = '') {
+  const t = COMBAT_TYPES[normalizeType(typeId)] || COMBAT_TYPES.neutral;
+  return `<span class="type-pill tt-trigger" data-tt-kind="type" data-tt-key="${t.id}" style="background:${t.bg};color:${t.color}" ${extraAttrs}>${t.short}</span>`;
+}
+
+function renderStatusBadge(key, label, detail = '') {
+  const safeDetail = String(detail).replace(/"/g, '&quot;');
+  return `<span class="s-pill ${key} tt-trigger" data-tt-kind="status" data-tt-key="${key}" data-tt-detail="${safeDetail}">${label}</span>`;
+}
+
+// ==========================================
+// TOOLTIPS FLUTUANTES (HOVER NO DESKTOP + TOQUE/PRESSIONAR NO CELULAR)
+// ==========================================
+function showTooltipFor(el) {
+  const tt = $('combat-tooltip');
+  const shell = $('app');
+  if (!el || !tt || !shell) return;
+
+  const kind = el.dataset.ttKind;
+  const key = el.dataset.ttKey;
+  const detail = el.dataset.ttDetail || '';
+  let title = '';
+  let desc = '';
+
+  if (kind === 'status') {
+    const info = STATUS_TOOLTIPS[key];
+    if (!info) return;
+    title = info.title;
+    desc = detail ? `${detail} ${info.desc}` : info.desc;
+  } else if (kind === 'type') {
+    const t = COMBAT_TYPES[key] || COMBAT_TYPES.neutral;
+    title = `Tipo: ${t.name}`;
+    desc = t.desc + (detail ? ` ${detail}` : '');
+  } else if (kind === 'summon') {
+    title = el.dataset.ttTitle || 'Evocacao';
+    desc = detail;
+  } else {
+    return;
+  }
+
+  $('tt-title').textContent = title;
+  $('tt-desc').textContent = desc;
+  tt.classList.remove('hidden');
+
+  const shellRect = shell.getBoundingClientRect();
+  const elRect = el.getBoundingClientRect();
+  const ttRect = tt.getBoundingClientRect();
+
+  let left = elRect.left - shellRect.left + elRect.width / 2 - ttRect.width / 2;
+  left = Math.max(8, Math.min(shellRect.width - ttRect.width - 8, left));
+
+  let top = elRect.bottom - shellRect.top + 6;
+  if (top + ttRect.height > shellRect.height - 8) {
+    top = elRect.top - shellRect.top - ttRect.height - 6;
+  }
+  top = Math.max(8, top);
+
+  tt.style.left = `${Math.round(left)}px`;
+  tt.style.top = `${Math.round(top)}px`;
+}
+
+function hideTooltip() {
+  state.pinnedTooltipEl = null;
+  const tt = $('combat-tooltip');
+  if (tt) tt.classList.add('hidden');
+}
+
+// ==========================================
+// MOCHILA UNIFICADA (LIMITE DE 10 ITENS: EQUIPS, POCOES, PERGAMINHOS E CRISTAIS)
+// ==========================================
+const SCROLL_SPELL_POOL = [
+  { id: 'sp_fireball', name: 'Bola de Fogo', className: 'Mago', attackType: 'fire', targetMode: 'multi2', mult: 1.42, burn: 3, desc: 'Fogo em 2 Alvos + Queimadura (3t)' },
+  { id: 'sp_icelance', name: 'Lanca de Gelo', className: 'Mago', attackType: 'water', targetMode: 'single', mult: 1.55, chill: 2, desc: 'Agua/Gelo em 1 Alvo + Congela (2t)' },
+  { id: 'sp_lightning', name: 'Relampago', className: 'Mago', attackType: 'lightning', targetMode: 'all', mult: 1.38, fullPierce: true, desc: 'Raio perfurante em TODOS os inimigos' },
+  { id: 'sp_stoneprison', name: 'Prisao de Pedra', className: 'Mago', attackType: 'earth', targetMode: 'multi2', mult: 1.35, stunChance: 0.72, desc: 'Terra em 2 Alvos + chance alta de Stun' },
+  { id: 'sp_holymartelo', name: 'Martelo Purificador', className: 'Paladino', attackType: 'holy', targetMode: 'multi2', mult: 1.45, healPct: 0.20, cleanse: true, desc: 'Sagrado em 2 Alvos + cura 20% HP + Purifica' },
+  { id: 'sp_plagueflask', name: 'Frasco de Praga', className: 'Ladino', attackType: 'poison', targetMode: 'all', mult: 1.05, poison: 4, chill: 2, desc: 'Veneno + Congela em TODOS os inimigos' },
+  { id: 'sp_cursewave', name: 'Praga Maldita', className: 'Bruxo', attackType: 'cursed', targetMode: 'multi2', mult: 1.25, poison: 3, chill: 2, desc: 'Maldito em 2 Alvos + Veneno e Congela' },
+  { id: 'sp_firemine', name: 'Mina Incendiaria', className: 'Explorador', attackType: 'fire', targetMode: 'all', mult: 1.30, burn: 3, desc: 'Fogo em TODOS + Queimadura (3t)' },
+  { id: 'sp_earthquake', name: 'Terremoto Vivo', className: 'Druida', attackType: 'earth', targetMode: 'all', mult: 1.28, stunChance: 0.55, desc: 'Terra em TODOS + chance de Stun' },
+  { id: 'sp_banish', name: 'Selo de Banimento', className: 'Clerigo', attackType: 'holy', targetMode: 'all', mult: 1.30, stunChance: 0.50, desc: 'Sagrado em TODOS + chance de Stun' },
+  { id: 'sp_pressurepot', name: 'Panela de Pressao', className: 'Campones', attackType: 'fire', targetMode: 'all', mult: 1.50, burn: 3, desc: 'Explosao de Fogo em TODOS + Queimadura!' },
+  { id: 'sp_starburst', name: 'Explosao Estelar', className: 'Arquimago', attackType: 'neutral', targetMode: 'all', mult: 1.55, fullPierce: true, desc: 'Dano arcano puro perfurante em TODOS' },
+];
+
+const CREATURE_SCROLL_POOL = [
+  { kind: 'wolf', name: 'Lobo Aliado', element: 'earth', desc: 'Invoca Lobo de Terra (HP proprio + ataque/turno)' },
+  { kind: 'skeleton', name: 'Esqueleto', element: 'cursed', desc: 'Invoca Esqueleto Maldito tanque (+Barreira)' },
+  { kind: 'imp', name: 'Diabrete', element: 'fire', desc: 'Invoca Diabrete de Fogo ofensivo' },
+  { kind: 'spirit', name: 'Espirito Guardiao', element: 'water', desc: 'Invoca Espirito de Agua/Gelo (+Barreira)' },
+  { kind: 'dog', name: 'Cao Caramelo', element: 'earth', desc: 'Invoca Cao Caramelo leal (alta chance de proteger)' },
+  { kind: 'cat', name: 'Gato Laranja', element: 'lightning', desc: 'Invoca Gato Laranja eletrico veloz' },
+];
+
+const OUT_OF_COMBAT_USABLE = new Set(['potion_hp', 'potion_hp_major', 'potion_elixir', 'potion_mp']);
+
+function makeConsumable(kind, opts = {}) {
+  const uid = `con_${Date.now()}_${Math.floor(Math.random() * 99999)}`;
+  if (kind === 'spell_scroll') {
+    const sp = opts.scrollSpell || SCROLL_SPELL_POOL[Math.floor(Math.random() * SCROLL_SPELL_POOL.length)];
+    return {
+      itemKind: 'spell_scroll',
+      name: `Perg.: ${sp.name}`,
+      icon: 'item_scroll_spell',
+      attackType: sp.attackType,
+      scrollSpell: { ...sp },
+      desc: `[${sp.className}] ${sp.desc}`,
+      sell: 20,
+      price: 46,
+      uid,
+    };
+  }
+  if (kind === 'creature_scroll') {
+    const cr = opts.creature || CREATURE_SCROLL_POOL[Math.floor(Math.random() * CREATURE_SCROLL_POOL.length)];
+    return {
+      itemKind: 'creature_scroll',
+      name: `Perg.: ${cr.name}`,
+      icon: 'item_scroll_creature',
+      attackType: cr.element,
+      creatureKind: cr.kind,
+      creatureName: cr.name,
+      desc: cr.desc,
+      sell: 18,
+      price: 42,
+      uid,
+    };
+  }
+
+  const map = {
+    potion_hp: { itemKind: 'potion_hp', name: 'Pocao de Vida', icon: 'item_pot_hp', desc: 'Recupera 35% de Vida', sell: 10, price: 26 },
+    potion_hp_major: { itemKind: 'potion_hp_major', name: 'Pocao Vida Maior', icon: 'item_pot_hp_major', desc: 'Recupera 65% de Vida', sell: 18, price: 46 },
+    potion_elixir: { itemKind: 'potion_elixir', name: 'Elixir Supremo', icon: 'item_pot_elixir', desc: '100% HP, +50% MP e Purifica', sell: 28, price: 72 },
+    potion_mp: { itemKind: 'potion_mp', name: 'Pocao de Mana', icon: 'item_pot_mp', desc: 'Recupera 50% de Mana', sell: 10, price: 24 },
+    potion_armor: { itemKind: 'potion_armor', name: 'Pocao de Armadura', icon: 'item_pot_armor', desc: 'Barreira forte + DEF extra na luta', sell: 14, price: 32 },
+    potion_fire: { itemKind: 'potion_fire', name: 'Pocao de Fogo', icon: 'item_pot_fire', attackType: 'fire', desc: 'Fogo em 2 Alvos + Queimadura (3t)', sell: 14, price: 34 },
+    potion_water: { itemKind: 'potion_water', name: 'Pocao de Agua/Gelo', icon: 'item_pot_water', attackType: 'water', desc: 'Agua/Gelo em 2 Alvos + Congela (2t)', sell: 14, price: 34 },
+    potion_poison: { itemKind: 'potion_poison', name: 'Pocao de Veneno', icon: 'item_pot_poison', attackType: 'poison', desc: 'Veneno em TODOS + Veneno (3t)', sell: 14, price: 34 },
+    potion_cursed: { itemKind: 'potion_cursed', name: 'Pocao Maldita', icon: 'item_pot_cursed', attackType: 'cursed', desc: 'Maldito em 2 Alvos + Ven/Sang/Gelo', sell: 16, price: 38 },
+    bomb: { itemKind: 'bomb', name: 'Bomba de Fogo', icon: 'item_bomb', attackType: 'fire', desc: 'Dano de Fogo em TODOS + Queimadura', sell: 14, price: 32 },
+    summon_scroll: { itemKind: 'summon_scroll', name: 'Pergaminho Elemental', icon: 'crystal_arcane', desc: 'Invoca Elemental aliado (HP proprio)', sell: 18, price: 36 },
+  };
+  return { ...(map[kind] || map.potion_hp), uid };
+}
+
+function rollRandomConsumable(floor = 1, highTier = false) {
+  const pool = highTier
+    ? [
+      'potion_hp_major', 'potion_hp_major', 'potion_elixir',
+      'potion_armor', 'potion_fire', 'potion_water', 'potion_poison', 'potion_cursed',
+      'spell_scroll', 'spell_scroll', 'creature_scroll', 'creature_scroll', 'summon_scroll',
+    ]
+    : [
+      'potion_hp', 'potion_hp', 'potion_mp', 'potion_armor',
+      'potion_fire', 'potion_water', 'potion_poison', 'potion_cursed',
+      'spell_scroll', 'creature_scroll', 'summon_scroll',
+      ...(floor >= 2 ? ['potion_hp_major', 'potion_hp_major'] : ['potion_hp_major']),
+      ...(floor >= 3 ? ['potion_elixir'] : []),
+    ];
+  return makeConsumable(pool[Math.floor(Math.random() * pool.length)]);
+}
+
+function countBackpackKind(r, kind) {
+  return r.backpack.filter((i) => i.itemKind === kind).length;
+}
+
+function addToBackpack(r, item) {
+  if (r.backpack.length >= MAX_BACKPACK) return false;
+  r.backpack.push(item);
+  return true;
+}
+
+function consumeFromBackpack(r, kind) {
+  const idx = r.backpack.findIndex((i) => i.itemKind === kind);
+  if (idx < 0) return false;
+  r.backpack.splice(idx, 1);
+  return true;
+}
+
+function getRelicLevel(id) {
+  if (!state.meta.ownedRelics.includes(id)) return 0;
+  return Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
+}
+
+function getRelicUpgradeCost(rel, curLvl) {
+  return Math.round(rel.cost * (1 + curLvl * 0.75));
+}
+
+function getRelicBonuses() {
+  const b = {
+    hpPct: 0, mpPct: 0, roomMp: 0, atkFlat: 0, defFlat: 0,
+    skillDmgPct: 0, dodge: 0, crit: 0, goldPct: 0, xpPct: 0,
+    autoRevive: 0, lifesteal: 0, revealAdjacent: 0,
+  };
+  for (const id of state.meta.equippedRelics) {
+    const rel = PERMANENT_RELICS.find((r) => r.id === id);
+    if (!rel) continue;
+    const lvl = getRelicLevel(id);
+    for (const [k, v] of Object.entries(rel.bonus)) {
+      const mult = (k === 'autoRevive' || k === 'revealAdjacent') ? 1 : lvl;
+      b[k] = (b[k] || 0) + v * mult;
+    }
+  }
+  return b;
+}
+
+// ==========================================
+// EQUIPAMENTOS, 7 CONJUNTOS DE ARMADURA, TIPAGEM DO JOGADOR E CRISTAIS
+// ==========================================
+function getActiveArmorSets(equipment) {
+  const counts = {};
+  ['helmet', 'armor', 'accessory'].forEach((slot) => {
+    const item = equipment[slot];
+    if (item && item.setId) counts[item.setId] = (counts[item.setId] || 0) + 1;
+  });
+  return counts;
+}
+
+// Tipos defensivos do jogador definidos por Capacete + Armadura (1 ou 2 tipos; ou Neutro se nenhum)
+function getPlayerDefensiveTypes(equipment) {
+  const types = [];
+  ['helmet', 'armor'].forEach((slot) => {
+    const it = equipment[slot];
+    if (!it) return;
+    const t = it.elementType || (it.setId && ARMOR_SETS[it.setId] ? ARMOR_SETS[it.setId].elementType : null);
+    if (t && t !== 'neutral' && !types.includes(t)) types.push(t);
+  });
+  return types.length > 0 ? types : ['neutral'];
+}
+
+function getEffectiveStats(r) {
+  const eq = {
+    atk: 0, def: 0, maxHp: 0, maxMp: 0, crit: 0, dodge: 0,
+    startShield: 0, lifesteal: 0, revealAdjacent: 0, turnMpRegen: 0,
+    skillDmgPct: 0, postCombatHealPct: 0, dmgReduction: 0, reflectPct: 0,
+    mpDiscount: 0, startIllusions: 0, armorPierce: 0, healPower: 0,
+    skeletonRevive: false, phoenixBurn: false, glacierChill: false, seraphPurify: false,
+    weaponEffect: null, weaponType: 'neutral', enchantEffects: new Set(),
+  };
+
+  Object.values(r.equipment).forEach((item) => {
+    if (!item) return;
+    const upgMult = 1 + (item.upgradeLvl || 0) * 0.25;
+    if (item.stats) {
+      for (const [k, v] of Object.entries(item.stats)) {
+        if (k === 'revealAdjacent') eq.revealAdjacent += v;
+        else if (k === 'crit' || k === 'dodge' || k === 'lifesteal') eq[k] += v;
+        else eq[k] += Math.round(v * upgMult);
+      }
+    }
+    if (item.slot === 'weapon') {
+      eq.weaponType = normalizeType(item.attackType || 'neutral');
+      if (item.weaponEffect) {
+        eq.weaponEffect = item.weaponEffect;
+        if (item.weaponEffect === 'pierce') eq.armorPierce += 0.3;
+        if (item.weaponEffect === 'arcane') eq.turnMpRegen += 3;
+      }
+    }
+    const enchList = getItemEnchants(item);
+    enchList.forEach((ench) => {
+      for (const [k, v] of Object.entries(ench.bonus || {})) {
+        eq[k] = (eq[k] || 0) + v;
+      }
+      if (ench.effect) eq.enchantEffects.add(ench.effect);
+    });
+  });
+
+  const sets = getActiveArmorSets(r.equipment);
+  if ((sets.gargoyle || 0) >= 2) { eq.startShield += 14; eq.def += 3; }
+  if ((sets.gargoyle || 0) >= 3) { eq.dmgReduction += 0.18; eq.reflectPct += 0.2; }
+
+  if ((sets.skeleton || 0) >= 2) { eq.crit += 0.1; eq.dodge += 0.08; }
+  if ((sets.skeleton || 0) >= 3) eq.skeletonRevive = true;
+
+  if ((sets.phoenix || 0) >= 2) { eq.skillDmgPct += 0.16; eq.maxHp += 20; }
+  if ((sets.phoenix || 0) >= 3) { eq.phoenixBurn = true; eq.postCombatHealPct += 0.08; }
+
+  if ((sets.glacier || 0) >= 2) { eq.maxHp += 16; eq.maxMp += 18; }
+  if ((sets.glacier || 0) >= 3) { eq.dmgReduction += 0.15; eq.glacierChill = true; }
+
+  if ((sets.shadow || 0) >= 2) { eq.dodge += 0.12; eq.maxMp += 15; }
+  if ((sets.shadow || 0) >= 3) eq.startIllusions += 1;
+
+  if ((sets.seraph || 0) >= 2) { eq.maxHp += 22; eq.lifesteal += 0.08; }
+  if ((sets.seraph || 0) >= 3) { eq.seraphPurify = true; eq.healPower += 0.15; }
+
+  if ((sets.arcane || 0) >= 2) { eq.maxMp += 22; eq.turnMpRegen += 5; }
+  if ((sets.arcane || 0) >= 3) { eq.mpDiscount += 2; eq.skillDmgPct += 0.2; }
+
+  const maxHp = r.baseMaxHp + eq.maxHp;
+  const maxMp = r.baseMaxMp + eq.maxMp;
+  const beastAtk = r.beastTurns > 0 ? Math.round((r.baseAtk + eq.atk) * 0.45) : 0;
+  const beastDef = r.beastTurns > 0 ? 4 : 0;
+  const beastCrit = (r.beastTurns > 0 && r.flags.has('sh_beast_fury')) ? 0.15 : 0;
+  return {
+    maxHp,
+    maxMp,
+    atk: r.baseAtk + eq.atk + beastAtk,
+    def: r.baseDef + eq.def + beastDef + (r.combatArmorBonus || 0),
+    crit: Math.min(0.85, r.baseCrit + eq.crit + beastCrit),
+    dodge: Math.min(0.68, r.baseDodge + eq.dodge),
+    startShield: (r.passives.startShield || 0) + eq.startShield,
+    lifesteal: (r.passives.lifesteal || 0) + eq.lifesteal,
+    turnMpRegen: (r.passives.turnMpRegen || 0) + eq.turnMpRegen,
+    skillDmgPct: (r.passives.skillDmgPct || 0) + eq.skillDmgPct,
+    dmgReduction: (r.passives.dmgReduction || 0) + eq.dmgReduction,
+    armorPierce: (r.passives.armorPierce || 0) + eq.armorPierce,
+    mpDiscount: (r.passives.mpDiscount || 0) + eq.mpDiscount,
+    startIllusions: (r.passives.startIllusions || 0) + eq.startIllusions,
+    healPower: (r.passives.healPower || 0) + eq.healPower,
+    revealAdjacent: (r.bonus.revealAdjacent || 0) + eq.revealAdjacent + (r.flags.has('peasant_map_vision') ? 1 : 0),
+    postCombatHealPct: eq.postCombatHealPct,
+    reflectPct: eq.reflectPct,
+    skeletonRevive: eq.skeletonRevive,
+    phoenixBurn: eq.phoenixBurn,
+    glacierChill: eq.glacierChill,
+    seraphPurify: eq.seraphPurify,
+    weaponEffect: eq.weaponEffect,
+    weaponType: eq.weaponType,
+    playerTypes: getPlayerDefensiveTypes(r.equipment),
+    enchantEffects: eq.enchantEffects,
+    sets,
+  };
+}
+
+function syncHeroCaps(r) {
+  const st = getEffectiveStats(r);
+  r.maxHp = st.maxHp;
+  r.maxMp = st.maxMp;
+  r.hp = Math.min(r.hp, r.maxHp);
+  r.mp = Math.min(r.mp, r.maxMp);
+}
+
+// ==========================================
+// DESBLOQUEIO DE CLASSES, MENU PRINCIPAL E FORJA DE RELIQUIAS
+// ==========================================
+function isClassUnlocked(cls) {
+  if (!cls.unlock || cls.unlock.mode === 'free') return true;
+  const unlocked = state.meta.unlockedClasses || ['warrior', 'mage', 'rogue'];
+  if (cls.unlock.mode === 'challenge') {
+    const allOtherIds = HERO_CLASSES.filter((c) => !c.isPeasant).map((c) => c.id);
+    const cleared = state.meta.clearedClasses || [];
+    return allOtherIds.length > 0 && allOtherIds.every((id) => cleared.includes(id));
+  }
+  return unlocked.includes(cls.id);
+}
+
+function openClassUnlockModal(cls) {
+  if (cls.unlock.mode === 'challenge') {
+    const reqClasses = HERO_CLASSES.filter((c) => !c.isPeasant);
+    const cleared = state.meta.clearedClasses || [];
+    const checklistHtml = reqClasses.map((c) => {
+      const ok = cleared.includes(c.id);
+      const owned = isClassUnlocked(c);
+      return `<div class="tree-node ${ok ? 'unlocked' : ''}">${ok ? '[OK]' : '[ ]'} <strong>${c.name}</strong> ${owned ? '(Vencer 5o Andar)' : '(Bloqueada | Vencer 5o Andar)'}</div>`;
+    }).join('');
+    const doneCount = reqClasses.filter((c) => cleared.includes(c.id)).length;
+    openModal(
+      `Classe Desafio: ${cls.name}`,
+      `<p>${cls.unlock.desc}</p>
+       <p><strong>Progresso:</strong> ${doneCount}/${reqClasses.length} classes do jogo concluidas no 5o Andar:</p>
+       ${checklistHtml}
+       <p>O Campones e mais fraco e nao evolui para Prestigio, mas possui uma <strong>Arvore de 5 Oficios em Escada</strong> ate o Nv.20.</p>`,
+      [{ label: 'Entendi', cls: 'btn-primary', onClick: closeModal }]
+    );
+    return;
+  }
+
+  const cost = cls.unlock.soulsCost || 450;
+  const prestNames = Object.values(cls.prestiges).map((p) => p.name).join(' / ');
+  openModal(
+    `Desbloquear Classe: ${cls.name}`,
+    `<p><strong>${cls.name}</strong>: ${cls.role}</p>
+     <p>Ramos: <strong>${cls.branches.A.name}</strong> e <strong>${cls.branches.B.name}</strong> | Prestigios Nv.10: <strong>${prestNames}</strong>.</p>
+     <p>Almas disponiveis: <strong>${state.meta.souls}</strong></p>`,
+    [
+      {
+        label: `Desbloquear com ${cost} Almas`,
+        cls: 'btn-gold',
+        disabled: state.meta.souls < cost,
+        onClick: () => {
+          state.meta.souls -= cost;
+          state.meta.unlockedClasses = [...new Set([...(state.meta.unlockedClasses || []), cls.id])];
+          state.meta.selectedClassId = cls.id;
+          writeSave(state.meta);
+          sfx.levelUp();
+          closeModal();
+          renderMenu();
+        },
+      },
+      {
+        label: `Comprar com Dinheiro Real (${cls.unlock.priceLabel} | Play Store)`,
+        cls: 'btn-primary',
+        onClick: () => {
+          state.meta.unlockedClasses = [...new Set([...(state.meta.unlockedClasses || []), cls.id])];
+          state.meta.selectedClassId = cls.id;
+          writeSave(state.meta);
+          sfx.treasure();
+          closeModal();
+          renderMenu();
+        },
+      },
+      { label: 'Fechar', cls: 'btn-secondary', onClick: closeModal },
+    ]
+  );
+}
+
+function renderMenu() {
+  $('meta-souls').textContent = state.meta.souls;
+  $('meta-best').textContent = state.meta.bestFloor;
+  $('btn-sound-menu').textContent = `SOM: ${sfx.enabled ? 'ON' : 'OFF'}`;
+
+  const curSel = HERO_CLASSES.find((c) => c.id === state.meta.selectedClassId);
+  if (!curSel || !isClassUnlocked(curSel)) state.meta.selectedClassId = 'warrior';
+
+  const list = $('class-list');
+  list.innerHTML = '';
+  HERO_CLASSES.forEach((cls) => {
+    const unlocked = isClassUnlocked(cls);
+    const cleared = (state.meta.clearedClasses || []).includes(cls.id);
+    const card = document.createElement('div');
+    card.className = `class-card ${state.meta.selectedClassId === cls.id ? 'selected' : ''} ${unlocked ? '' : 'locked'}`;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    c.getContext('2d').drawImage(getSpriteCanvas(cls.sprite), 0, 0);
+
+    const pathsTxt = cls.isPeasant
+      ? '5 Oficios livres: Cozinheiro, Ferreiro, Chaveiro, Pai de Pet e Prof.'
+      : `Ramos: ${cls.branches.A.name} / ${cls.branches.B.name} | Evolui: ${Object.values(cls.prestiges).map((p) => p.name).join(' / ')}`;
+    const lockTag = !unlocked
+      ? (cls.unlock.mode === 'challenge'
+        ? '<span class="class-badge-lock">DESAFIO (Concluir classes)</span>'
+        : `<span class="class-badge-lock">BLOQUEADA (${cls.unlock.soulsCost} Almas ou ${cls.unlock.priceLabel})</span>`)
+      : (cleared ? '<span class="class-badge-clear">CONCLUIDA</span>' : '');
+
+    const info = document.createElement('div');
+    info.className = 'class-info';
+    info.innerHTML = `
+      <div class="class-name">${cls.name} ${lockTag}</div>
+      <div class="class-role">${cls.role}</div>
+      <div class="class-paths">${pathsTxt}</div>
+      <div class="class-stats">HP ${cls.stats.hp} | MP ${cls.stats.mp} | ATQ ${cls.stats.atk} | DEF ${cls.stats.def}</div>
+    `;
+    card.appendChild(c);
+    card.appendChild(info);
+
+    card.addEventListener('click', () => {
+      sfx.click();
+      if (!unlocked) {
+        openClassUnlockModal(cls);
+        return;
+      }
+      state.meta.selectedClassId = cls.id;
+      writeSave(state.meta);
+      renderMenu();
+    });
+    list.appendChild(card);
+  });
+
+  $('equipped-count').textContent = state.meta.equippedRelics.length;
+  const eq = $('equipped-preview');
+  eq.innerHTML = '';
+  if (state.meta.equippedRelics.length === 0) {
+    eq.innerHTML = '<span class="hint-text">Sem reliquias: a masmorra sera brutal! Junte Almas nas runs e forje melhorias.</span>';
+  } else {
+    state.meta.equippedRelics.forEach((id) => {
+      const rel = PERMANENT_RELICS.find((r) => r.id === id);
+      if (rel) {
+        const lvl = getRelicLevel(id);
+        const chip = document.createElement('span');
+        chip.className = 'relic-chip';
+        chip.textContent = (rel.maxLvl || 1) > 1 ? `${rel.name} Nv.${lvl}` : rel.name;
+        eq.appendChild(chip);
+      }
+    });
+  }
+  const remAds = getDailySoulAdsRemaining();
+  const adBtn = $('btn-ad-chest');
+  if (adBtn) {
+    adBtn.disabled = remAds <= 0;
+    adBtn.textContent = remAds > 0 ? `Bau Almas (Ad ${remAds}/${MAX_DAILY_SOUL_ADS})` : `Bau Almas (0/${MAX_DAILY_SOUL_ADS} Hoje)`;
+  }
+}
+
+function renderForge() {
+  $('forge-souls').textContent = state.meta.souls;
+  const list = $('relic-list');
+  list.innerHTML = '';
+
+  PERMANENT_RELICS.forEach((rel) => {
+    const owned = state.meta.ownedRelics.includes(rel.id);
+    const equipped = state.meta.equippedRelics.includes(rel.id);
+    const lvl = getRelicLevel(rel.id);
+    const maxLvl = rel.maxLvl || 1;
+    const card = document.createElement('div');
+    card.className = `relic-card ${equipped ? 'equipped' : ''}`;
+    card.innerHTML = `
+      <div>
+        <h4>${rel.name}${owned && maxLvl > 1 ? ` (Nv.${lvl}/${maxLvl})` : ''} ${equipped ? '[EQUIPADA]' : ''}</h4>
+        <p>${rel.desc}</p>
+      </div>
+    `;
+    const btnBox = document.createElement('div');
+    btnBox.style.display = 'flex';
+    btnBox.style.flexDirection = 'column';
+    btnBox.style.gap = '4px';
+
+    if (!owned) {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-sm btn-gold';
+      btn.textContent = `Forjar (${rel.cost})`;
+      btn.disabled = state.meta.souls < rel.cost;
+      btn.addEventListener('click', () => {
+        state.meta.souls -= rel.cost;
+        state.meta.ownedRelics.push(rel.id);
+        state.meta.relicLevels = state.meta.relicLevels || {};
+        state.meta.relicLevels[rel.id] = 1;
+        if (state.meta.equippedRelics.length < 3) state.meta.equippedRelics.push(rel.id);
+        writeSave(state.meta);
+        sfx.treasure();
+        renderForge();
+      });
+      btnBox.appendChild(btn);
+    } else {
+      if (lvl < maxLvl) {
+        const upgCost = getRelicUpgradeCost(rel, lvl);
+        const upgBtn = document.createElement('button');
+        upgBtn.className = 'btn btn-sm btn-gold';
+        upgBtn.textContent = `Nv.${lvl + 1} (${upgCost})`;
+        upgBtn.disabled = state.meta.souls < upgCost;
+        upgBtn.addEventListener('click', () => {
+          state.meta.souls -= upgCost;
+          state.meta.relicLevels = state.meta.relicLevels || {};
+          state.meta.relicLevels[rel.id] = lvl + 1;
+          writeSave(state.meta);
+          sfx.upgrade();
+          renderForge();
+        });
+        btnBox.appendChild(upgBtn);
+      }
+
+      const eqBtn = document.createElement('button');
+      eqBtn.className = `btn btn-sm ${equipped ? 'btn-secondary' : 'btn-primary'}`;
+      eqBtn.textContent = equipped ? 'Remover' : 'Equipar';
+      if (!equipped && state.meta.equippedRelics.length >= 3) eqBtn.disabled = true;
+      eqBtn.addEventListener('click', () => {
+        if (equipped) state.meta.equippedRelics = state.meta.equippedRelics.filter((id) => id !== rel.id);
+        else state.meta.equippedRelics.push(rel.id);
+        writeSave(state.meta);
+        sfx.click();
+        renderForge();
+      });
+      btnBox.appendChild(eqBtn);
+    }
+    card.appendChild(btnBox);
+    list.appendChild(card);
+  });
+}
+
+// ==========================================
+// INICIO DE RUN
+// ==========================================
+function getItemEnchants(item) {
+  if (!item) return [];
+  if (Array.isArray(item.enchants)) return item.enchants;
+  return item.enchant ? [item.enchant] : [];
+}
+
+function cloneStarterGear(clsId) {
+  const base = STARTER_GEAR[clsId] || STARTER_GEAR.warrior;
+  return {
+    weapon: base.weapon ? { ...base.weapon, enchants: [], stats: { ...base.weapon.stats } } : null,
+    helmet: base.helmet ? { ...base.helmet, enchants: [], stats: { ...base.helmet.stats } } : null,
+    armor: base.armor ? { ...base.armor, enchants: [], stats: { ...base.armor.stats } } : null,
+    accessory: base.accessory ? { ...base.accessory, enchants: [], stats: { ...base.accessory.stats } } : null,
+  };
+}
+
+function startRun(bonusAdItem = null) {
+  const cls = HERO_CLASSES.find((c) => c.id === state.meta.selectedClassId) || HERO_CLASSES[0];
+  const bonus = getRelicBonuses();
+  const baseMaxHp = Math.round(cls.stats.hp * (1 + bonus.hpPct));
+  const baseMaxMp = Math.round(cls.stats.mp * (1 + bonus.mpPct));
+
+  const equip = cloneStarterGear(cls.id);
+  if (bonusAdItem) equip[bonusAdItem.slot] = bonusAdItem;
+
+  state.run = {
+    cls,
+    bonus,
+    heroSprite: cls.sprite,
+    level: 0,
+    xp: 0,
+    xpNext: xpRequiredForLevel(0),
+    branchChoices: {},
+    peasantCrafts: { cook: 0, smith: 0, locksmith: 0, petdad: 0, teacher: 0 },
+    prestigeId: null,
+    unlockedNodes: [],
+    flags: new Set(),
+    passives: {
+      dmgReduction: 0, postCombatHeal: 0, startShield: 0, holyVsEvil: 0,
+      lifesteal: bonus.lifesteal || 0, healPower: 0, armorPierce: 0,
+      bleedPower: 0, burnPower: 0, poisonPower: 0, mpDiscount: 0,
+      turnMpRegen: 0, summonHpPct: 0, summonPower: 0, critMultBonus: 0,
+      comboBonus: 0, elementalBonus: 0, startIllusions: 0,
+      skillDmgPct: bonus.skillDmgPct || 0, goldPct: 0, xpPct: 0,
+    },
+    equipment: equip,
+    backpack: [makeConsumable('potion_hp')],
+    skills: [{ ...cls.baseSkill }],
+    ultimate: null,
+    ultCd: 0,
+    baseMaxHp,
+    baseMaxMp,
+    baseAtk: cls.stats.atk + bonus.atkFlat,
+    baseDef: cls.stats.def + bonus.defFlat,
+    baseCrit: cls.stats.crit + bonus.crit,
+    baseDodge: cls.stats.dodge + bonus.dodge,
+    hp: baseMaxHp,
+    maxHp: baseMaxHp,
+    mp: baseMaxMp,
+    maxMp: baseMaxMp,
+    shield: 0,
+    combatArmorBonus: 0,
+    illusions: 0,
+    summons: [],
+    beastTurns: 0,
+    hunterAmmo: 'fire',
+    heroDebuffs: { poison: 0, burn: 0, bleed: 0, chill: 0 },
+    dodgeFury: 0,
+    evasiveTurn: 0,
+    nextCritGuaranteed: false,
+    magicCastCount: 0,
+    gold: 0,
+    soulsEarned: 0,
+    autoRevivesLeft: bonus.autoRevive,
+    skeletonReviveUsed: false,
+    adReviveUsedThisFloor: false,
+    floor: 1,
+    floorLongRests: 0,
+    lastRoomKey: null,
+    floorRevealMap: false,
+    merchantStock: [],
+    maze: null,
+    mode: 'explore',
+    pkmnSubmenu: 'root',
+    enemies: [],
+    selectedEnemyIdx: 0,
+    turnLock: false,
+    usedItemThisTurn: false,
+    isAmbush: false,
+    entitySprite: null,
+    isBoss: false,
+    levelQueue: [],
+    postLevelCallback: null,
+  };
+
+  syncHeroCaps(state.run);
+  state.run.hp = state.run.maxHp;
+  state.run.mp = state.run.maxMp;
+
+  loadFloor(1);
+  if (bonusAdItem) {
+    setLog(`Bonus de Propaganda! Voce comecou equipado com ${bonusAdItem.name}!`);
+    sfx.equip();
+  }
+  showScreen('game');
+  sfx.levelUp();
+}
+
+function loadFloor(floorNum) {
+  const r = state.run;
+  r.floor = floorNum;
+  r.floorLongRests = 0;
+  r.floorRevealMap = false;
+  r.skeletonReviveUsed = false;
+  r.adReviveUsedThisFloor = false;
+  r.merchantStock = [
+    generateEquipment(floorNum, floorNum >= 3 ? 1 : 0, null, r.cls.id),
+    generateEquipment(floorNum, floorNum >= 2 ? 1 : 0, null, r.cls.id),
+  ];
+  const healSpec = floorNum >= 3 && Math.random() < 0.45 ? 'potion_elixir' : 'potion_hp_major';
+  const flaskPool = ['potion_armor', 'potion_fire', 'potion_water', 'potion_poison', 'potion_cursed'];
+  const flask1 = flaskPool[Math.floor(Math.random() * flaskPool.length)];
+  const flask2 = flaskPool[(flaskPool.indexOf(flask1) + 1 + Math.floor(Math.random() * 4)) % flaskPool.length];
+  r.merchantConsumables = [
+    makeConsumable(healSpec),
+    makeConsumable(flask1),
+    makeConsumable(flask2),
+    makeConsumable('spell_scroll'),
+    makeConsumable('creature_scroll'),
+  ];
+  r.merchantHasCrystal = Math.random() < 0.2; // Raro encontrar Pedra de Encantamento na loja (20%)
+  r.maze = generateFloorMaze(floorNum);
+  r.mode = 'explore';
+  r.enemies = [];
+  r.selectedEnemyIdx = 0;
+  r.summons = [];
+  r.entitySprite = null;
+  r.isBoss = false;
+  if (floorNum > state.meta.bestFloor) {
+    state.meta.bestFloor = floorNum;
+    writeSave(state.meta);
+  }
+  const theme = getTheme(floorNum);
+  setLog(`Andar ${floorNum}: ${theme.name}. Hub central seguro! Procure o Ferreiro, Encantador e o Chefe.`);
+  updateGameUI();
+}
+
+function getTheme(floorNum) {
+  return FLOOR_THEMES[(floorNum - 1) % FLOOR_THEMES.length];
+}
+
+function getHeroDisplayName() {
+  const r = state.run;
+  if (!r) return '';
+  if (r.prestigeId) return r.cls.prestiges[r.prestigeId].name;
+  return r.cls.name;
+}
+
+// ==========================================
+// MODAL DA TABELA DE TIPOS (2 CONJUNTOS PEDRA-PAPEL-TESOURA)
+// ==========================================
+function openTypeChartModal() {
+  const r = state.run;
+  const eff = r ? getEffectiveStats(r) : null;
+  const pTypesHtml = eff ? eff.playerTypes.map((t) => renderTypeBadge(t)).join(' ') : '';
+  const wTypeHtml = eff ? renderTypeBadge(eff.weaponType) : '';
+
+  const html = `
+    ${eff ? `<div class="choice-card">
+      <strong>Seu Perfil Atual</strong>
+      <p>Tipo Defensivo (Capacete + Armadura): ${pTypesHtml}</p>
+      <p>Tipo do Ataque Basico (Arma): ${wTypeHtml}</p>
+    </div>` : ''}
+    <div class="choice-card">
+      <strong>Conjunto 1: Ciclo Elemental (1,5x dano / 0,5x recebido)</strong>
+      <p>${renderTypeBadge('water')} Agua/Gelo <strong>&gt;</strong> ${renderTypeBadge('fire')} Fogo <strong>&gt;</strong> ${renderTypeBadge('earth')} Terra <strong>&gt;</strong> ${renderTypeBadge('lightning')} Raio <strong>&gt;</strong> ${renderTypeBadge('water')} Agua/Gelo</p>
+    </div>
+    <div class="choice-card">
+      <strong>Conjunto 2: Triangulo Oculto (1,5x dano / 0,5x recebido)</strong>
+      <p>${renderTypeBadge('poison')} Veneno <strong>&gt;</strong> ${renderTypeBadge('holy')} Sagrado <strong>&gt;</strong> ${renderTypeBadge('cursed')} Maldito <strong>&gt;</strong> ${renderTypeBadge('poison')} Veneno</p>
+    </div>
+    <div class="choice-card">
+      <strong>Neutro e Tipos Duplos</strong>
+      <p>${renderTypeBadge('neutral')} Neutro e cruzamentos fora desses ciclos causam <strong>1,0x</strong>.</p>
+      <p>Criaturas com <strong>2 tipos</strong> somam vantagens e resistencias: ex. ${renderTypeBadge('fire')}+${renderTypeBadge('lightning')} leva <strong>1,0x Neutro</strong> de Agua e de Terra (+1 e -1 se anulam).</p>
+    </div>
+  `;
+
+  openModal('Tabela de Tipos e Vantagens', html, [
+    { label: 'Entendi', cls: 'btn-primary', onClick: closeModal },
+  ]);
+}
+
+// ==========================================
+// PROGRESSAO NV.0 A NV.20
+// ==========================================
+function applyPassiveBonus(pb) {
+  const r = state.run;
+  if (!pb) return;
+  if (pb.maxHp) { r.baseMaxHp += pb.maxHp; r.hp += pb.maxHp; }
+  if (pb.maxMp) { r.baseMaxMp += pb.maxMp; r.mp += pb.maxMp; }
+  if (pb.atk) r.baseAtk += pb.atk;
+  if (pb.def) r.baseDef += pb.def;
+  if (pb.crit) r.baseCrit += pb.crit;
+  if (pb.dodge) r.baseDodge += pb.dodge;
+  for (const [k, v] of Object.entries(pb)) {
+    if (k in r.passives) r.passives[k] += v;
+  }
+  syncHeroCaps(r);
+}
+
+function applyPrestigeModifications(prestige) {
+  const r = state.run;
+  r.heroSprite = prestige.sprite;
+  applyPassiveBonus(prestige.passiveBonus);
+  if (prestige.flag) r.flags.add(prestige.flag);
+
+  const mods = prestige.skillMods || {};
+  r.skills.forEach((sk) => {
+    const isDef = sk.category === 'defense';
+    const isMag = sk.category === 'magic';
+    const mod = isDef && mods.defense ? mods.defense : (isMag && mods.magic ? mods.magic : mods.attack);
+    if (!mod) return;
+    sk.modTag = mod.tag;
+    if (mod.holy) sk.holy = true;
+    if (mod.forceAttackType) sk.attackType = mod.forceAttackType;
+    if (mod.minorHealPct) sk.minorHealPct = (sk.minorHealPct || 0) + mod.minorHealPct;
+    if (mod.cleanse) sk.cleanse = true;
+    if (mod.applyBleed) sk.applyBleed = Math.max(sk.applyBleed || 0, mod.applyBleed);
+    if (mod.pierceBonus) sk.pierceBonus = (sk.pierceBonus || 0) + mod.pierceBonus;
+    if (mod.bonusMult) sk.mult = Number(((sk.mult || 1) + mod.bonusMult).toFixed(2));
+    if (mod.bonusCrit) sk.bonusCrit = (sk.bonusCrit || 0) + mod.bonusCrit;
+    if (mod.summonsElemental && (sk.mp || 0) > 0) sk.summonsElemental = true;
+    if (mod.comboChain) sk.comboChain = true;
+    if (mod.elementalImbue) sk.elementalImbue = true;
+    if (mod.necroRaise) sk.necroRaise = true;
+    if (mod.bloodPricePct) sk.bloodPricePct = mod.bloodPricePct;
+    if (mod.usesHunterAmmo) sk.usesHunterAmmo = true;
+    if (mod.healSummons) sk.healSummons = (sk.healSummons || 0) + mod.healSummons;
+  });
+}
+
+function gainXp(amount, afterCallback = null) {
+  const r = state.run;
+  r.xp += amount;
+  while (r.xp >= r.xpNext) {
+    r.xp -= r.xpNext;
+    r.level += 1;
+    r.xpNext = xpRequiredForLevel(r.level);
+    r.baseMaxHp += 3;
+    r.baseMaxMp += 2;
+    syncHeroCaps(r);
+    r.hp = Math.min(r.maxHp, r.hp + 4);
+    r.mp = Math.min(r.maxMp, r.mp + 4);
+    r.levelQueue.push(r.level);
+  }
+  r.postLevelCallback = afterCallback;
+  processNextLevelUp();
+}
+
+function openAttributeLevelModal(lvl) {
+  const rollRandomAttr = () => {
+    const pool = [
+      { key: 'maxHp', val: 12, label: '+12 HP Max' },
+      { key: 'maxMp', val: 10, label: '+10 MP Max' },
+      { key: 'atk', val: 2, label: '+2 ATQ' },
+      { key: 'def', val: 1, label: '+1 DEF' },
+      { key: 'crit', val: 0.04, label: '+4% CRIT' },
+      { key: 'dodge', val: 0.03, label: '+3% ESQ' },
+    ];
+    const picked = [];
+    const totalBonus = {};
+    for (let i = 0; i < 3; i++) {
+      const p = pool[Math.floor(Math.random() * pool.length)];
+      picked.push(p.label);
+      totalBonus[p.key] = Number(((totalBonus[p.key] || 0) + p.val).toFixed(2));
+    }
+    applyPassiveBonus(totalBonus);
+    sfx.levelUp();
+    closeModal();
+    setLog(`Nv.${lvl} Distribuicao Aleatoria: ${picked.join(', ')}!`);
+    processNextLevelUp();
+  };
+
+  openModal(
+    `Nivel ${lvl}: Bonus de Atributos`,
+    `<p>Escolha <strong>Focar em 1 Atributo</strong> ou arriscar na <strong>Distribuicao Aleatoria</strong> (3 rolagens aleatorias!):</p>`,
+    [
+      { label: 'Distribuicao Aleatoria (3 Bonus Sorteados!)', cls: 'btn-gold', onClick: rollRandomAttr },
+      { label: 'Foco: +20 Vida Maxima', cls: 'btn-hp', onClick: () => pickAttrBuff({ maxHp: 20 }, '+20 HP Max') },
+      { label: 'Foco: +16 Mana Maxima', cls: 'btn-mp', onClick: () => pickAttrBuff({ maxMp: 16 }, '+16 MP Max') },
+      { label: 'Foco: +3 Ataque', cls: 'btn-primary', onClick: () => pickAttrBuff({ atk: 3 }, '+3 ATQ') },
+      { label: 'Foco: +2 Defesa', cls: 'btn-secondary', onClick: () => pickAttrBuff({ def: 2 }, '+2 DEF') },
+      { label: 'Foco: +6% Critico e +4% Esquiva', cls: 'btn-secondary', onClick: () => pickAttrBuff({ crit: 0.06, dodge: 0.04 }, '+6% CRIT / +4% ESQ') },
+    ]
+  );
+}
+
+// Escolha em escada para o CAMPONES (5 oficios, pre-requisito linear N-1 -> N, ate Nv.20!)
+function openPeasantCraftLevelModal(lvl) {
+  const r = state.run;
+  const crafts = Object.values(r.cls.crafts);
+  const cardsHtml = crafts.map((cr) => {
+    const cur = r.peasantCrafts[cr.id] || 0;
+    const nextLvl = cur + 1;
+    const step = cr.steps[nextLvl];
+    if (!step) {
+      return `<div class="choice-card" style="opacity:0.5"><strong style="color:${cr.color}">${cr.name} (MAX 5/5)</strong><p>Oficio dominado por completo!</p></div>`;
+    }
+    return `<div class="choice-card" style="border-color:${cr.color}">
+      <strong style="color:${cr.color}">${cr.name} Nv.${nextLvl}/5: ${step.name}</strong>
+      <p>${step.summary}</p>
+    </div>`;
+  }).join('');
+
+  const actions = crafts.map((cr) => {
+    const cur = r.peasantCrafts[cr.id] || 0;
+    const nextLvl = cur + 1;
+    const step = cr.steps[nextLvl];
+    if (!step) return null;
+    return {
+      label: `Evoluir ${cr.name} para Nv.${nextLvl} (${step.name})`,
+      cls: nextLvl === 5 ? 'btn-gold' : 'btn-primary',
+      onClick: () => {
+        r.peasantCrafts[cr.id] = nextLvl;
+        unlockTreeNode(lvl, step);
+        sfx.levelUp();
+        closeModal();
+        setLog(`Campones Nv.${lvl}: ${cr.name} Nv.${nextLvl} (${step.name}) aprendido!`);
+        processNextLevelUp();
+      },
+    };
+  }).filter(Boolean);
+
+  openModal(
+    `Campones Nv.${lvl}/20: Escolha um Oficio`,
+    `<p>Misture os 5 oficios livremente sem pular degraus (exige Nv.N-1 do mesmo oficio):</p>${cardsHtml}`,
+    actions
+  );
+}
+
+// Escolha livre entre Ramo A ou Ramo B para CADA degrau (Nv.1, 3, 5, 7, 9) antes da evolucao de Prestigio!
+function openFreeBranchStepModal(lvl) {
+  const r = state.run;
+  const bA = r.cls.branches.A;
+  const bB = r.cls.branches.B;
+  const nA = bA.nodes[lvl];
+  const nB = bB.nodes[lvl];
+  const star = lvl === 9 ? ' ★' : '';
+
+  const html = `
+    <p>No <strong>Nivel ${lvl}${star}</strong>, voce pode escolher livremente a habilidade do <strong>Ramo A</strong> OU do <strong>Ramo B</strong> deste degrau (1 escolha por nivel):</p>
+    <div class="choice-card">
+      <strong>Ramo A (${bA.name}): ${nA.name}</strong>
+      <p>${nA.summary}</p>
+    </div>
+    <div class="choice-card">
+      <strong>Ramo B (${bB.name}): ${nB.name}</strong>
+      <p>${nB.summary}</p>
+    </div>
+  `;
+
+  openModal(`Nivel ${lvl}${star}: Escolha Livre (${r.cls.name})`, html, [
+    {
+      label: `Pegar ${nA.name} (${bA.name})`,
+      cls: 'btn-primary',
+      onClick: () => {
+        r.branchChoices[lvl] = 'A';
+        unlockTreeNode(lvl, nA);
+        closeModal();
+        setLog(`Nv.${lvl}: aprendeu ${nA.name} (${bA.name})!`);
+        processNextLevelUp();
+      },
+    },
+    {
+      label: `Pegar ${nB.name} (${bB.name})`,
+      cls: 'btn-gold',
+      onClick: () => {
+        r.branchChoices[lvl] = 'B';
+        unlockTreeNode(lvl, nB);
+        closeModal();
+        setLog(`Nv.${lvl}: aprendeu ${nB.name} (${bB.name})!`);
+        processNextLevelUp();
+      },
+    },
+  ]);
+}
+
+function processNextLevelUp() {
+  const r = state.run;
+  if (r.levelQueue.length === 0) {
+    const cb = r.postLevelCallback;
+    r.postLevelCallback = null;
+    updateGameUI();
+    if (cb) cb();
+    return;
+  }
+
+  const lvl = r.levelQueue.shift();
+  sfx.levelUp();
+
+  // CAMPONES: sem evolucao de prestigio; 20 escolhas livres nos 5 oficios em escada!
+  if (r.cls.isPeasant) {
+    if (lvl <= 20) {
+      openPeasantCraftLevelModal(lvl);
+    } else {
+      openAttributeLevelModal(lvl);
+    }
+    return;
+  }
+
+  // Niveis pares (exceto 10 e 20) ou 21+: Bonus de Atributos
+  if ((lvl % 2 === 0 && lvl !== 10 && lvl !== 20) || lvl > 20) {
+    openAttributeLevelModal(lvl);
+    return;
+  }
+
+  // Niveis impares antes do Prestigio (1, 3, 5, 7, 9): escolha livre entre Ramo A e Ramo B deste degrau!
+  if (lvl >= 1 && lvl <= 9 && lvl % 2 === 1) {
+    openFreeBranchStepModal(lvl);
+    return;
+  }
+
+  if (lvl === 10) {
+    const prestList = Object.values(r.cls.prestiges);
+    const cardsHtml = prestList.map((p) => `
+      <div class="choice-card">
+        <div class="choice-card-head">
+          <canvas data-sprite="${p.sprite}" width="64" height="64"></canvas>
+          <div><strong>${p.name}</strong><p>${p.tag}</p></div>
+        </div>
+        <p>${p.desc}</p>
+        <p><strong>Passiva:</strong> ${p.passiveName} (${p.passiveDesc})</p>
+        <div class="choice-mod"><strong>Modifica skills previas:</strong> ${p.modSummary}</div>
+      </div>
+    `).join('');
+
+    openModal(
+      `Nivel 10: Evolucao de Classe de Prestigio!`,
+      `<p>Voce mantem todas as habilidades escolhidas e evolui para uma Classe de Prestigio (linha fixa Nv.11 a Nv.20):</p>${cardsHtml}`,
+      prestList.map((p, idx) => ({
+        label: `Evoluir para ${p.name}`,
+        cls: idx === 0 ? 'btn-gold' : 'btn-primary',
+        onClick: () => pickPrestige(p.id),
+      }))
+    );
+    document.querySelectorAll('#modal-body canvas[data-sprite]').forEach((c) => {
+      c.getContext('2d').drawImage(getSpriteCanvas(c.dataset.sprite), 0, 0);
+    });
+    return;
+  }
+
+  if (lvl >= 11 && lvl <= 19 && lvl % 2 === 1) {
+    const prest = r.cls.prestiges[r.prestigeId];
+    const node = prest.nodes[lvl];
+    unlockTreeNode(lvl, node);
+    openModal(
+      `Nivel ${lvl} (${prest.name}): ${node.name}`,
+      `<div class="choice-card"><strong>${node.name}</strong><p>${node.summary}</p></div>`,
+      [{ label: 'Continuar', cls: 'btn-primary', onClick: () => { closeModal(); processNextLevelUp(); } }]
+    );
+    return;
+  }
+
+  if (lvl === 20) {
+    const prest = r.cls.prestiges[r.prestigeId];
+    const ultNode = prest.nodes[20];
+    r.ultimate = { ...ultNode.ultimate };
+    r.unlockedNodes.push({ lvl: 20, name: ultNode.name });
+    openModal(
+      `NIVEL 20: ULTIMATE DESBLOQUEADA!`,
+      `<div class="choice-card"><strong>${ultNode.ultimate.name}</strong><p>${ultNode.summary}</p></div>`,
+      [{ label: 'Empunhar Ultimate!', cls: 'btn-gold', onClick: () => { closeModal(); processNextLevelUp(); } }]
+    );
+  }
+}
+
+function pickBranch(branchKey) {
+  const r = state.run;
+  r.branchId = branchKey;
+  const node1 = r.cls.branches[branchKey].nodes[1];
+  unlockTreeNode(1, node1);
+  closeModal();
+  setLog(`Caminho ${r.cls.branches[branchKey].name} escolhido! ${node1.skill.name} liberada.`);
+  processNextLevelUp();
+}
+
+function pickPrestige(prestigeId) {
+  const r = state.run;
+  r.prestigeId = prestigeId;
+  const prest = r.cls.prestiges[prestigeId];
+  applyPrestigeModifications(prest);
+  sfx.levelUp();
+  closeModal();
+  setLog(`EVOLUCAO NV.10! Voce se tornou ${prest.name}!`);
+  processNextLevelUp();
+}
+
+function unlockTreeNode(lvl, node) {
+  const r = state.run;
+  r.unlockedNodes.push({ lvl, name: node.name });
+  if (node.passiveBonus) applyPassiveBonus(node.passiveBonus);
+  if (node.flag) r.flags.add(node.flag);
+  if (node.skill) r.skills.push({ ...node.skill });
+}
+
+function pickAttrBuff(buff, label) {
+  applyPassiveBonus(buff);
+  sfx.heal();
+  closeModal();
+  setLog(`Bonus de Atributo aplicado: ${label}!`);
+  processNextLevelUp();
+}
+
+function openTreeModal() {
+  const r = state.run;
+  if (!r) return;
+  const cls = r.cls;
+
+  // Grade 5x5 de Oficios em escada para o Campones!
+  if (cls.isPeasant) {
+    const crafts = Object.values(cls.crafts);
+    const colsHtml = crafts.map((cr) => {
+      const cur = r.peasantCrafts[cr.id] || 0;
+      const stepsHtml = [1, 2, 3, 4, 5].map((n) => {
+        const st = cr.steps[n];
+        const isDone = cur >= n;
+        const isNext = cur + 1 === n;
+        return `<div class="peasant-step ${isDone ? 'unlocked' : (isNext ? 'next-avail' : '')}" title="${st.summary}">
+          ${n === 5 ? '★' : `N${n}`}<br>${st.name.split(' ')[0]}
+        </div>`;
+      }).join('');
+      return `<div class="peasant-col">
+        <div class="peasant-col-head" style="color:${cr.color}">${cr.short}<br>${cur}/5</div>
+        ${stepsHtml}
+      </div>`;
+    }).join('');
+
+    const detailsHtml = crafts.map((cr) => {
+      const cur = r.peasantCrafts[cr.id] || 0;
+      const nextStep = cr.steps[cur + 1];
+      return `<div class="tree-node ${cur > 0 ? 'unlocked' : ''}">
+        <strong style="color:${cr.color}">${cr.name} (${cur}/5):</strong> ${cr.desc}<br>
+        ${nextStep ? `<small>Proximo (Nv.${cur + 1}): ${nextStep.name} (${nextStep.summary})</small>` : '<small>MAXIMO ALCANÇADO ★</small>'}
+      </div>`;
+    }).join('');
+
+    openModal(
+      `Oficios do Campones (Nv.${r.level}/20)`,
+      `<div class="tree-root-box"><strong>Nv.0: ${cls.baseSkill.name}</strong><br><small>Sem prestigio: 20 escolhas livres em escada linear nos 5 oficios!</small></div>
+       <div class="peasant-grid">${colsHtml}</div>
+       ${detailsHtml}`,
+      [{ label: 'Fechar', cls: 'btn-primary', onClick: closeModal }]
+    );
+    return;
+  }
+
+  const bA = cls.branches.A;
+  const bB = cls.branches.B;
+  const [pA, pB] = Object.values(cls.prestiges);
+
+  const renderFreeBaseNodes = (nodesObj, colKey) => [1, 3, 5, 7, 9].map((i) => {
+    const n = nodesObj[i];
+    const unlocked = r.branchChoices[i] === colKey;
+    const isStar = i === 9;
+    return `<div class="tree-node ${unlocked ? 'unlocked' : ''} ${isStar ? 'star' : ''}">
+      <strong>Nv.${i}${isStar ? ' ★' : ''}: ${n.name}</strong><br>${n.summary}
+    </div>`;
+  }).join('');
+
+  const renderPrestigeNodes = (nodesObj, activeCol) => [11, 13, 15, 17, 19, 20].map((i) => {
+    const n = nodesObj[i];
+    const unlocked = activeCol && r.level >= i;
+    const isStar = i === 20;
+    return `<div class="tree-node ${unlocked ? 'unlocked' : ''} ${isStar ? 'star' : ''}">
+      <strong>Nv.${i}${isStar ? ' ★' : ''}: ${n.name}</strong><br>${n.summary}
+    </div>`;
+  }).join('');
+
+  const bodyHtml = `
+    <div class="tree-root-box">
+      <strong>Nv.0 (Padrao): ${cls.baseSkill.name}</strong><br>
+      <small>Escolha livre entre Ramo A e Ramo B a cada degrau (Nv.1, 3, 5, 7, 9). Pares = Atributos.</small>
+    </div>
+    <div class="tree-cols">
+      <div class="tree-col">
+        <div class="tree-col-head">${bA.name}<br><small>${bA.tag}</small></div>
+        ${renderFreeBaseNodes(bA.nodes, 'A')}
+      </div>
+      <div class="tree-col">
+        <div class="tree-col-head">${bB.name}<br><small>${bB.tag}</small></div>
+        ${renderFreeBaseNodes(bB.nodes, 'B')}
+      </div>
+    </div>
+    <div class="tree-divider">Nv.10: Evolucao para Classe de Prestigio (trilha reta Nv.11 a Nv.20)</div>
+    <div class="tree-cols">
+      <div class="tree-col ${r.prestigeId === pA.id ? 'chosen' : (r.prestigeId === pB.id ? 'dimmed' : '')}">
+        <div class="tree-col-head">${pA.name}<br><small>${pA.tag}</small></div>
+        <div class="tree-node ${r.prestigeId === pA.id ? 'unlocked' : ''}"><strong>Mod:</strong> ${pA.modSummary}</div>
+        ${renderPrestigeNodes(pA.nodes, r.prestigeId === pA.id)}
+      </div>
+      <div class="tree-col ${r.prestigeId === pB.id ? 'chosen' : (r.prestigeId === pA.id ? 'dimmed' : '')}">
+        <div class="tree-col-head">${pB.name}<br><small>${pB.tag}</small></div>
+        <div class="tree-node ${r.prestigeId === pB.id ? 'unlocked' : ''}"><strong>Mod:</strong> ${pB.modSummary}</div>
+        ${renderPrestigeNodes(pB.nodes, r.prestigeId === pB.id)}
+      </div>
+    </div>
+  `;
+
+  openModal(`Arvore Nv.0 a Nv.20: ${getHeroDisplayName()} (Nv.${r.level})`, bodyHtml, [
+    { label: 'Fechar', cls: 'btn-primary', onClick: closeModal },
+  ]);
+}
+
+// ==========================================
+// EQUIPAMENTOS, MOCHILA (SEM RECICLAGEM INSTANTANEA), FERREIRO, ENCANTADOR E VENDA NO MERCADOR
+// ==========================================
+function getUpgradeCost(item) {
+  return Math.round((22 + (item.rarity || 0) * 14) * ((item.upgradeLvl || 0) + 1));
+}
+
+function getItemScaledStats(item) {
+  if (!item) return null;
+  const mult = 1 + (item.upgradeLvl || 0) * 0.25;
+  const out = {};
+  for (const [k, v] of Object.entries(item.stats || {})) {
+    if (k === 'crit' || k === 'dodge' || k === 'lifesteal' || k === 'revealAdjacent') out[k] = v;
+    else out[k] = Math.round(v * mult);
+  }
+  return out;
+}
+
+function getEquipTypeTagHtml(item) {
+  if (!item) return '';
+  if (item.slot === 'weapon') return `Atq: ${renderTypeBadge(item.attackType || 'neutral')}`;
+  if (item.slot === 'helmet' || item.slot === 'armor') {
+    const t = item.elementType || (item.setId && ARMOR_SETS[item.setId] ? ARMOR_SETS[item.setId].elementType : 'neutral');
+    return `Def: ${renderTypeBadge(t)}`;
+  }
+  return '';
+}
+
+function openEquipModal() {
+  const r = state.run;
+  if (!r) return;
+  const eff = getEffectiveStats(r);
+
+  const slotsHtml = EQUIP_SLOTS.map((slot) => {
+    const item = r.equipment[slot.id];
+    if (!item) {
+      return `
+        <div class="equip-slot-card">
+          <span class="equip-slot-lbl">${slot.label}</span>
+          <span class="equip-item-name" style="color:#776c91">Slot Vazio</span>
+          <span class="equip-item-stats">Encontre em Baus ou Elites</span>
+        </div>`;
+    }
+    const rar = EQUIP_RARITIES[item.rarity || 0];
+    const setObj = item.setId ? ARMOR_SETS[item.setId] : null;
+    const icon = getEquipIconKey(item);
+    const enchList = getItemEnchants(item);
+    const maxEnch = getMaxEnchants(item);
+    return `
+      <div class="equip-slot-card" style="border-color:${rar.color}">
+        <div class="equip-top-row">
+          ${itemIconImg(icon)}
+          <div>
+            <span class="equip-slot-lbl">${slot.label} | <span style="color:${rar.color}">${rar.label}</span></span>
+            <div class="equip-item-name" style="color:${rar.color}">${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''}</div>
+          </div>
+        </div>
+        <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(item))}</span>
+        <span class="equip-slot-lbl">${getEquipTypeTagHtml(item)}${setObj ? ` | Set <span style="color:${setObj.color}">${setObj.name}</span>` : ''}</span>
+        ${item.effectLabel ? `<span class="equip-slot-lbl" style="color:#ffd085">${item.effectLabel}</span>` : ''}
+        <span class="equip-slot-lbl">Encantamentos: ${enchList.length}/${maxEnch}</span>
+        ${enchList.length > 0 ? `<div class="skill-tags-row">${enchList.map((e) => `<span class="equip-ench-tag">${e.tag}</span>`).join('')}</div>` : ''}
+      </div>`;
+  }).join('');
+
+  const setsHtml = Object.entries(eff.sets)
+    .filter(([, count]) => count >= 1)
+    .map(([setId, count]) => {
+      const s = ARMOR_SETS[setId];
+      return `<div class="tree-node ${count >= 2 ? 'unlocked' : ''}">
+        <strong style="color:${s.color}">Conjunto ${s.name} (${count}/3 pecas)</strong> ${renderTypeBadge(s.elementType)}<br>
+        [2p] ${s.bonus2}<br>[3p] ${s.bonus3}
+      </div>`;
+    }).join('') || '<p>Combine Capacete + Armadura + Colar do mesmo tema para ativar Conjuntos!</p>';
+
+  // Mochila (sem venda instantanea: apenas Equipar, Usar ou Descartar; venda somente no Mercador!)
+  const bpHtml = r.backpack.length === 0
+    ? '<p>Mochila vazia (0/10).</p>'
+    : `<div class="backpack-list">${r.backpack.map((it, idx) => {
+        if (it.itemKind === 'equip') {
+          const rar = EQUIP_RARITIES[it.rarity || 0];
+          return `<div class="bp-row" style="border-color:${rar.color}">
+            <div class="bp-info">
+              ${itemIconImg(getEquipIconKey(it))}
+              <div class="bp-text">
+                <span class="equip-item-name" style="color:${rar.color}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
+                <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(it))} | ${getEquipTypeTagHtml(it)}</span>
+              </div>
+            </div>
+            <div class="bp-btns">
+              <button class="icon-btn gold-btn bp-equip-btn" data-idx="${idx}" ${r.mode === 'combat' ? 'disabled' : ''}>EQUIP</button>
+              <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
+            </div>
+          </div>`;
+        }
+        if (it.itemKind === 'crystal') {
+          return `<div class="bp-row" style="border-color:#c77dff">
+            <div class="bp-info">
+              ${itemIconImg(it.icon)}
+              <div class="bp-text">
+                <span class="equip-item-name" style="color:#e0b8ff">${it.name} (${it.kind === 'offensive' ? 'Ofensivo' : 'Defensivo'})</span>
+                <span class="equip-slot-lbl">${it.desc}</span>
+              </div>
+            </div>
+            <div class="bp-btns">
+              <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
+            </div>
+          </div>`;
+        }
+        const canUseHere = r.mode === 'combat'
+          ? !r.usedItemThisTurn
+          : OUT_OF_COMBAT_USABLE.has(it.itemKind);
+        const showUseBtn = r.mode === 'combat' || OUT_OF_COMBAT_USABLE.has(it.itemKind);
+        return `<div class="bp-row">
+          <div class="bp-info">
+            ${itemIconImg(it.icon)}
+            <div class="bp-text">
+              <span class="equip-item-name">${it.name} ${it.attackType ? renderTypeBadge(it.attackType) : ''}</span>
+              <span class="equip-slot-lbl">${it.desc}</span>
+            </div>
+          </div>
+          <div class="bp-btns">
+            ${showUseBtn ? `<button class="icon-btn gold-btn bp-use-btn" data-idx="${idx}" ${canUseHere ? '' : 'disabled'}>USAR</button>` : ''}
+            <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+
+  const pTypes = eff.playerTypes.map((t) => renderTypeBadge(t)).join(' ');
+  const bodyHtml = `
+    <p><strong>Atributos:</strong> ATQ ${eff.atk} | DEF ${eff.def} | CRIT ${Math.round(eff.crit * 100)}% | ESQ ${Math.round(eff.dodge * 100)}% | Ouro: <strong>${r.gold}</strong></p>
+    <p><strong>Seus Tipos:</strong> Defesa ${pTypes} | Ataque Basico ${renderTypeBadge(eff.weaponType)}</p>
+    <div class="equip-grid">${slotsHtml}</div>
+    <p class="hint-text">Refino ate +3 no Ferreiro. Pedras de Encantamento (1 ate Raro, 2 em Lendario) no Encantador. Venda no Mercador!</p>
+    <div class="tree-divider">Mochila (${r.backpack.length}/${MAX_BACKPACK} itens)</div>
+    ${bpHtml}
+    <div class="tree-divider">Conjuntos de Armadura (Capacete + Armadura + Colar)</div>
+    ${setsHtml}
+  `;
+
+  const modalActs = [];
+  const smithCap = r.flags.has('peasant_smith_3') ? 3 : (r.flags.has('peasant_smith_2') ? 2 : (r.flags.has('peasant_smith_1') ? 1 : 0));
+  if (smithCap > 0 && r.mode !== 'combat') {
+    const disc = smithCap >= 3 ? 0.4 : (smithCap >= 2 ? 0.25 : 0);
+    modalActs.push({
+      label: `Oficio Ferreiro: Refinar Proprio (ate +${smithCap})`,
+      cls: 'btn-gold',
+      onClick: () => openBlacksmithModal(() => openEquipModal(), smithCap, disc),
+    });
+  }
+  if (r.flags.has('peasant_enchanter') && r.mode !== 'combat') {
+    const free = r.flags.has('peasant_free_enchant');
+    modalActs.push({
+      label: `Oficio Professor: Encantar Proprio Item (${free ? 'GRATIS' : '24g'})`,
+      cls: 'btn-primary',
+      onClick: () => openEnchanterModal(() => openEquipModal(), free ? 0 : 24),
+    });
+  }
+  modalActs.push({ label: 'Fechar', cls: 'btn-secondary', onClick: closeModal });
+
+  openModal(`Equipamentos e Mochila (${r.backpack.length}/${MAX_BACKPACK})`, bodyHtml, modalActs);
+
+  document.querySelectorAll('.bp-equip-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      const item = r.backpack[idx];
+      if (!item || item.itemKind !== 'equip') return;
+      const old = r.equipment[item.slot];
+      r.backpack.splice(idx, 1);
+      if (old) r.backpack.push({ ...old, itemKind: 'equip' });
+      r.equipment[item.slot] = item;
+      syncHeroCaps(r);
+      sfx.equip();
+      updateGameUI();
+      openEquipModal();
+    });
+  });
+
+  document.querySelectorAll('.bp-use-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      const item = r.backpack[idx];
+      if (!item) return;
+      closeModal();
+      useConsumableByIndex(idx, r.mode === 'combat');
+    });
+  });
+
+  document.querySelectorAll('.bp-drop-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      const item = r.backpack[idx];
+      if (!item) return;
+      r.backpack.splice(idx, 1);
+      sfx.click();
+      setLog(`Descartou ${item.name} da mochila.`);
+      updateGameUI();
+      openEquipModal();
+    });
+  });
+}
+
+// Modal de VENDA NO MERCADOR (unico lugar para transformar itens da mochila em ouro!)
+function openMerchantSellModal(afterClose = null) {
+  const r = state.run;
+  const rows = r.backpack.length === 0
+    ? '<p>Sua mochila esta vazia. Nao ha itens para vender.</p>'
+    : `<div class="backpack-list">${r.backpack.map((it, idx) => {
+        const val = (it.sell || 10) + (it.spentGold || 0);
+        const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
+        const rarColor = it.itemKind === 'equip' ? EQUIP_RARITIES[it.rarity || 0].color : '#f7f2e4';
+        return `<div class="bp-row">
+          <div class="bp-info">
+            ${itemIconImg(icon)}
+            <div class="bp-text">
+              <span class="equip-item-name" style="color:${rarColor}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
+              <span class="equip-slot-lbl">${it.itemKind === 'equip' ? formatEquipStats(getItemScaledStats(it)) : (it.desc || '')}</span>
+            </div>
+          </div>
+          <button class="btn btn-sm btn-gold m-sell-btn" data-idx="${idx}">Vender (+${val}g)</button>
+        </div>`;
+      }).join('')}</div>`;
+
+  openModal(
+    `Vender ao Mercador (Ouro: ${r.gold}g)`,
+    `<p>Venda itens guardados na sua mochila por Ouro:</p>${rows}`,
+    [{ label: 'Voltar a Loja', cls: 'btn-primary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
+  );
+
+  document.querySelectorAll('.m-sell-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      const it = r.backpack[idx];
+      if (!it) return;
+      const val = (it.sell || 10) + (it.spentGold || 0);
+      r.gold += val;
+      r.backpack.splice(idx, 1);
+      sfx.treasure();
+      updateGameUI();
+      openMerchantSellModal(afterClose);
+    });
+  });
+}
+
+function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discountPct = 0) {
+  const r = state.run;
+  const rows = EQUIP_SLOTS.map((slot) => {
+    const item = r.equipment[slot.id];
+    if (!item) return `<div class="bp-row"><span class="equip-slot-lbl">${slot.label}: Vazio</span></div>`;
+    const rar = EQUIP_RARITIES[item.rarity || 0];
+    const cost = Math.max(5, Math.round(getUpgradeCost(item) * (1 - discountPct)));
+    const maxed = (item.upgradeLvl || 0) >= maxCap;
+    const can = !maxed && r.gold >= cost;
+    return `<div class="bp-row" style="border-color:${rar.color}">
+      <div class="bp-info">
+        ${itemIconImg(getEquipIconKey(item))}
+        <div class="bp-text">
+          <span class="equip-item-name" style="color:${rar.color}">${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''}</span>
+          <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(item))}</span>
+        </div>
+      </div>
+      ${maxed
+        ? `<span class="equip-slot-lbl" style="color:#f7d547">MAX +${maxCap}</span>`
+        : `<button class="btn btn-sm btn-gold bs-upg-btn" data-slot="${slot.id}" ${can ? '' : 'disabled'}>Forjar (${cost}g)</button>`}
+    </div>`;
+  }).join('');
+
+  openModal(
+    `Ferreiro (Ouro: ${r.gold}g)`,
+    `<p>Refina seus equipamentos equipados (+25% stats por nivel, limite +${maxCap}${discountPct > 0 ? `, -${Math.round(discountPct * 100)}% ouro` : ''}):</p><div class="backpack-list">${rows}</div>`,
+    [{ label: 'Concluir', cls: 'btn-primary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
+  );
+
+  document.querySelectorAll('.bs-upg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = r.equipment[btn.dataset.slot];
+      const cost = Math.max(5, Math.round(getUpgradeCost(item) * (1 - discountPct)));
+      if (!item || r.gold < cost || (item.upgradeLvl || 0) >= maxCap) return;
+      r.gold -= cost;
+      item.upgradeLvl = (item.upgradeLvl || 0) + 1;
+      item.spentGold = (item.spentGold || 0) + cost;
+      syncHeroCaps(r);
+      sfx.upgrade();
+      const hPt = getHeroPoint();
+      vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y);
+      updateGameUI();
+      openBlacksmithModal(afterClose, maxCap, discountPct);
+    });
+  });
+}
+
+function openEnchanterModal(afterClose = null, feeOverride = 24) {
+  const r = state.run;
+  const crystals = r.backpack.map((it, idx) => ({ it, idx })).filter((x) => x.it.itemKind === 'crystal');
+  const fee = feeOverride;
+
+  if (crystals.length === 0) {
+    openModal(
+      `Encantador Arcano (Ouro: ${r.gold}g)`,
+      `<p>Voce nao possui <strong>Pedras de Encantamento</strong> na mochila.</p>
+       <p>Pedras de Encantamento sao raras: podem cair em Elites, Baus, combates de sorte ou aparecer raramente no Mercador. Equipamentos ate Raro aceitam <strong>1 encantamento</strong>; Lendarios aceitam <strong>2</strong>!</p>`,
+      [{ label: 'Voltar', cls: 'btn-secondary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
+    );
+    return;
+  }
+
+  const c = crystals[0];
+  const slotBtns = EQUIP_SLOTS.map((slot) => {
+    const item = r.equipment[slot.id];
+    if (!item) return null;
+    const enchList = getItemEnchants(item);
+    const maxSlots = getMaxEnchants(item);
+    const isFull = enchList.length >= maxSlots;
+    const hasSame = enchList.some((e) => e.tag === c.it.tag);
+    const statusTxt = isFull ? `CHEIO ${enchList.length}/${maxSlots}` : (hasSame ? 'JA POSSUI' : `${enchList.length}/${maxSlots} | ${fee}g`);
+    return {
+      label: `${slot.label}: ${item.name} (${statusTxt})`,
+      cls: isFull || hasSame ? 'btn-secondary' : 'btn-primary',
+      disabled: r.gold < fee || isFull || hasSame,
+      onClick: () => {
+        r.gold -= fee;
+        if (!Array.isArray(item.enchants)) item.enchants = getItemEnchants(item);
+        item.enchants.push({ name: c.it.name, tag: c.it.tag, bonus: c.it.bonus, effect: c.it.effect });
+        r.backpack.splice(c.idx, 1);
+        syncHeroCaps(r);
+        sfx.holy();
+        const hPt = getHeroPoint();
+        vfx.spawnEffect('summon', hPt.x, hPt.y, hPt.x, hPt.y);
+        updateGameUI();
+        setLog(`${item.name} recebeu [${c.it.tag}] (${item.enchants.length}/${maxSlots})!`);
+        openEnchanterModal(afterClose);
+      },
+    };
+  }).filter(Boolean);
+
+  slotBtns.push({ label: 'Fechar', cls: 'btn-secondary', onClick: () => { closeModal(); if (afterClose) afterClose(); } });
+
+  openModal(
+    `Encantador Arcano (Ouro: ${r.gold}g)`,
+    `<div class="bp-row" style="border-color:#c77dff">
+       <div class="bp-info">
+         ${itemIconImg(c.it.icon)}
+         <div class="bp-text">
+           <span class="equip-item-name" style="color:#e0b8ff">${c.it.name} (${c.it.kind === 'offensive' ? 'Ofensiva' : 'Defensiva'})</span>
+           <span class="equip-item-stats">${c.it.desc}</span>
+         </div>
+       </div>
+     </div>
+     <p>Comum/Incomum/Raro aceitam <strong>1 encantamento</strong>; <strong>Lendarios</strong> aceitam <strong>2</strong> (taxa de ${fee}g):</p>`,
+    slotBtns
+  );
+}
+
+// Modal de troca quando a Mochila esta cheia (10/10): permite descartar outro item da mochila no lugar do item novo!
+function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
+  const r = state.run;
+  const incIcon = incomingItem.itemKind === 'equip' ? getEquipIconKey(incomingItem) : incomingItem.icon;
+  const incColor = incomingItem.itemKind === 'equip' ? EQUIP_RARITIES[incomingItem.rarity || 0].color : '#e0b8ff';
+  const incStats = incomingItem.itemKind === 'equip'
+    ? `${formatEquipStats(getItemScaledStats(incomingItem))} | ${getEquipTypeTagHtml(incomingItem)}`
+    : (incomingItem.desc || '');
+
+  const rows = r.backpack.map((it, idx) => {
+    const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
+    const col = it.itemKind === 'equip' ? EQUIP_RARITIES[it.rarity || 0].color : '#f7f2e4';
+    const sub = it.itemKind === 'equip' ? formatEquipStats(getItemScaledStats(it)) : (it.desc || '');
+    return `<div class="bp-row">
+      <div class="bp-info">
+        ${itemIconImg(icon)}
+        <div class="bp-text">
+          <span class="equip-item-name" style="color:${col}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
+          <span class="equip-slot-lbl">${sub}</span>
+        </div>
+      </div>
+      <button class="btn btn-sm btn-primary bp-swap-btn" data-idx="${idx}">Descartar</button>
+    </div>`;
+  }).join('');
+
+  openModal(
+    `Mochila Cheia (${r.backpack.length}/${MAX_BACKPACK})`,
+    `<p>${reasonLabel}: escolha <strong>qual item da mochila descartar</strong> para guardar o item abaixo:</p>
+     <div class="bp-row" style="border-color:${incColor}">
+       <div class="bp-info">
+         ${itemIconImg(incIcon)}
+         <div class="bp-text">
+           <span class="equip-item-name" style="color:${incColor}">NOVO: ${incomingItem.name}${incomingItem.upgradeLvl ? ` +${incomingItem.upgradeLvl}` : ''}</span>
+           <span class="equip-item-stats">${incStats}</span>
+         </div>
+       </div>
+     </div>
+     <div class="tree-divider">Escolha um item da mochila para descartar</div>
+     <div class="backpack-list">${rows}</div>`,
+    [
+      {
+        label: `Descartar ${incomingItem.name} (manter mochila atual)`,
+        cls: 'btn-secondary',
+        onClick: () => {
+          sfx.click();
+          closeModal();
+          setLog(`Mochila cheia: voce descartou ${incomingItem.name}.`);
+          updateGameUI();
+          if (onDone) onDone();
+        },
+      },
+    ]
+  );
+
+  document.querySelectorAll('.bp-swap-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      const removed = r.backpack[idx];
+      if (!removed) return;
+      r.backpack.splice(idx, 1, incomingItem);
+      sfx.equip();
+      closeModal();
+      setLog(`Descartou ${removed.name} e guardou ${incomingItem.name} na mochila!`);
+      updateGameUI();
+      if (onDone) onDone();
+    });
+  });
+}
+
+// Tenta guardar um item extra (pedra/pocao/pergaminho) na mochila; se estiver cheia, abre opcao de trocar!
+function lootOrSwapItem(item, sourceLabel, afterCb = null) {
+  const r = state.run;
+  if (addToBackpack(r, item)) {
+    updateGameUI();
+    if (afterCb) afterCb();
+    return true;
+  }
+  openBackpackFullSwapModal(item, `Encontrou ${item.name} (${sourceLabel})`, afterCb);
+  return false;
+}
+
+// Sem reciclagem instantanea! Se a mochila estiver cheia, o jogador pode descartar outro item dela!
+function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
+  const r = state.run;
+  const curr = r.equipment[newItem.slot];
+  const slotObj = EQUIP_SLOTS.find((s) => s.id === newItem.slot);
+  const newRar = EQUIP_RARITIES[newItem.rarity || 0];
+  const newSet = newItem.setId ? ARMOR_SETS[newItem.setId] : null;
+  const bagHasRoom = r.backpack.length < MAX_BACKPACK;
+
+  const currHtml = curr
+    ? `<div class="equip-slot-card" style="border-color:${EQUIP_RARITIES[curr.rarity || 0].color}">
+         <div class="equip-top-row">${itemIconImg(getEquipIconKey(curr))}<div>
+           <span class="equip-slot-lbl">ATUAL (${slotObj.label})</span>
+           <div class="equip-item-name" style="color:${EQUIP_RARITIES[curr.rarity || 0].color}">${curr.name}${curr.upgradeLvl ? ` +${curr.upgradeLvl}` : ''}</div>
+         </div></div>
+         <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(curr))}</span>
+         <span class="equip-slot-lbl">${getEquipTypeTagHtml(curr)}</span>
+         ${curr.effectLabel ? `<span class="equip-slot-lbl">${curr.effectLabel}</span>` : ''}
+       </div>`
+    : `<div class="equip-slot-card"><span class="equip-slot-lbl">ATUAL (${slotObj.label})</span><span class="equip-item-name" style="color:#776c91">Slot Vazio</span></div>`;
+
+  const newHtml = `
+    <div class="equip-slot-card" style="border-color:${newRar.color}">
+      <div class="equip-top-row">${itemIconImg(getEquipIconKey(newItem))}<div>
+        <span class="equip-slot-lbl">NOVO (${newRar.label} | ${getMaxEnchants(newItem)} enc.)</span>
+        <div class="equip-item-name" style="color:${newRar.color}">${newItem.name}${newItem.upgradeLvl ? ` +${newItem.upgradeLvl}` : ''}</div>
+      </div></div>
+      <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(newItem))}</span>
+      <span class="equip-slot-lbl">${getEquipTypeTagHtml(newItem)}${newSet ? ` | Set <span style="color:${newSet.color}">${newSet.name}</span>` : ''}</span>
+      ${newItem.effectLabel ? `<span class="equip-slot-lbl" style="color:#ffd085">${newItem.effectLabel}</span>` : ''}
+    </div>`;
+
+  const equipBtnLabel = !curr
+    ? 'Equipar Agora'
+    : (bagHasRoom
+      ? `Equipar Novo (Atual vai p/ Mochila ${r.backpack.length + 1}/${MAX_BACKPACK})`
+      : 'Equipar Novo (Trocar item da Mochila cheia)');
+
+  const actions = [
+    {
+      label: equipBtnLabel,
+      cls: 'btn-gold',
+      onClick: () => {
+        r.equipment[newItem.slot] = newItem;
+        syncHeroCaps(r);
+        sfx.equip();
+        const hpPt = getHeroPoint();
+        vfx.spawnEffect('coin_burst', hpPt.x, hpPt.y, hpPt.x, hpPt.y);
+        playHeroAnim('cast', 20);
+        closeModal();
+        if (curr) {
+          const oldAsBag = { ...curr, itemKind: 'equip' };
+          if (addToBackpack(r, oldAsBag)) {
+            setLog(`Equipou ${newItem.name} (${slotObj.label})! ${curr.name} foi guardado na mochila.`);
+            updateGameUI();
+            if (afterCb) afterCb();
+          } else {
+            setLog(`Equipou ${newItem.name}! Escolha o que fazer com ${curr.name}.`);
+            updateGameUI();
+            openBackpackFullSwapModal(oldAsBag, `Trocou equipamento por ${newItem.name}`, afterCb);
+          }
+        } else {
+          setLog(`Equipou ${newItem.name} (${slotObj.label})!`);
+          updateGameUI();
+          if (afterCb) afterCb();
+        }
+      },
+    },
+    {
+      label: bagHasRoom
+        ? `Guardar na Mochila (${r.backpack.length}/${MAX_BACKPACK}) p/ vender no Mercador`
+        : `Guardar na Mochila (Trocar item: ${r.backpack.length}/${MAX_BACKPACK})`,
+      cls: 'btn-primary',
+      onClick: () => {
+        const asBag = { ...newItem, itemKind: 'equip' };
+        if (addToBackpack(r, asBag)) {
+          sfx.click();
+          closeModal();
+          setLog(`${newItem.name} guardado na mochila (${r.backpack.length}/${MAX_BACKPACK}).`);
+          updateGameUI();
+          if (afterCb) afterCb();
+        } else {
+          sfx.click();
+          openBackpackFullSwapModal(asBag, `Guardar ${newItem.name} (${sourceLabel})`, afterCb);
+        }
+      },
+    },
+    {
+      label: 'Descartar Novo Item (sem ganho)',
+      cls: 'btn-secondary',
+      onClick: () => {
+        sfx.click();
+        closeModal();
+        setLog(`Voce descartou ${newItem.name}.`);
+        updateGameUI();
+        if (afterCb) afterCb();
+      },
+    },
+  ];
+
+  openModal(`Equipamento Encontrado (${sourceLabel})`, `<div class="equip-compare">${currHtml}${newHtml}</div>`, actions);
+}
+
+// ==========================================
+// EXPLORACAO DO MAPA ESTILO ISAAC
+// ==========================================
+function moveDir(dirKey) {
+  const r = state.run;
+  if (!r || r.mode !== 'explore') return;
+  const next = getAdjacentRoom(r.maze, dirKey);
+  if (!next) return;
+  enterRoom(next);
+}
+
+function enterRoom(room) {
+  const r = state.run;
+  sfx.step();
+  hideTooltip();
+  if (r.maze.currentKey && r.maze.currentKey !== room.key) {
+    r.lastRoomKey = r.maze.currentKey;
+  }
+  r.maze.currentKey = room.key;
+  revealNeighbors(r.maze.rooms, room);
+
+  const mpGain = 1 + (r.bonus.roomMp || 0);
+  r.mp = Math.min(r.maxMp, r.mp + mpGain);
+  r.shield = 0;
+
+  if (room.cleared) {
+    r.mode = 'explore';
+    r.enemies = [];
+    r.isBoss = false;
+    r.entitySprite = room.type === ROOM_TYPES.BOSS ? 'portal' : (room.isBossAntechamber ? 'campfire' : null);
+    if (room.type === ROOM_TYPES.BOSS) openPortalEvent();
+    else if (room.type === ROOM_TYPES.BLACKSMITH) triggerBlacksmithEvent(room);
+    else if (room.type === ROOM_TYPES.ENCHANTER) triggerEnchanterEvent(room);
+    else if (room.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(room);
+    else if (room.isBossAntechamber) {
+      const dirNames = { N: 'Norte (▲)', S: 'Sul (▼)', E: 'Leste (▶)', W: 'Oeste (◀)' };
+      setLog(`Antecamara do Chefe: a porta rubra ao ${dirNames[room.bossDir] || 'lado'} leva ao CHEFE do andar!`);
+      updateGameUI();
+    } else {
+      setLog(`Sala de ${ROOM_META[room.type].label} ja explorada.`);
+      updateGameUI();
+    }
+    return;
+  }
+
+  switch (room.type) {
+    case ROOM_TYPES.COMBAT: startCombat(room, 'normal'); break;
+    case ROOM_TYPES.ELITE: startCombat(room, 'elite'); break;
+    case ROOM_TYPES.BOSS: startCombat(room, 'boss'); break;
+    case ROOM_TYPES.BLACKSMITH: triggerBlacksmithEvent(room); break;
+    case ROOM_TYPES.ENCHANTER: triggerEnchanterEvent(room); break;
+    case ROOM_TYPES.TRAP: triggerTrapEvent(room); break;
+    case ROOM_TYPES.TREASURE: triggerTreasureEvent(room); break;
+    case ROOM_TYPES.RIDDLE: triggerRiddleEvent(room); break;
+    case ROOM_TYPES.REST: triggerRestEvent(room); break;
+    case ROOM_TYPES.ALTAR: triggerAltarEvent(room); break;
+    case ROOM_TYPES.MERCHANT: triggerMerchantEvent(room); break;
+    case ROOM_TYPES.FOUNTAIN: triggerFountainEvent(room); break;
+    default: room.cleared = true; updateGameUI();
+  }
+}
+
+// ==========================================
+// COMBATE EM GRUPO (1 A 3 INIMIGOS) + 2 EVOCACOES C/ BARRA DE VIDA + TIPAGEM DUPLA
+// ==========================================
+function computeEnemyIntent(e) {
+  const pattern = e.pattern || ['attack', 'heavy', 'defend'];
+  const type = pattern[e.turnCount % pattern.length];
+  let atk = e.atk;
+  if (e.chill > 0) atk = Math.round(atk * 0.75);
+  const atkTypeInfo = COMBAT_TYPES[normalizeType(e.attackType)] || COMBAT_TYPES.neutral;
+  const tShort = atkTypeInfo.id !== 'neutral' ? `[${atkTypeInfo.short}] ` : '';
+
+  if (type === 'heavy') {
+    const val = Math.round(atk * 1.42);
+    return { type, label: `${tShort}PESADO (${val})`, cls: '', dmg: val };
+  }
+  if (type === 'multi') {
+    const per = Math.max(4, Math.round(atk * 0.62));
+    return { type, label: `${tShort}DUPLO (${per}x2)`, cls: '', dmg: per, hits: 2 };
+  }
+  if (type === 'defend') {
+    const sh = Math.round(7 + e.def * 2.0);
+    const val = Math.round(atk * 0.72);
+    return { type, label: `${tShort}ESC +${sh} e Atq (${val})`, cls: 'def', dmg: val, shield: sh };
+  }
+  if (type === 'debuff') {
+    const val = Math.round(atk * 0.88);
+    const tName = { poison: 'Veneno', burn: 'Queima', bleed: 'Sangra', chill: 'Gelo' }[e.trait] || 'Penal.';
+    return { type, label: `${tShort}${tName} + Atq (${val})`, cls: 'buff', dmg: val };
+  }
+  if (type === 'fury') {
+    if ((e.furyCount || 0) >= 3) {
+      return { type: 'attack', label: `${tShort}Ataque (${atk})`, cls: '', dmg: atk };
+    }
+    const gain = Math.max(2, Math.round(e.atk * 0.16));
+    return { type, label: `FURIA (+${gain} ATQ)`, cls: 'buff', atkGain: gain };
+  }
+  return { type: 'attack', label: `${tShort}Ataque (${atk})`, cls: '', dmg: atk };
+}
+
+function makeEnemyInstance(base, floor, tier, groupCount) {
+  // Curva V8.2: Early/Mid acessivel (Andar 1-4) + Endgame desafiador (Andar 5+)!
+  const scale = floor <= 4
+    ? 1.02 + (floor - 1) * 0.36
+    : 2.10 + (floor - 4) * 0.62 + (floor - 4) * (floor - 4) * 0.12;
+  // Balanceamento de grupos (duplas/trios exigem tatica e Reliquias)
+  const hpGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.68 : 0.52);
+  const atkGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.72 : 0.60);
+  const rewardGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.65 : 0.48);
+
+  const isBoss = tier === 'boss';
+  const isElite = tier === 'elite';
+  const visualVariant = isBoss ? 0 : Math.floor(Math.random() * 4);
+  const variantTitles = ['', ' Vet.', ' Blind.', ' Somb.'];
+  const displayName = tier === 'normal' && visualVariant > 0 ? `${base.name}${variantTitles[visualVariant]}` : base.name;
+
+  const hpVal = Math.max(18, Math.round(base.hp * scale * hpGrp));
+  const inst = {
+    name: displayName,
+    sprite: base.sprite,
+    types: base.types ? [...base.types] : ['neutral'],
+    attackType: base.attackType || (base.types && base.types[0]) || 'neutral',
+    visualVariant,
+    isElite,
+    isBoss,
+    evil: Boolean(base.evil || (base.types && base.types.includes('cursed'))),
+    trait: base.trait || null,
+    pattern: base.pattern || ['attack', 'heavy', 'defend'],
+    hp: hpVal,
+    maxHp: hpVal,
+    atk: Math.max(5, Math.round(base.atk * scale * atkGrp)),
+    def: Math.round(base.def * (1 + (floor - 1) * 0.16)),
+    shield: 0,
+    furyStacks: 0,
+    furyCount: 0,
+    xp: Math.round((isBoss ? 88 : base.xp) * scale * rewardGrp),
+    gold: Math.round((isBoss ? 62 : base.gold) * scale * rewardGrp),
+    souls: Math.round((isBoss ? (32 + floor * 12) : (isElite ? ((base.souls || 18) + floor * 5) : (5 + floor * 2))) * rewardGrp),
+    special: base.special || 'Golpe Mortal',
+    turnCount: Math.floor(Math.random() * 2),
+    poison: 0, burn: 0, bleed: 0, chill: 0, stun: 0,
+    intent: null,
+  };
+  inst.intent = computeEnemyIntent(inst);
+  return inst;
+}
+
+function startCombat(room, tier) {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  r.mode = 'combat';
+  r.pkmnSubmenu = 'root';
+  r.isBoss = tier === 'boss';
+  r.isAmbush = tier === 'ambush';
+  r.turnLock = false;
+  r.usedItemThisTurn = false;
+  r.shield = eff.startShield;
+  r.combatArmorBonus = 0;
+  r.illusions = eff.startIllusions;
+  r.summons = [];
+  r.beastTurns = 0;
+  r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+  r.dodgeFury = 0;
+  r.evasiveTurn = 0;
+  r.nextCritGuaranteed = false;
+  r.magicCastCount = 0;
+  r.ultCd = 0;
+  if (r.flags.has('hunter_start_wolf')) summonCustomCreature('wolf');
+
+  const normalPool = MONSTERS.filter((m) => m.minFloor <= r.floor);
+  const pickNormal = () => normalPool[Math.floor(Math.random() * normalPool.length)];
+  const enemies = [];
+
+  if (tier === 'boss') {
+    const bossBase = BOSSES[(r.floor - 1) % BOSSES.length];
+    if (r.floor >= 2) {
+      // Boss acompanhado de 1 lacaio a partir do Andar 2!
+      enemies.push(makeEnemyInstance(bossBase, r.floor, 'boss', 1));
+      const minion = makeEnemyInstance(pickNormal(), r.floor, 'normal', 2);
+      enemies.push(minion);
+    } else {
+      enemies.push(makeEnemyInstance(bossBase, r.floor, 'boss', 1));
+    }
+  } else if (tier === 'elite') {
+    const ePool = ELITES.filter((m) => m.minFloor <= r.floor);
+    const eBase = ePool[Math.floor(Math.random() * ePool.length)];
+    if (r.floor >= 2) {
+      enemies.push(makeEnemyInstance(eBase, r.floor, 'elite', 1));
+      enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', 2));
+    } else {
+      enemies.push(makeEnemyInstance(eBase, r.floor, 'elite', 1));
+    }
+  } else if (tier === 'ambush') {
+    const escalated = (r.floorLongRests || 0) >= 2;
+    const count = escalated && r.floor >= 2 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const amb = makeEnemyInstance(pickNormal(), r.floor, 'normal', count);
+      amb.xp = 0;
+      amb.gold = 0;
+      amb.souls = 0;
+      if (escalated) {
+        const bonusAtk = Math.max(2, Math.round(amb.atk * (r.floor === 1 ? 0.25 : 0.20)));
+        amb.atk += bonusAtk;
+        amb.furyStacks = bonusAtk;
+        if (r.floor === 1) {
+          amb.maxHp = Math.round(amb.maxHp * 1.2);
+          amb.hp = amb.maxHp;
+        }
+        amb.name = `${amb.name} Fur.`;
+        amb.intent = computeEnemyIntent(amb);
+      }
+      enemies.push(amb);
+    }
+  } else {
+    // Andar 1: somente 1x1 | Andar 2: 1x1 e duplas | Andar 3+: 1x1, duplas e trios!
+    const roll = Math.random();
+    let count = 1;
+    if (r.floor === 1) count = 1;
+    else if (r.floor === 2) count = roll < 0.35 ? 1 : 2;
+    else count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
+    for (let i = 0; i < count; i++) {
+      enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', count));
+    }
+  }
+
+  r.enemies = enemies;
+  r.selectedEnemyIdx = 0;
+  state.enemyAnims = enemies.map(() => makeAnimState());
+  state.summonAnims = [makeAnimState(), makeAnimState()];
+  r.entitySprite = enemies[0].sprite;
+
+  if (tier === 'boss') {
+    sfx.bossRoar();
+    setLog(`CHEFE DO ANDAR: ${enemies[0].name}${enemies.length > 1 ? ` e ${enemies[1].name}` : ''}!`);
+  } else if (tier === 'ambush') {
+    sfx.bossRoar();
+    const esc = (r.floorLongRests || 0) >= 2;
+    setLog(esc
+      ? `PERSEGUIDORES FURIOSOS! Descansos repetidos atrairam ${enemies.map((x) => x.name).join(' + ')} (sem recompensas)!`
+      : `EMBOSCADA! Recuperou 100% HP/MP, mas ${enemies[0].name} atacou ao sair do descanso (sem recompensas)!`);
+  } else if (tier === 'elite') {
+    sfx.bossRoar();
+    setLog(`ELITE: ${enemies.map((x) => x.name).join(' + ')}! Derruba Equipamento Incomum+ (e chance rara de Pedra)!`);
+  } else if (enemies.length > 1) {
+    setLog(`Grupo de ${enemies.length} inimigos surgiu! Toque no inimigo para escolher o alvo.`);
+  } else {
+    setLog(`${enemies[0].name} surgiu! Passe o mouse ou toque nos status e tipos para ver detalhes.`);
+  }
+  updateGameUI();
+}
+
+function getLivingEnemyIndices() {
+  const r = state.run;
+  if (!r || !r.enemies) return [];
+  const out = [];
+  r.enemies.forEach((e, idx) => { if (e && e.hp > 0) out.push(idx); });
+  return out;
+}
+
+function ensureValidTarget() {
+  const r = state.run;
+  const living = getLivingEnemyIndices();
+  if (living.length === 0) return -1;
+  if (!r.enemies[r.selectedEnemyIdx] || r.enemies[r.selectedEnemyIdx].hp <= 0) {
+    r.selectedEnemyIdx = living[0];
+  }
+  return r.selectedEnemyIdx;
+}
+
+function selectTarget(idx) {
+  const r = state.run;
+  if (!r || r.mode !== 'combat' || !r.enemies[idx] || r.enemies[idx].hp <= 0) return;
+  if (r.selectedEnemyIdx !== idx) {
+    r.selectedEnemyIdx = idx;
+    sfx.click();
+    updateGameUI();
+  }
+}
+
+function getTargetEnemyIndices(targetMode) {
+  const living = getLivingEnemyIndices();
+  if (living.length === 0) return [];
+  const primary = ensureValidTarget();
+  if (targetMode === 'all') return living;
+  if (targetMode === 'multi2') {
+    const others = living.filter((i) => i !== primary);
+    return others.length > 0 ? [primary, others[0]] : [primary];
+  }
+  return [primary];
+}
+
+function getEffectiveMpCost(skill) {
+  if (!skill.mp) return 0;
+  return Math.max(1, skill.mp - getEffectiveStats(state.run).mpDiscount);
+}
+
+function getSkillAttackType(skill, eff) {
+  if (skill.usesHunterAmmo && state.run && state.run.hunterAmmo) return normalizeType(state.run.hunterAmmo);
+  if (!skill.attackType || skill.attackType === 'weapon') return eff.weaponType || 'neutral';
+  return normalizeType(skill.attackType);
+}
+
+function dealDamageToEnemy(e, rawDmg) {
+  let dmg = rawDmg;
+  if (e.shield > 0) {
+    const abs = Math.min(e.shield, dmg);
+    e.shield -= abs;
+    dmg -= abs;
+  }
+  e.hp = Math.max(0, e.hp - dmg);
+  return dmg;
+}
+
+// ==========================================
+// EVOCACOES INDEPENDENTES (ATE 2 COM BARRA DE VIDA)
+// ==========================================
+function summonElementalFor(element, forceAvatar = false) {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  const el = normalizeType(element || 'fire');
+  const hpMult = 1 + (r.passives.summonHpPct || 0);
+  const powMult = 1 + (r.passives.summonPower || 0);
+
+  let sm;
+  if (forceAvatar) {
+    const mHp = Math.round((38 + r.floor * 13) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Avatar Elemental',
+      sprite: 'elem_avatar',
+      element: 'lightning',
+      hp: mHp,
+      maxHp: mHp,
+      atk: Math.round(eff.atk * 1.05 * powMult),
+      tauntChance: 0.36,
+      shieldPerTurn: 10,
+    };
+  } else if (el === 'fire') {
+    const mHp = Math.round((22 + r.floor * 8) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Elemental Fogo',
+      sprite: 'elem_fire',
+      element: 'fire',
+      hp: mHp,
+      maxHp: mHp,
+      atk: Math.round(eff.atk * 0.78 * powMult),
+      tauntChance: 0.28,
+      shieldPerTurn: 4,
+    };
+  } else if (el === 'water') {
+    const mHp = Math.round((25 + r.floor * 9) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Elemental Gelo',
+      sprite: 'elem_ice',
+      element: 'water',
+      hp: mHp,
+      maxHp: mHp,
+      atk: Math.round(eff.atk * 0.62 * powMult),
+      tauntChance: 0.30,
+      shieldPerTurn: 8,
+    };
+  } else if (el === 'lightning') {
+    const mHp = Math.round((20 + r.floor * 8) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Elemental Raio',
+      sprite: 'elem_avatar',
+      element: 'lightning',
+      hp: mHp,
+      maxHp: mHp,
+      atk: Math.round(eff.atk * 0.82 * powMult),
+      tauntChance: 0.25,
+      shieldPerTurn: 4,
+    };
+  } else {
+    const mHp = Math.round((32 + r.floor * 11) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Golem de Terra',
+      sprite: 'elem_earth',
+      element: 'earth',
+      hp: mHp,
+      maxHp: mHp,
+      atk: Math.round(eff.atk * 0.56 * powMult),
+      tauntChance: 0.48,
+      shieldPerTurn: 12,
+    };
+  }
+
+  if (r.summons.length >= MAX_SUMMONS) {
+    r.summons.shift(); // substitui a evocacao mais antiga mantendo limite de 2
+  }
+  r.summons.push(sm);
+  const idx = r.summons.length - 1;
+  playSummonAnim(idx, 'cast', 24);
+  const sPt = getSummonPoint(idx);
+  const hPt = getHeroPoint();
+  vfx.spawnEffect('summon', hPt.x, hPt.y, sPt.x, sPt.y);
+  return sm;
+}
+
+// Evocacoes tematicas (Diabrete, Esqueleto, Zumbi, Lobo, Espirito, Cao Caramelo, Gato)
+function summonCustomCreature(kind) {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  const hpMult = 1 + (r.passives.summonHpPct || 0);
+  const powMult = 1 + (r.passives.summonPower || 0);
+  const specs = {
+    imp: { name: 'Diabrete', sprite: 'demon_imp', element: 'fire', hpBase: 18, hpFloor: 7, atkMult: 0.72, taunt: 0.26, sh: 0 },
+    skeleton: { name: 'Esqueleto', sprite: 'skeleton_warrior', element: 'cursed', hpBase: 26, hpFloor: 10, atkMult: 0.65, taunt: 0.44, sh: 4 },
+    zombie: { name: 'Zumbi', sprite: 'mummy', element: 'cursed', hpBase: 32, hpFloor: 11, atkMult: 0.58, taunt: 0.50, sh: 6 },
+    wolf: { name: 'Lobo Aliado', sprite: 'pet_wolf', element: 'earth', hpBase: 26, hpFloor: 9, atkMult: 0.68, taunt: 0.36, sh: 3 },
+    spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', hpBase: 28, hpFloor: 10, atkMult: 0.68, taunt: 0.34, sh: 10 },
+    dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', hpBase: 32, hpFloor: 10, atkMult: 0.62, taunt: 0.52, sh: 6 },
+    cat: { name: 'Gato Laranja', sprite: 'pet_cat', element: 'lightning', hpBase: 22, hpFloor: 8, atkMult: 0.88, taunt: 0.24, sh: 0 },
+  };
+  const sp = specs[kind] || specs.wolf;
+  const mHp = Math.round((sp.hpBase + r.floor * sp.hpFloor) * hpMult);
+  const sm = {
+    id: `sm_${Date.now()}_${Math.random()}`,
+    name: sp.name,
+    sprite: sp.sprite,
+    element: sp.element,
+    hp: mHp,
+    maxHp: mHp,
+    atk: Math.max(4, Math.round(eff.atk * sp.atkMult * powMult)),
+    tauntChance: sp.taunt,
+    shieldPerTurn: sp.sh,
+  };
+  if (r.summons.length >= MAX_SUMMONS) r.summons.shift();
+  r.summons.push(sm);
+  const idx = r.summons.length - 1;
+  playSummonAnim(idx, 'cast', 24);
+  const sPt = getSummonPoint(idx);
+  const hPt = getHeroPoint();
+  vfx.spawnEffect('summon', hPt.x, hPt.y, sPt.x, sPt.y);
+  return sm;
+}
+
+function healHero(amount) {
+  const r = state.run;
+  const gained = Math.max(1, Math.round(amount));
+  r.hp = Math.min(r.maxHp, r.hp + gained);
+  if (r.flags.has('nc_overheal_shield')) r.shield += Math.max(1, Math.round(gained * 0.5));
+  return gained;
+}
+
+function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = false, fullPierce = false) {
+  const r = state.run;
+  const e = r.enemies[enemyIdx];
+  if (!e || e.hp <= 0) return { dmg: 0, isCrit: false, relation: 'neutral' };
+  const eff = getEffectiveStats(r);
+  const mult = multOverride !== null ? multOverride : (skill.mult || 1);
+  const atkType = getSkillAttackType(skill, eff);
+
+  let atkTotal = eff.atk * (1 + eff.skillDmgPct);
+  if (r.dodgeFury > 0) atkTotal *= 1.25;
+  if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.45;
+  if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
+
+  // Multiplicador de Vantagem de Tipos (1.5x / 1.0x / 0.5x com suporte a tipo duplo!)
+  const typeMatch = getTypeMultiplier(atkType, e.types);
+
+  // Bonus passivo adicional de Paladino contra Malignos/Malditos
+  const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
+  let holyPassiveMult = 1;
+  if (isHoly && e.evil && r.passives.holyVsEvil > 0) {
+    holyPassiveMult = 1 + r.passives.holyVsEvil;
+  }
+
+  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0);
+  if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
+  if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
+  if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
+  if (r.prestigeId === 'warlock') {
+    const missingPct = 1 - (r.hp / Math.max(1, r.maxHp));
+    atkTotal *= (1 + missingPct * 0.45);
+  }
+
+  let critChance = eff.crit + (skill.bonusCrit || 0);
+  if (r.flags.has('merc_bleed_crit') && e.bleed > 0) critChance += 0.18;
+  const isCrit = forceCrit || r.nextCritGuaranteed || Math.random() < critChance;
+  if (r.nextCritGuaranteed) r.nextCritGuaranteed = false;
+  const critMult = 1.65 + (r.passives.critMultBonus || 0);
+
+  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
+  if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
+  if (isCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.5);
+  let effDef = e.def * (1 - pierce);
+  if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
+
+  let raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (isCrit ? critMult : 1);
+  let dmg = Math.max(2, Math.round(raw - effDef * 0.62));
+
+  if (skill.elementalImbue || r.passives.elementalBonus > 0) {
+    dmg += Math.round(eff.atk * mult * (r.passives.elementalBonus || 0.3));
+  }
+
+  const hpLost = dealDamageToEnemy(e, dmg);
+  const ePt = getEnemyPoint(enemyIdx);
+  playEnemyAnim(enemyIdx, 'hurt', isCrit ? 26 : 18);
+  pulseUi(`enemy-card-${enemyIdx}`, 'ui-hit-pulse');
+  if (isCrit || typeMatch.relation === 'super') { vfx.addTrauma(0.48); vfx.addHitStop(3); }
+  else vfx.addTrauma(0.22);
+
+  const dmgColor = typeMatch.relation === 'super' ? '#7dff9b' : (typeMatch.relation === 'resist' ? '#8fa6cc' : (isCrit ? '#f7d547' : '#ff6b7a'));
+  const tag = typeMatch.relation === 'super' ? ' 1.5x!' : (typeMatch.relation === 'resist' ? ' 0.5x' : '');
+  addFloaterAt(hpLost === 0 ? 'BLOQ!' : `${isCrit ? 'CRIT ' : ''}-${hpLost}${tag}`, dmgColor, ePt.x, ePt.y, isCrit || typeMatch.relation === 'super');
+
+  if (eff.weaponEffect === 'stun' && Math.random() < 0.28) { e.stun = 1; addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 14); }
+  if (eff.weaponEffect === 'bleed' || eff.enchantEffects.has('bleed')) e.bleed = Math.max(e.bleed, 2);
+  if (eff.weaponEffect === 'burn' || eff.phoenixBurn || eff.enchantEffects.has('burn')) e.burn = Math.max(e.burn, 2);
+  if (eff.weaponEffect === 'poison' || eff.enchantEffects.has('poison')) e.poison = Math.max(e.poison, 2);
+  if (eff.weaponEffect === 'chill' && Math.random() < 0.5) e.chill = Math.max(e.chill, 2);
+  if (eff.weaponEffect === 'earth') r.shield += 6;
+
+  const totalHealPct = eff.lifesteal + (skill.minorHealPct || 0) + (r.beastTurns > 0 && r.flags.has('sh_beast_fury') ? 0.15 : 0);
+  if (totalHealPct > 0 && hpLost > 0) {
+    healHero(hpLost * totalHealPct * (1 + eff.healPower));
+  }
+
+  if (isCrit && (r.flags.has('mg_crit_mp') || r.flags.has('rg_crit_mp'))) {
+    const hPt = getHeroPoint();
+    r.mp = Math.min(r.maxMp, r.mp + 8);
+    addFloaterAt('+8 MP', '#4fd1e8', hPt.x, hPt.y);
+  }
+
+  return { dmg: hpLost, isCrit, relation: typeMatch.relation };
+}
+
+function getVfxForType(atkType, fallback = 'slash') {
+  const map = { fire: 'fire', water: 'ice', earth: 'earth', lightning: 'lightning', poison: 'poison', holy: 'holy', cursed: 'shadow_combo' };
+  return map[normalizeType(atkType)] || fallback;
+}
+
+function executeSkill(skill, isUltimate = false) {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  if (!r || r.mode !== 'combat' || r.turnLock) return;
+
+  const cost = isUltimate ? skill.mp : getEffectiveMpCost(skill);
+  if (r.mp < cost) return;
+  if (isUltimate && r.ultCd > 0) return;
+
+  const targetMode = skill.targetMode || 'single';
+  const targets = targetMode === 'self' ? [] : getTargetEnemyIndices(targetMode);
+  if (targetMode !== 'self' && targets.length === 0) return;
+
+  r.turnLock = true;
+  hideTooltip();
+  r.mp -= cost;
+  if (isUltimate) r.ultCd = skill.cooldown || 3;
+  if (skill.category === 'magic') r.magicCastCount += 1;
+
+  const hPt = getHeroPoint();
+  const isCastMove = skill.category === 'magic' || ['shield_heal', 'holy_cleanse', 'summon_golem', 'paladin_ult', 'archmage_ult', 'evoker_ult'].includes(skill.type);
+  if (skill.type === 'illusion_mirror') playHeroAnim('dodge', 24);
+  else playHeroAnim(isCastMove ? 'cast' : 'attack', isUltimate ? 28 : 22);
+
+  const atkType = getSkillAttackType(skill, eff);
+  let notes = [];
+  let totalDmgAll = 0;
+
+  if (skill.type === 'attack') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      const res = computeDamageHit(skill, tIdx);
+      totalDmgAll += res.dmg;
+      const fxKind = getVfxForType(atkType, (skill.applyBleed || eff.weaponEffect === 'bleed') ? 'pierce_blood' : (skill.elementalImbue ? 'prismatic' : 'slash'));
+      vfx.spawnEffect(fxKind, hPt.x, hPt.y, ePt.x, ePt.y);
+      res.isCrit ? sfx.crit() : (fxKind === 'holy' ? sfx.holy() : (fxKind === 'pierce_blood' ? sfx.pierce() : sfx.slash()));
+      if (skill.id === 'rg_base' && r.flags.has('rg_basic_poison') && Math.random() < 0.7) { e.poison = Math.max(e.poison, 3); vfx.spawnEffect('poison', hPt.x, hPt.y, ePt.x, ePt.y); }
+    });
+    notes.push(`${skill.name} (${totalDmgAll} dano em ${targets.length})`);
+  } else if (skill.type === 'attack_regen') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      const res = computeDamageHit(skill, tIdx);
+      totalDmgAll += res.dmg;
+      vfx.spawnEffect(getVfxForType(atkType, 'lightning'), hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    r.mp = Math.min(r.maxMp, r.mp + (skill.mpGain || 10));
+    vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.magic();
+    addFloaterAt(`+${skill.mpGain || 10} MP`, '#4fd1e8', hPt.x, hPt.y);
+    notes.push(`${skill.name} (${totalDmgAll} dano, +${skill.mpGain || 10} MP)`);
+  } else if (skill.type === 'multi') {
+    if (targets.length === 1) {
+      const tIdx = targets[0];
+      const ePt = getEnemyPoint(tIdx);
+      for (let i = 0; i < (skill.hits || 2); i++) totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('multi_slash', hPt.x, hPt.y, ePt.x, ePt.y);
+    } else {
+      targets.forEach((tIdx) => {
+        const ePt = getEnemyPoint(tIdx);
+        totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+        vfx.spawnEffect('multi_slash', hPt.x, hPt.y, ePt.x, ePt.y);
+      });
+    }
+    sfx.multiHit(2);
+    notes.push(`${skill.name} em ${targets.length} alvo(s) (${totalDmgAll} dano)`);
+  } else if (skill.type === 'attack_shield') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('earth', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const sh = Math.round(skill.shieldBase * (1 + eff.healPower));
+    r.shield += sh;
+    vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.heavySlash(); setTimeout(() => sfx.shield(), 90);
+    addFloaterAt(`+${sh} ESC`, '#4fd1e8', hPt.x, hPt.y);
+    notes.push(`${skill.name} (${totalDmgAll} dano, +${sh} ESC)`);
+  } else if (skill.type === 'shield_heal') {
+    const mult = 1 + eff.healPower;
+    const sh = Math.round(skill.shieldBase * mult);
+    const hl = Math.round(skill.healBase * mult);
+    r.shield += sh; r.hp = Math.min(r.maxHp, r.hp + hl);
+    vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    pulseUi('pkmn-hero-plate', 'ui-heal-pulse');
+    sfx.shield(); setTimeout(() => sfx.heal(), 100);
+    addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y);
+    notes.push(`${skill.name}: +${hl} HP e +${sh} Barreira`);
+  } else if (skill.type === 'holy_cleanse') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('holy', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const hl = Math.round(skill.healBase * (1 + eff.healPower));
+    r.hp = Math.min(r.maxHp, r.hp + hl);
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    pulseUi('pkmn-hero-plate', 'ui-heal-pulse');
+    sfx.holy();
+    addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y);
+    notes.push(`${skill.name} (${totalDmgAll} Sagrado, +${hl} HP)`);
+  } else if (skill.type === 'pierce_bleed') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      const extraMult = e.bleed > 0 ? skill.mult * 1.35 : skill.mult;
+      totalDmgAll += computeDamageHit(skill, tIdx, extraMult, false, true).dmg;
+      e.bleed = Math.max(e.bleed, skill.applyBleed || 3);
+      vfx.spawnEffect('pierce_blood', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.pierce();
+    if (r.flags.has('merc_evasive')) r.evasiveTurn = 1;
+    notes.push(`${skill.name} perfurou (${totalDmgAll}) + Sangramento`);
+  } else if (skill.type === 'burn') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      e.burn = Math.max(e.burn, 3);
+      vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.fire();
+    notes.push(`${skill.name} em ${targets.length} (${totalDmgAll} Fogo) + Queimadura`);
+  } else if (skill.type === 'pierce') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, false, true).dmg;
+      vfx.spawnEffect(getVfxForType(atkType, 'lightning'), hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.lightning();
+    notes.push(`${skill.name} em ${targets.length} (${totalDmgAll} perfurante)`);
+  } else if (skill.type === 'chill') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      e.chill = Math.max(e.chill, 2);
+      vfx.spawnEffect('ice', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.ice();
+    notes.push(`${skill.name} (${totalDmgAll} Agua/Gelo) + Congelamento`);
+  } else if (skill.type === 'heavy_stun') {
+    let stunned = 0;
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('earth', hPt.x, hPt.y, ePt.x, ePt.y);
+      if (Math.random() < (skill.stunChance || 0.7)) {
+        e.stun = 1; stunned += 1;
+        addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 16, true);
+      }
+    });
+    sfx.earth(); if (stunned > 0) setTimeout(() => sfx.stun(), 120);
+    notes.push(`${skill.name} em ${targets.length} (${totalDmgAll} Terra${stunned > 0 ? `, ${stunned} STUN` : ''})`);
+  } else if (skill.type === 'summon_golem') {
+    const sh = Math.round(skill.shieldBase * (1 + eff.healPower));
+    r.shield += sh;
+    const sm = summonElementalFor('earth');
+    vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.summon();
+    addFloaterAt('GOLEM!', '#deb887', hPt.x, hPt.y, true);
+    notes.push(`${sm.name} invocado (${sm.hp} HP, +${sh} ESC)`);
+  } else if (skill.type === 'poison' || skill.type === 'poison_chill') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      e.poison = Math.max(e.poison, skill.applyPoison || 3);
+      if (skill.type === 'poison_chill') e.chill = Math.max(e.chill, 2);
+      vfx.spawnEffect('poison', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.poison();
+    notes.push(`${skill.name} em ${targets.length} (${totalDmgAll} Veneno)`);
+  } else if (skill.type === 'ambush') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true).dmg;
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    r.evasiveTurn = 1;
+    sfx.crit();
+    notes.push(`Emboscada CRITICA em ${targets.length} (${totalDmgAll} Maldito)!`);
+  } else if (skill.type === 'assassin_combo') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+      if (e.stun > 0) {
+        totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * 1.9, false, true).dmg;
+        e.bleed = Math.max(e.bleed, 3);
+        vfx.spawnEffect('pierce_blood', hPt.x, hPt.y, ePt.x, ePt.y);
+        if (r.flags.has('as_death_mark')) r.nextCritGuaranteed = true;
+        if (r.flags.has('as_combo_mp')) r.mp = Math.min(r.maxMp, r.mp + 10);
+      } else if (e.poison > 0) {
+        totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * 1.2).dmg;
+        e.stun = 1;
+        if (r.flags.has('as_death_mark')) r.nextCritGuaranteed = true;
+        if (r.flags.has('as_combo_mp')) r.mp = Math.min(r.maxMp, r.mp + 10);
+        addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 16, true);
+      } else if (e.bleed > 0) {
+        totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * 1.4, true, true).dmg;
+      } else {
+        totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+        e.poison = Math.max(e.poison, 3);
+        vfx.spawnEffect('poison', hPt.x, hPt.y, ePt.x, ePt.y);
+      }
+    });
+    sfx.crit();
+    notes.push(`Golpe do Gatilho em ${targets.length} (${totalDmgAll} dano)`);
+  } else if (skill.type === 'illusion_mirror') {
+    r.illusions = Math.min(3, r.illusions + (skill.illusionGain || 2));
+    vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.illusion();
+    addFloaterAt(`+${skill.illusionGain} ILUS`, '#9c4ce8', hPt.x, hPt.y, true);
+    notes.push(`Espelho das Sombras: ${r.illusions} Ilusoes ativas`);
+  } else if (skill.type === 'paladin_ult') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      vfx.spawnEffect('holy', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const hl = Math.round(r.maxHp * 0.45); r.hp = Math.min(r.maxHp, r.hp + hl);
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.addTrauma(0.85); vfx.addHitStop(6); pulseUi('pkmn-hero-plate', 'ui-heal-pulse');
+    sfx.ultimate(); addFloaterAt(`+${hl} HP`, '#f7d547', hPt.x, hPt.y, true);
+    notes.push(`ULT JULGAMENTO CELESTIAL (${totalDmgAll} em todos, +${hl} HP)!`);
+  } else if (skill.type === 'merc_ult') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      for (let i = 0; i < (skill.hits || 2); i++) totalDmgAll += computeDamageHit(skill, tIdx, skill.mult, false, true).dmg;
+      vfx.spawnEffect('pierce_blood', hPt.x, hPt.y, ePt.x, ePt.y);
+      if (e.bleed > 0 && e.hp > 0) {
+        const burst = Math.round(e.bleed * (14 + r.floor * 5));
+        dealDamageToEnemy(e, burst); e.bleed = 0; totalDmgAll += burst;
+        addFloaterAt(`DETONA -${burst}!`, '#ff2e50', ePt.x, ePt.y - 16, true);
+      }
+    });
+    vfx.addTrauma(0.85); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT EXECUCAO SANGUINARIA (${totalDmgAll} dano)!`);
+  } else if (skill.type === 'archmage_ult') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      e.burn = Math.max(e.burn, 4);
+      vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT CATACLISMO METEORICO (${totalDmgAll} Fogo em todos)!`);
+  } else if (skill.type === 'evoker_ult') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, false, true).dmg;
+      vfx.spawnEffect('prismatic', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    r.shield += 36;
+    summonElementalFor('lightning', true);
+    vfx.addTrauma(0.8); vfx.addHitStop(5); sfx.ultimate();
+    addFloaterAt('AVATAR!', '#4fd1e8', hPt.x, hPt.y, true);
+    notes.push(`ULT AVATAR ELEMENTAL (${totalDmgAll} Raio, +36 ESC)!`);
+  } else if (skill.type === 'assassin_ult') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, 0.75).dmg; e.poison = Math.max(e.poison, 3);
+      if (e.hp > 0) { totalDmgAll += computeDamageHit(skill, tIdx, 0.85).dmg; e.stun = 1; }
+      if (e.hp > 0) { totalDmgAll += computeDamageHit(skill, tIdx, 0.95, true, true).dmg; e.bleed = Math.max(e.bleed, 3); }
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.85); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT SINFONIA DAS SOMBRAS (${totalDmgAll} em todos)!`);
+  } else if (skill.type === 'trickster_ult') {
+    r.illusions = Math.min(3, r.illusions + 2);
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      e.burn = Math.max(e.burn, 3); e.chill = Math.max(e.chill, 2);
+      vfx.spawnEffect('prismatic', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.addTrauma(0.85); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT TEMPESTADE FANTASMA (${totalDmgAll}, +2 Ilusoes)!`);
+  } else if (skill.type === 'summon_custom') {
+    const sm = summonCustomCreature(skill.summonKind || 'wolf');
+    if (skill.shieldBase) {
+      const sh = Math.round(skill.shieldBase * (1 + eff.healPower));
+      r.shield += sh;
+      vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    }
+    sfx.summon();
+    addFloaterAt(`${sm.name}!`, '#8ae8ff', hPt.x, hPt.y, true);
+    notes.push(`Evocou ${sm.name} (${sm.hp} HP)`);
+  } else if (skill.type === 'curse_wave') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      e.poison = Math.max(e.poison, 3); e.chill = Math.max(e.chill, 2);
+      vfx.spawnEffect('poison', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.poison();
+    notes.push(`${skill.name} em ${targets.length} (${totalDmgAll} Maldito + Veneno/Gelo)`);
+  } else if (skill.type === 'curse_detonate') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      const deb = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0);
+      totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * (1 + deb * 0.4), false, true).dmg;
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.magic();
+    notes.push(`Detonar Maldicao (${totalDmgAll} dano em todos)!`);
+  } else if (skill.type === 'necro_siphon') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const hl = healHero(totalDmgAll * 0.35 * (1 + eff.healPower));
+    const sm = summonCustomCreature('zombie');
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.summon();
+    addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y);
+    notes.push(`Sifao Necrotico (${totalDmgAll}, +${hl} HP, +${sm.name})`);
+  } else if (skill.type === 'necro_ult') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, false, true).dmg;
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const hl = healHero(totalDmgAll * 0.35);
+    summonCustomCreature('skeleton');
+    summonCustomCreature('zombie');
+    vfx.addTrauma(0.85); vfx.addHitStop(5); sfx.ultimate();
+    notes.push(`ULT EXERCITO DOS MORTOS (${totalDmgAll}, +${hl} HP, +2 Mortos-Vivos)!`);
+  } else if (skill.type === 'warlock_explode') {
+    if (r.summons.length > 0) {
+      const sac = r.summons.pop();
+      targets.forEach((tIdx) => {
+        const e = r.enemies[tIdx];
+        const ePt = getEnemyPoint(tIdx);
+        totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * 1.25, true, true).dmg;
+        e.burn = Math.max(e.burn, 3);
+        vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+      });
+      vfx.addTrauma(0.8); vfx.addHitStop(5); sfx.fire();
+      notes.push(`Sacrificou ${sac.name} em explosao (${totalDmgAll} Fogo em TODOS)!`);
+    } else {
+      const sm = summonCustomCreature('imp');
+      sfx.summon();
+      notes.push(`Sem evocacao p/ explodir: invocou ${sm.name}!`);
+    }
+  } else if (skill.type === 'warlock_consume') {
+    if (r.summons.length > 0) {
+      const sac = r.summons.pop();
+      const hl = healHero(r.maxHp * 0.45);
+      r.mp = Math.min(r.maxMp, r.mp + 20);
+      r.dodgeFury = 1;
+      vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+      sfx.heal();
+      addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y, true);
+      notes.push(`Devorou ${sac.name}: +${hl} HP, +20 MP e +25% ATQ!`);
+    } else {
+      const sm = summonCustomCreature('imp');
+      sfx.summon();
+      notes.push(`Sem evocacao p/ devorar: invocou ${sm.name}!`);
+    }
+  } else if (skill.type === 'warlock_ult') {
+    const bloodCost = Math.max(1, Math.round(r.hp * 0.2));
+    r.hp = Math.max(1, r.hp - bloodCost);
+    const sacBonus = 1 + r.summons.length * 0.45;
+    r.summons = [];
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * sacBonus, true, true).dmg;
+      e.burn = Math.max(e.burn, 4);
+      vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT APOCALIPSE DE SANGUE (-${bloodCost} HP proprio, ${totalDmgAll} em TODOS)!`);
+  } else if (skill.type === 'hunter_cycle_ammo') {
+    const cycle = ['fire', 'water', 'lightning', 'poison'];
+    const nextIdx = (cycle.indexOf(r.hunterAmmo || 'fire') + 1) % cycle.length;
+    r.hunterAmmo = cycle[nextIdx];
+    const ammoSk = { ...skill, attackType: r.hunterAmmo };
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(ammoSk, tIdx).dmg;
+      vfx.spawnEffect(getVfxForType(r.hunterAmmo, 'slash'), hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.pierce();
+    notes.push(`Municao -> ${COMBAT_TYPES[r.hunterAmmo].name} (${totalDmgAll} dano)!`);
+  } else if (skill.type === 'hunter_ult') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      e.burn = Math.max(e.burn, 3); e.chill = Math.max(e.chill, 2); e.poison = Math.max(e.poison, 3);
+      vfx.spawnEffect('prismatic', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.85); vfx.addHitStop(5); sfx.ultimate();
+    notes.push(`ULT CACADA ELEMENTAL (${totalDmgAll} em TODOS)!`);
+  } else if (skill.type === 'warden_ult') {
+    summonCustomCreature('wolf');
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      for (let i = 0; i < 3; i++) totalDmgAll += computeDamageHit(skill, tIdx, skill.mult, true, true).dmg;
+      vfx.spawnEffect('multi_slash', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.85); vfx.addHitStop(5); sfx.ultimate();
+    notes.push(`ULT FURIA DA MATILHA (+Lobo, ${totalDmgAll} dano critico)!`);
+  } else if (skill.type === 'nature_strike') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('earth', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const hl = healHero((skill.healBase || 10) * (1 + eff.healPower));
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.earth();
+    notes.push(`${skill.name} (${totalDmgAll} Terra, +${hl} HP)`);
+  } else if (skill.type === 'shaman_beast') {
+    r.beastTurns = 4;
+    const sh = Math.round((skill.shieldBase || 24) * (1 + eff.healPower));
+    r.shield += sh;
+    vfx.spawnEffect('fury', hPt.x, hPt.y, hPt.x, hPt.y);
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('earth', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.bossRoar();
+    addFloaterAt('FORMA FERA!', '#ffb26b', hPt.x, hPt.y, true);
+    notes.push(`Forma de Fera (${totalDmgAll} Terra, 4t: +45% ATQ, +4 DEF, +${sh} ESC)!`);
+  } else if (skill.type === 'shaman_ult') {
+    r.beastTurns = 4;
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      vfx.spawnEffect('earth', hPt.x, hPt.y, ePt.x, ePt.y);
+      vfx.spawnEffect('lightning', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT CATACLISMO PRIMAL (Forma Fera + ${totalDmgAll} em TODOS)!`);
+  } else if (skill.type === 'spirit_heal_all') {
+    const hl = healHero(r.maxHp * 0.35 * (1 + eff.healPower));
+    const sh = Math.round((skill.shieldBase || 22) * (1 + eff.healPower));
+    r.shield += sh;
+    r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    r.summons.forEach((sm) => { sm.hp = Math.min(sm.maxHp, sm.hp + Math.round(sm.maxHp * 0.55)); });
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.heal();
+    addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y, true);
+    notes.push(`${skill.name}: +${hl} HP, +${sh} ESC e evocacoes curadas!`);
+  } else if (skill.type === 'spirit_ult') {
+    summonCustomCreature('spirit');
+    summonCustomCreature('wolf');
+    const hl = healHero(r.maxHp * 0.5);
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, false, true).dmg;
+      vfx.spawnEffect('ice', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.8); vfx.addHitStop(5); sfx.ultimate();
+    notes.push(`ULT DESPERTAR DA FLORESTA (+2 Evocacoes, +${hl} HP, ${totalDmgAll} dano)!`);
+  } else if (skill.type === 'cleric_bless') {
+    const hl = healHero((skill.healBase || 20) * (1 + eff.healPower));
+    r.dodgeFury = 1;
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('holy', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.holy();
+    notes.push(`Bencao de Coragem (${totalDmgAll} Sagrado, +${hl} HP, +25% ATQ)!`);
+  } else if (skill.type === 'priest_dome') {
+    const sh = Math.round((skill.shieldBase || 38) * (1 + eff.healPower));
+    const hl = healHero((skill.healBase || 28) * (1 + eff.healPower));
+    r.shield += sh;
+    r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    const shieldPulse = Math.round(r.shield * 0.45);
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      let hit = computeDamageHit(skill, tIdx).dmg;
+      if (e.hp > 0 && shieldPulse > 0) {
+        const tm = getTypeMultiplier('holy', e.types);
+        const bonus = dealDamageToEnemy(e, Math.round(shieldPulse * tm.mult));
+        hit += bonus;
+        if (bonus > 0) addFloaterAt(`LUZ -${bonus}`, '#fff099', ePt.x, ePt.y - 16);
+      }
+      totalDmgAll += hit;
+      vfx.spawnEffect('holy', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    pulseUi('pkmn-hero-plate', 'ui-heal-pulse');
+    sfx.holy();
+    addFloaterAt(`+${hl} HP / +${sh} ESC`, '#f7d547', hPt.x, hPt.y, true);
+    notes.push(`Cupula Sagrada (+${sh} ESC, +${hl} HP, ${totalDmgAll} Sagrado em TODOS)!`);
+  } else if (skill.type === 'priest_ult') {
+    const hl = healHero(r.maxHp * 0.65);
+    r.shield += 55;
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      vfx.spawnEffect('holy', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.85); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT MILAGRE SOLAR (+${hl} HP, +55 ESC, ${totalDmgAll} Sagrado)!`);
+  } else if (skill.type === 'peasant_cauldron') {
+    const hl = healHero(r.maxHp * 0.4);
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      e.burn = Math.max(e.burn, 3);
+      vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.8); sfx.fire();
+    notes.push(`CALDEIRAO SUPREMO (${totalDmgAll} Fogo em TODOS, +${hl} HP)!`);
+  } else if (skill.type === 'peasant_steal') {
+    let stolen = 0;
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, false, true).dmg;
+      const g = 8 + r.floor * 4;
+      r.gold += g; stolen += g;
+      if (Math.random() < (skill.stunChance || 0.5)) { e.stun = 1; addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 16); }
+      vfx.spawnEffect('coin_burst', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.treasure();
+    notes.push(`Chave Mestra (${totalDmgAll} dano, roubou +${stolen}g)!`);
+  }
+
+  // Modificacoes de Prestigio e Passivas extras
+  if (skill.bloodPricePct && r.hp > 2) {
+    const hpPaid = Math.max(1, Math.round(r.hp * skill.bloodPricePct));
+    r.hp = Math.max(1, r.hp - hpPaid);
+    if (r.flags.has('wl_pain_power')) r.dodgeFury = 1;
+    if (r.flags.has('wl_chaos_burn')) r.heroDebuffs.burn = Math.max(r.heroDebuffs.burn, 1);
+    notes.push(`[-${hpPaid} HP Pacto]`);
+  }
+  if (skill.necroRaise && Math.random() < 0.35 && r.summons.length < MAX_SUMMONS) {
+    summonCustomCreature('zombie');
+    notes.push('[Ergueu Zumbi]');
+  }
+  if (skill.healSummons && r.summons.length > 0) {
+    r.summons.forEach((sm) => { sm.hp = Math.min(sm.maxHp, sm.hp + skill.healSummons); });
+  }
+  if (skill.id === 'bx_base' && r.flags.has('bx_basic_curse')) {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e.hp > 0) { e.poison = Math.max(e.poison, 2); e.burn = Math.max(e.burn, 2); } });
+  }
+  if (r.flags.has('rn_trap_chill') && skill.mp > 0) {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e.hp > 0) e.chill = Math.max(e.chill, 2); });
+  }
+  if (r.flags.has('ht_trap_master') && skill.mp > 0) {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e.hp > 0 && Math.random() < 0.25) e.stun = 1; });
+  }
+
+  // Modificacoes de Prestigio e Sets
+  if (skill.cleanse || eff.seraphPurify) {
+    const hadDebuff = Object.values(r.heroDebuffs).some((v) => v > 0);
+    r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    if (hadDebuff) { vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y); notes.push('purificou'); }
+  }
+  if (r.flags.has('paladin_grace') && (skill.holy || skill.cleanse || skill.type === 'shield_heal')) { r.mp = Math.min(r.maxMp, r.mp + 8); r.shield += 10; }
+  if (skill.applyBleed && skill.type !== 'pierce_bleed') {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e.hp > 0) e.bleed = Math.max(e.bleed, skill.applyBleed); });
+  }
+  if (r.flags.has('mg_rock_shield') && (skill.element === 'water' || skill.element === 'earth')) {
+    r.shield += 12; vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+  }
+  if (skill.summonsElemental && (skill.mp || 0) > 0 && skill.type !== 'summon_golem') {
+    const sm = summonElementalFor(skill.element || atkType || 'fire');
+    notes.push(`[Evocou ${sm.name}]`);
+  }
+  if (skill.comboChain && skill.type !== 'assassin_combo') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      if (!e || e.hp <= 0) return;
+      if (e.stun > 0) {
+        e.bleed = Math.max(e.bleed, 3); dealDamageToEnemy(e, Math.round(eff.atk * 0.55));
+        if (r.flags.has('as_death_mark')) r.nextCritGuaranteed = true;
+        if (r.flags.has('as_combo_mp')) r.mp = Math.min(r.maxMp, r.mp + 10);
+      } else if (e.poison > 0 && Math.random() < 0.75) {
+        e.stun = 1;
+        if (r.flags.has('as_death_mark')) r.nextCritGuaranteed = true;
+        if (r.flags.has('as_combo_mp')) r.mp = Math.min(r.maxMp, r.mp + 10);
+      }
+    });
+  }
+  if (skill.elementalImbue) {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      if (!e || e.hp <= 0) return;
+      const roll = Math.random();
+      if (roll < 0.34) e.burn = Math.max(e.burn, 2);
+      else if (roll < 0.67) e.chill = Math.max(e.chill, 2);
+      else dealDamageToEnemy(e, Math.round(eff.atk * 0.35));
+    });
+  }
+
+  r.dodgeFury = 0;
+  r.pkmnSubmenu = 'root';
+  ensureValidTarget();
+  setLog(notes.join(' | '));
+  updateGameUI();
+
+  if (getLivingEnemyIndices().length === 0) {
+    setTimeout(() => winCombat(), 440);
+    return;
+  }
+
+  // Turno automatico das Evocacoes vivas (ate 2!) antes dos inimigos agirem
+  setTimeout(() => runSummonsAttackPhase(), 380);
+}
+
+// Fase automatica das Evocacoes: cada evocacao viva ataca com golpe basico do seu elemento!
+function runSummonsAttackPhase() {
+  const r = state.run;
+  if (!r || r.mode !== 'combat') return;
+  const livingSummons = r.summons.filter((s) => s && s.hp > 0);
+  if (livingSummons.length === 0) {
+    enemyTurnPhase();
+    return;
+  }
+
+  let delay = 0;
+  livingSummons.forEach((sm, sIdx) => {
+    setTimeout(() => {
+      if (!state.run || state.run.mode !== 'combat' || sm.hp <= 0) return;
+      const targetIdx = ensureValidTarget();
+      if (targetIdx < 0) return;
+      const e = state.run.enemies[targetIdx];
+      const sPt = getSummonPoint(sIdx);
+      const ePt = getEnemyPoint(targetIdx);
+
+      const hits = (r.flags.has('ev_double_strike') && (e.burn > 0 || e.chill > 0 || e.stun > 0 || e.poison > 0)) ? 2 : 1;
+      const tm = getTypeMultiplier(sm.element, e.types);
+      const raw = Math.max(2, Math.round(sm.atk * hits * tm.mult - e.def * 0.4));
+      const dealt = dealDamageToEnemy(e, raw);
+      if (sm.shieldPerTurn > 0) r.shield += sm.shieldPerTurn;
+      if (r.flags.has('bx_summon_leech') && dealt > 0) healHero(Math.max(1, Math.round(dealt * 0.12)));
+
+      playSummonAnim(sIdx, 'attack', 20);
+      playEnemyAnim(targetIdx, 'hurt', 16);
+      vfx.spawnEffect(getVfxForType(sm.element, 'fire'), sPt.x, sPt.y, ePt.x, ePt.y);
+      sfx.magic();
+      const tag = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      addFloaterAt(`${sm.name.split(' ')[0]} -${dealt}${tag}`, '#4fd1e8', ePt.x, ePt.y);
+      setLog(`${sm.name} atacou ${e.name} (-${dealt} ${COMBAT_TYPES[sm.element].name}${tag})!`);
+      ensureValidTarget();
+      updateGameUI();
+    }, delay);
+    delay += 340;
+  });
+
+  setTimeout(() => {
+    if (!state.run || state.run.mode !== 'combat') return;
+    if (getLivingEnemyIndices().length === 0) {
+      winCombat();
+    } else {
+      enemyTurnPhase();
+    }
+  }, delay + 140);
+}
+
+// Fase dos Inimigos: DOTs + cada inimigo vivo age em sequencia (com chance de atingir Evocacoes!)
+function enemyTurnPhase() {
+  const r = state.run;
+  if (!r || r.mode !== 'combat') return;
+  const hPt = getHeroPoint();
+
+  // 1. DOTs em todos os inimigos vivos
+  r.enemies.forEach((e, idx) => {
+    if (!e || e.hp <= 0) return;
+    let dot = 0;
+    if (e.poison > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.poisonPower || 0))); e.poison -= 1; }
+    if (e.burn > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.burnPower || 0))); e.burn -= 1; }
+    if (e.bleed > 0) { dot += Math.round((7 + r.floor * 2) * (1 + (r.passives.bleedPower || 0))); e.bleed -= 1; }
+    if (dot > 0) {
+      const ePt = getEnemyPoint(idx);
+      e.hp = Math.max(0, e.hp - dot);
+      playEnemyAnim(idx, 'hurt', 14);
+      vfx.spawnParticles(ePt.x, ePt.y, '#f08c2e', 8, 2.4, -0.05, 3);
+      sfx.dotTick();
+      addFloaterAt(`-${dot} DOT`, '#f08c2e', ePt.x, ePt.y);
+    }
+    e.shield = 0;
+  });
+
+  if (getLivingEnemyIndices().length === 0) {
+    updateGameUI();
+    setTimeout(() => winCombat(), 320);
+    return;
+  }
+
+  // 2. DOTs no Heroi
+  let heroDot = 0;
+  if (r.heroDebuffs.poison > 0) { heroDot += 5 + r.floor; r.heroDebuffs.poison -= 1; }
+  if (r.heroDebuffs.burn > 0) { heroDot += 6 + r.floor; r.heroDebuffs.burn -= 1; }
+  if (r.heroDebuffs.bleed > 0) { heroDot += 6 + r.floor; r.heroDebuffs.bleed -= 1; }
+  if (r.heroDebuffs.chill > 0) r.heroDebuffs.chill -= 1;
+  if (heroDot > 0) {
+    r.hp = Math.max(0, r.hp - heroDot);
+    playHeroAnim('hurt', 16);
+    pulseUi('pkmn-hero-plate', 'ui-hit-pulse');
+    sfx.dotTick();
+    addFloaterAt(`-${heroDot} PEN`, '#e84c88', hPt.x, hPt.y);
+    if (r.hp <= 0) return handleHeroDeath();
+  }
+
+  // 3. Execucao sequencial de cada inimigo vivo
+  const actors = getLivingEnemyIndices();
+  let step = 0;
+
+  const runNextActor = () => {
+    if (!state.run || state.run.mode !== 'combat' || state.run.hp <= 0) return;
+    if (getLivingEnemyIndices().length === 0) {
+      updateGameUI();
+      setTimeout(() => winCombat(), 320);
+      return;
+    }
+    if (step >= actors.length) {
+      finishTurnCycle();
+      return;
+    }
+
+    const idx = actors[step++];
+    const e = r.enemies[idx];
+    if (!e || e.hp <= 0) {
+      runNextActor();
+      return;
+    }
+
+    executeSingleEnemyAction(idx);
+    updateGameUI();
+    if (r.hp <= 0) return;
+    if (getLivingEnemyIndices().length === 0) {
+      setTimeout(() => winCombat(), 320);
+      return;
+    }
+    setTimeout(runNextActor, 420);
+  };
+
+  runNextActor();
+}
+
+function executeSingleEnemyAction(idx) {
+  const r = state.run;
+  const e = r.enemies[idx];
+  const eff = getEffectiveStats(r);
+  const hPt = getHeroPoint();
+  const ePt = getEnemyPoint(idx);
+
+  if (e.stun > 0) {
+    e.stun -= 1; e.turnCount += 1; e.intent = computeEnemyIntent(e);
+    sfx.stun();
+    addFloaterAt('ATORDOADO', '#f7d547', ePt.x, ePt.y);
+    setLog(`${e.name} estava atordoado e perdeu o turno!`);
+    return;
+  }
+
+  const intent = e.intent || computeEnemyIntent(e);
+  e.turnCount += 1;
+
+  if (intent.type === 'fury') {
+    e.atk += intent.atkGain;
+    e.furyStacks = (e.furyStacks || 0) + intent.atkGain;
+    e.furyCount = (e.furyCount || 0) + 1;
+    playEnemyAnim(idx, 'cast', 24);
+    vfx.spawnEffect('fury', ePt.x, ePt.y, ePt.x, ePt.y);
+    vfx.addTrauma(0.28); sfx.buffFury();
+    addFloaterAt(`+${intent.atkGain} ATQ!`, '#c280ff', ePt.x, ePt.y, true);
+    setLog(`${e.name} entrou em FURIA (+${intent.atkGain} ATQ)!`);
+    e.intent = computeEnemyIntent(e);
+    return;
+  }
+
+  if (intent.type === 'defend') {
+    e.shield += intent.shield;
+    vfx.spawnEffect('shield', ePt.x, ePt.y, ePt.x, ePt.y);
+    sfx.shield();
+    addFloaterAt(`+${intent.shield} ESC`, '#59a6ff', ePt.x, ePt.y);
+  }
+
+  // Chance do inimigo mirar uma EVOCACAO viva no lugar do jogador!
+  const livingSummons = r.summons.map((s, i) => ({ s, i })).filter((x) => x.s && x.s.hp > 0);
+  if (livingSummons.length > 0) {
+    const baseAggro = livingSummons.length >= 2 ? 0.46 : livingSummons[0].s.tauntChance;
+    const hasGolem = livingSummons.some((x) => x.s.element === 'earth');
+    const aggroChance = Math.min(0.68, baseAggro + (hasGolem ? 0.12 : 0));
+    if (Math.random() < aggroChance) {
+      // Prefere Golem se houver, senao sorteia entre evocacoes vivas
+      const chosen = hasGolem
+        ? (livingSummons.find((x) => x.s.element === 'earth') || livingSummons[0])
+        : livingSummons[Math.floor(Math.random() * livingSummons.length)];
+      const sm = chosen.s;
+      const sPt = getSummonPoint(chosen.i);
+      const hits = intent.hits || 1;
+      const tm = getTypeMultiplier(e.attackType, [sm.element]);
+      let totalSmDmg = 0;
+      for (let h = 0; h < hits; h++) {
+        totalSmDmg += Math.max(2, Math.round(intent.dmg * tm.mult));
+      }
+      sm.hp = Math.max(0, sm.hp - totalSmDmg);
+      playEnemyAnim(idx, 'attack', 20);
+      playSummonAnim(chosen.i, 'hurt', 22);
+      vfx.spawnEffect(getVfxForType(e.attackType, 'slash'), ePt.x, ePt.y, sPt.x, sPt.y);
+      sfx.hurt();
+      const tag = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      addFloaterAt(`-${totalSmDmg}${tag}`, '#ffb26b', sPt.x, sPt.y);
+      if (sm.hp <= 0) {
+        r.summons = r.summons.filter((x) => x.hp > 0);
+        vfx.spawnParticles(sPt.x, sPt.y, '#4fd1e8', 18, 3.6, 0.05, 4);
+        setLog(`${e.name} atacou e destruiu ${sm.name} (-${totalSmDmg} HP) no seu lugar!`);
+      } else {
+        setLog(`${sm.name} interceptou ${e.name} (-${totalSmDmg} HP, restam ${sm.hp}/${sm.maxHp})!`);
+      }
+      if (e.chill > 0) e.chill -= 1;
+      e.intent = computeEnemyIntent(e);
+      return;
+    }
+  }
+
+  // Esquiva Ilusoria
+  if (r.illusions > 0) {
+    r.illusions -= 1;
+    playEnemyAnim(idx, 'attack', 20); playHeroAnim('dodge', 24);
+    vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.spawnEffect('lightning', hPt.x, hPt.y, ePt.x, ePt.y);
+    sfx.illusion(); setTimeout(() => sfx.lightning(), 90);
+    addFloaterAt('ILUSAO!', '#9c4ce8', hPt.x, hPt.y, true);
+    const tm = getTypeMultiplier('lightning', e.types);
+    const counter = dealDamageToEnemy(e, Math.round(eff.atk * 0.75 * tm.mult));
+    playEnemyAnim(idx, 'hurt', 18);
+    addFloaterAt(`-${counter} RAIO`, '#4fd1e8', ePt.x, ePt.y);
+    if (r.flags.has('tr_illusion_counter')) r.mp = Math.min(r.maxMp, r.mp + 8);
+    setLog(`Clone Ilusorio anulou ${e.name} e contra-atacou (-${counter})!`);
+    e.intent = computeEnemyIntent(e);
+    return;
+  }
+
+  // Esquiva normal
+  const effDodge = Math.min(0.7, eff.dodge + (r.evasiveTurn > 0 ? 0.16 : 0));
+  if (Math.random() < effDodge) {
+    playEnemyAnim(idx, 'attack', 20); playHeroAnim('dodge', 24);
+    vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y); sfx.dodge();
+    addFloaterAt('ESQUIVA!', '#4fd1e8', hPt.x, hPt.y, true);
+    let extra = '';
+    if (r.flags.has('w_dodge_fury')) { r.dodgeFury = 1; extra += ' (+25% ATQ!)'; }
+    if (r.flags.has('w_dodge_counter') || r.flags.has('tr_illusion_counter')) {
+      const cDmg = dealDamageToEnemy(e, Math.round(eff.atk * 0.85));
+      vfx.spawnEffect('slash', hPt.x, hPt.y, ePt.x, ePt.y); playEnemyAnim(idx, 'hurt', 18); sfx.slash();
+      addFloaterAt(`CONTRA -${cDmg}`, '#f7d547', ePt.x, ePt.y);
+      if (r.flags.has('tr_illusion_counter')) r.mp = Math.min(r.maxMp, r.mp + 8);
+      extra += ` Contra (-${cDmg})!`;
+    }
+    setLog(`${getHeroDisplayName()} esquivou de ${e.name}!${extra}`);
+    e.intent = computeEnemyIntent(e);
+    return;
+  }
+
+  // Ataque direto no Heroi (usando tipos defensivos do Capacete + Armadura!)
+  playEnemyAnim(idx, intent.type === 'debuff' ? 'cast' : 'attack', 22);
+  playHeroAnim('hurt', intent.type === 'heavy' ? 24 : 18);
+  pulseUi('pkmn-hero-plate', 'ui-hit-pulse');
+
+  const tmHero = getTypeMultiplier(e.attackType, eff.playerTypes);
+  const hits = intent.hits || 1;
+  let totalTaken = 0;
+  let totalReflected = 0;
+  for (let h = 0; h < hits; h++) {
+    let dmg = Math.max(2, Math.round(intent.dmg * tmHero.mult - eff.def * 0.58));
+    let reduction = eff.dmgReduction;
+    if ((r.flags.has('ev_symbiotic') || r.flags.has('bx_link')) && r.summons.some((s) => s.hp > 0)) {
+      reduction += r.flags.has('ev_symbiotic') ? 0.25 : 0.12;
+    }
+    dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.65, reduction))));
+    if (eff.reflectPct > 0) totalReflected += Math.max(1, Math.round(dmg * eff.reflectPct));
+    if (r.shield > 0) { const abs = Math.min(r.shield, dmg); r.shield -= abs; dmg -= abs; }
+    r.hp = Math.max(0, r.hp - dmg);
+    totalTaken += dmg;
+  }
+
+  if (totalReflected > 0) {
+    dealDamageToEnemy(e, totalReflected);
+    addFloaterAt(`REFLETE -${totalReflected}`, '#deb887', ePt.x, ePt.y);
+  }
+  if (eff.glacierChill) e.chill = Math.max(e.chill, 2);
+
+  const fxKind = intent.type === 'heavy' ? (e.isBoss ? 'boss_blast' : 'pierce_blood')
+    : (intent.type === 'multi' ? 'multi_slash' : getVfxForType(e.attackType, 'slash'));
+  vfx.spawnEffect(fxKind, ePt.x, ePt.y, hPt.x, hPt.y);
+  vfx.addTrauma(intent.type === 'heavy' ? 0.55 : 0.28);
+  if (intent.type === 'heavy') sfx.heavySlash();
+  else if (intent.type === 'multi') sfx.multiHit(2);
+  else sfx.hurt();
+
+  const tag = tmHero.relation === 'super' ? ' 1.5x!' : (tmHero.relation === 'resist' ? ' 0.5x' : '');
+  const col = totalTaken === 0 ? '#4fd1e8' : (tmHero.relation === 'super' ? '#ff3b52' : (tmHero.relation === 'resist' ? '#8ae8ff' : '#e33b4f'));
+  addFloaterAt(totalTaken > 0 ? `-${totalTaken}${tag}` : 'BLOQ!', col, hPt.x, hPt.y, intent.type === 'heavy' || tmHero.relation === 'super');
+
+  let debuffMsg = '';
+  if (intent.type === 'debuff' || (totalTaken > 0 && e.trait && Math.random() < 0.3)) {
+    const t = e.trait || 'chill';
+    r.heroDebuffs[t] = 2;
+    const names = { poison: 'Veneno', burn: 'Queimadura', bleed: 'Sangramento', chill: 'Congelamento' };
+    debuffMsg = ` Aplicou ${names[t]}!`;
+  }
+
+  const atkTypeName = COMBAT_TYPES[normalizeType(e.attackType)].name;
+  setLog(`${e.name} atacou com ${atkTypeName} (-${totalTaken} HP${tag})!${debuffMsg}`);
+
+  if (r.hp <= 0) {
+    handleHeroDeath();
+    return;
+  }
+  if (e.chill > 0) e.chill -= 1;
+  e.intent = computeEnemyIntent(e);
+}
+
+function finishTurnCycle() {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  r.evasiveTurn = 0;
+  if (r.beastTurns > 0) r.beastTurns -= 1;
+  if (r.ultCd > 0) r.ultCd -= 1;
+  if (eff.turnMpRegen > 0) r.mp = Math.min(r.maxMp, r.mp + eff.turnMpRegen);
+  r.turnLock = false;
+  r.usedItemThisTurn = false;
+  ensureValidTarget();
+  updateGameUI();
+}
+
+// Botao FUGIR no combate: sucesso limpo, fuga ferida ou falha perdendo o turno!
+function attemptFlee() {
+  const r = state.run;
+  if (!r || r.mode !== 'combat' || r.turnLock) return;
+  if (r.isBoss) {
+    sfx.defeat();
+    setLog('Nao e possivel fugir de um Chefe de Andar!');
+    return;
+  }
+
+  const eff = getEffectiveStats(r);
+  r.turnLock = true;
+  hideTooltip();
+  const hPt = getHeroPoint();
+  const roll = Math.random();
+  const cleanChance = Math.min(0.68, 0.42 + eff.dodge * 0.5);
+
+  const escapeToSafeRoom = () => {
+    const fallbackKey = r.lastRoomKey && r.maze.rooms.has(r.lastRoomKey) ? r.lastRoomKey : r.maze.startKey;
+    r.maze.currentKey = fallbackKey;
+    r.mode = 'explore';
+    r.enemies = [];
+    r.summons = [];
+    r.beastTurns = 0;
+    r.combatArmorBonus = 0;
+    r.illusions = 0;
+    r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    r.turnLock = false;
+    r.usedItemThisTurn = false;
+    r.isAmbush = false;
+    r.entitySprite = null;
+    updateGameUI();
+  };
+
+  if (roll < cleanChance) {
+    playHeroAnim('dodge', 24);
+    vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.dodge();
+    addFloaterAt('FUGIU!', '#8ae8ff', hPt.x, hPt.y, true);
+    setLog('Voce escapou do combate sem sofrer dano e recuou para a sala anterior!');
+    setTimeout(escapeToSafeRoom, 380);
+  } else if (roll < cleanChance + 0.30) {
+    const living = getLivingEnemyIndices();
+    const attacker = r.enemies[living[0] || 0];
+    const hitDmg = Math.max(4, Math.round((attacker ? attacker.atk : 10) * 0.7 - eff.def * 0.4));
+    r.hp = Math.max(0, r.hp - hitDmg);
+    playHeroAnim('hurt', 22);
+    pulseUi('pkmn-hero-plate', 'ui-hit-pulse');
+    sfx.hurt();
+    addFloaterAt(`FUGA -${hitDmg}!`, '#f08c2e', hPt.x, hPt.y, true);
+    if (r.hp <= 0) {
+      setLog(`Voce tentou fugir mas levou ${hitDmg} de dano fatal!`);
+      return handleHeroDeath();
+    }
+    setLog(`Voce conseguiu fugir para a sala anterior, mas levou ${hitDmg} de dano na saida!`);
+    setTimeout(escapeToSafeRoom, 420);
+  } else {
+    sfx.defeat();
+    addFloaterAt('BLOQUEADO!', '#ff5978', hPt.x, hPt.y, true);
+    setLog('Falha ao fugir! Os inimigos cercaram voce e voce perdeu o turno!');
+    updateGameUI();
+    setTimeout(() => enemyTurnPhase(), 520);
+  }
+}
+
+function winCombat() {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  const room = r.maze.rooms.get(r.maze.currentKey);
+  room.cleared = true;
+
+  const sumGold = r.enemies.reduce((acc, e) => acc + e.gold, 0);
+  const sumSouls = r.enemies.reduce((acc, e) => acc + e.souls, 0);
+  const sumXp = r.enemies.reduce((acc, e) => acc + e.xp, 0);
+
+  const gold = Math.round(sumGold * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
+  const souls = Math.round(sumSouls * (1 + r.bonus.goldPct));
+  const xp = Math.round(sumXp * (1 + r.bonus.xpPct + (r.passives.xpPct || 0)));
+
+  r.gold += gold;
+  r.soulsEarned += souls;
+  if (r.passives.postCombatHeal > 0) r.hp = Math.min(r.maxHp, r.hp + r.passives.postCombatHeal);
+  if (eff.postCombatHealPct > 0) r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * eff.postCombatHealPct));
+
+  const wasAmbush = Boolean(r.isAmbush);
+  const wasBoss = !wasAmbush && room.type === ROOM_TYPES.BOSS;
+  const wasElite = !wasAmbush && room.type === ROOM_TYPES.ELITE;
+  r.isAmbush = false;
+  r.usedItemThisTurn = false;
+  r.enemies = [];
+  r.summons = [];
+  r.beastTurns = 0;
+  r.combatArmorBonus = 0;
+  r.illusions = 0;
+  r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+  r.turnLock = false;
+  hideTooltip();
+
+  sfx.treasure();
+
+  if (wasBoss) {
+    r.maze.bossDefeated = true;
+    r.entitySprite = 'portal';
+    r.isBoss = false;
+    r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * 0.25));
+    r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.3));
+    let clearMsg = '';
+    if (r.floor >= 5 && !r.cls.isPeasant) {
+      const prevCleared = state.meta.clearedClasses || [];
+      if (!prevCleared.includes(r.cls.id)) {
+        state.meta.clearedClasses = [...prevCleared, r.cls.id];
+        writeSave(state.meta);
+        clearMsg = ` Marco 5o Andar concluido com ${r.cls.name}!`;
+      }
+    }
+    setLog(`CHEFE DERROTADO! +${gold} Ouro, +${souls} Almas e +${xp} XP!${clearMsg}`);
+    gainXp(xp, () => openBossChestModal(souls));
+    return;
+  }
+
+  r.mode = 'explore';
+  r.entitySprite = null;
+  const postMp = Math.round(r.maxMp * 0.22);
+  r.mp = Math.min(r.maxMp, r.mp + postMp);
+
+  if (wasAmbush) {
+    setLog('Emboscada repelida! Monstros de emboscada nao concedem XP, Ouro, Almas ou Itens.');
+    updateGameUI();
+    return;
+  }
+
+  let droppedEquip = null;
+  let extraItem = null;
+  let extraNote = '';
+  if (wasElite) {
+    droppedEquip = generateEquipment(r.floor, 1, null, r.cls.id);
+    if (Math.random() < 0.22) extraItem = rollRandomCrystal();
+    else if (Math.random() < 0.48) extraItem = rollRandomConsumable(r.floor, true);
+  } else {
+    if (Math.random() < 0.32) droppedEquip = generateEquipment(r.floor, 0, null, r.cls.id);
+    if (Math.random() < 0.03) extraItem = rollRandomCrystal();
+    else if (Math.random() < 0.26) extraItem = rollRandomConsumable(r.floor, false);
+  }
+
+  let pendingSwapItem = null;
+  if (extraItem) {
+    if (addToBackpack(r, extraItem)) extraNote = ` + ${extraItem.name}!`;
+    else pendingSwapItem = extraItem;
+  }
+
+  setLog(`Vitoria! +${gold} Ouro, +${souls} Almas e +${xp} XP.${extraNote}`);
+  gainXp(xp, () => {
+    const showSwap = () => {
+      if (pendingSwapItem) lootOrSwapItem(pendingSwapItem, wasElite ? 'Elite' : 'Combate');
+    };
+    if (droppedEquip) offerEquipmentDrop(droppedEquip, wasElite ? 'Elite' : 'Combate', showSwap);
+    else showSwap();
+  });
+}
+
+function openBossChestModal(bossSouls) {
+  const r = state.run;
+  openModal(
+    `Recompensa do Chefe (Andar ${r.floor})`,
+    `<p>O guardiao do andar caiu! Escolha sua recompensa antes de atravessar o portal:</p>
+     <div class="choice-card"><strong>Bau do Chefe (Gratis)</strong><p>1 Equipamento Raro aleatorio (pode vir +1 ou +2).</p></div>
+     <div class="choice-card" style="border-color:#ffae2b"><strong>MEGA BAU (Propaganda)</strong><p>Troca por 1 Equipamento LENDARIO garantido (2 slots de encantamento!) + chance de Pedra de Encantamento + +${bossSouls} Almas extras + 1 Pocao de Vida!</p></div>`,
+    [
+      {
+        label: 'Trocar por MEGA BAU (Propaganda)',
+        cls: 'btn-gold',
+        onClick: async () => {
+          closeModal();
+          const ok = await ads.showRewarded('Mega Bau do Chefe: Equip Lendario + 2x Almas + Chance Pedra');
+          if (ok) {
+            r.soulsEarned += bossSouls;
+            if (Math.random() < 0.45) addToBackpack(r, rollRandomCrystal());
+            addToBackpack(r, makeConsumable('potion_hp'));
+            const leg = generateEquipment(r.floor + 1, 3, null, r.cls.id);
+            sfx.levelUp();
+            offerEquipmentDrop(leg, 'MEGA BAU DO CHEFE', () => openPortalEvent());
+          } else {
+            const rare = generateEquipment(r.floor + 1, 2, null, r.cls.id);
+            offerEquipmentDrop(rare, 'Bau do Chefe', () => openPortalEvent());
+          }
+        },
+      },
+      {
+        label: 'Abrir Bau Normal (Gratis)',
+        cls: 'btn-primary',
+        onClick: () => {
+          closeModal();
+          const rare = generateEquipment(r.floor + 1, 2, null, r.cls.id);
+          offerEquipmentDrop(rare, 'Bau do Chefe', () => openPortalEvent());
+        },
+      },
+    ]
+  );
+}
+
+// ==========================================
+// SALAS ESPECIAIS
+// ==========================================
+function setEventUI(sprite, title, desc, choices) {
+  const r = state.run;
+  r.mode = 'event';
+  r.entitySprite = sprite;
+  r.isBoss = false;
+  $('event-title').textContent = title;
+  $('event-desc').textContent = desc;
+  const box = $('event-choices');
+  box.innerHTML = '';
+  choices.forEach((c) => {
+    const btn = document.createElement('button');
+    btn.className = `btn ${c.cls || 'btn-secondary'}`;
+    btn.textContent = c.label;
+    if (c.disabled) btn.disabled = true;
+    btn.addEventListener('click', () => { sfx.click(); c.onClick(); });
+    box.appendChild(btn);
+  });
+  updateGameUI();
+}
+
+function finishEvent(room, msg) {
+  if (room) room.cleared = true;
+  state.run.mode = 'explore';
+  state.run.entitySprite = (room && room.isBossAntechamber) ? 'campfire' : null;
+  setLog(msg);
+  updateGameUI();
+}
+
+function triggerBlacksmithEvent(room) {
+  room.cleared = true;
+  setEventUI('campfire', 'Sala do Ferreiro', 'A bigorna arde em brasas. Aqui voce pode melhorar seus equipamentos pagando Ouro.', [
+    { label: 'Abrir Bigorna do Ferreiro', cls: 'btn-gold', onClick: () => openBlacksmithModal(() => triggerBlacksmithEvent(room)) },
+    { label: 'Sair da Forjaria', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Voce saiu da sala do Ferreiro.') },
+  ]);
+}
+
+function triggerEnchanterEvent(room) {
+  room.cleared = true;
+  const crysCount = countBackpackKind(state.run, 'crystal');
+  setEventUI('altar', 'Sala do Encantador', `Pedras de Encantamento na mochila: ${crysCount}. Comum/Incomum/Raro aceitam 1 encantamento; Lendarios aceitam 2.`, [
+    { label: `Encantar Equipamento (${crysCount} pedras)`, cls: 'btn-primary', onClick: () => openEnchanterModal(() => triggerEnchanterEvent(room)) },
+    { label: 'Sair do Encantador', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Voce deixou o Encantador.') },
+  ]);
+}
+
+function triggerRestEvent(room) {
+  const r = state.run;
+  const lightHp = Math.round(r.maxHp * 0.25);
+  const lightMp = Math.round(r.maxMp * 0.30);
+  const fullHp = Math.round(r.maxHp * 0.50);
+  const fullMp = Math.round(r.maxMp * 0.60);
+  const lightXp = Math.round(r.xpNext * 0.28);
+  const fullXp = Math.round(r.xpNext * 0.50);
+  const dirNames = { N: 'Norte (▲)', S: 'Sul (▼)', E: 'Leste (▶)', W: 'Oeste (◀)' };
+  const title = room.isBossAntechamber ? 'Fogueira Especial (Antecamara do Chefe)' : 'Fogueira Unica do Andar';
+  const desc = room.isBossAntechamber
+    ? `AVISO: a porta rubra ao ${dirNames[room.bossDir] || 'lado'} leva a luta contra o CHEFE! Prepare-se aqui: descanso limitado ou treino leve gratis, ou ambos completos via propaganda.`
+    : 'Sem propaganda, escolha descanso limitado OU treino leve. Com propaganda, libere ambos completos!';
+
+  setEventUI('campfire', title, desc, [
+    {
+      label: `Descanso Limitado (+${lightHp} HP e +${lightMp} MP)`,
+      cls: 'btn-hp',
+      onClick: () => {
+        r.hp = Math.min(r.maxHp, r.hp + lightHp); r.mp = Math.min(r.maxMp, r.mp + lightMp);
+        const hPt = getHeroPoint(); playHeroAnim('cast', 22);
+        vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y); sfx.heal();
+        addFloaterAt(`+${lightHp} HP`, '#47b865', hPt.x, hPt.y);
+        finishEvent(room, `Descanso curto na fogueira (+${lightHp} HP, +${lightMp} MP).`);
+      },
+    },
+    {
+      label: `Treino Leve (+1 ATQ, +1 DEF e +${lightXp} XP)`,
+      cls: 'btn-primary',
+      onClick: () => {
+        r.baseAtk += 1; r.baseDef += 1; sfx.levelUp();
+        finishEvent(room, `Treino leve concluido (+1 ATQ, +1 DEF, +${lightXp} XP)!`);
+        gainXp(lightXp);
+      },
+    },
+    {
+      label: `Descanso + Treino COMPLETOS (Propaganda)`,
+      cls: 'btn-gold',
+      onClick: async () => {
+        const ok = await ads.showRewarded(`Fogueira Completa: +${fullHp} HP, +${fullMp} MP, +2 ATQ, +1 DEF e +${fullXp} XP`);
+        if (ok) {
+          r.hp = Math.min(r.maxHp, r.hp + fullHp); r.mp = Math.min(r.maxMp, r.mp + fullMp);
+          r.baseAtk += 2; r.baseDef += 1;
+          const hPt = getHeroPoint(); playHeroAnim('cast', 26);
+          vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y); vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
+          sfx.levelUp();
+          finishEvent(room, `Fogueira Completa! +${fullHp} HP, +${fullMp} MP, +2 ATQ, +1 DEF e +${fullXp} XP!`);
+          gainXp(fullXp);
+        }
+      },
+    },
+    {
+      label: 'Ferreiro de Campanha (Melhorar Equipamento)',
+      cls: 'btn-secondary',
+      onClick: () => openBlacksmithModal(() => triggerRestEvent(room)),
+    },
+  ]);
+}
+
+function triggerMerchantEvent(room) {
+  const r = state.run;
+  const fullBag = r.backpack.length >= MAX_BACKPACK;
+  const choices = [
+    { label: `Vender Itens da Mochila (${r.backpack.length} itens)`, cls: 'btn-gold', disabled: r.backpack.length === 0, onClick: () => openMerchantSellModal(() => triggerMerchantEvent(room)) },
+    { label: `Pocao de Vida 35% (26g)${fullBag ? ' [CHEIA]' : ''}`, cls: 'btn-hp', disabled: r.gold < 26 || fullBag, onClick: () => { r.gold -= 26; addToBackpack(r, makeConsumable('potion_hp')); sfx.treasure(); triggerMerchantEvent(room); } },
+    { label: `Pocao de Mana 50% (24g)${fullBag ? ' [CHEIA]' : ''}`, cls: 'btn-mp', disabled: r.gold < 24 || fullBag, onClick: () => { r.gold -= 24; addToBackpack(r, makeConsumable('potion_mp')); sfx.treasure(); triggerMerchantEvent(room); } },
+  ];
+
+  (r.merchantConsumables || []).forEach((it, idx) => {
+    if (!it) return;
+    const price = it.price || 34;
+    const clsMap = {
+      potion_hp_major: 'btn-hp',
+      potion_elixir: 'btn-hp',
+      potion_armor: 'btn-armor',
+      spell_scroll: 'btn-primary',
+      creature_scroll: 'btn-primary',
+      summon_scroll: 'btn-primary',
+    };
+    choices.push({
+      label: `${it.name} (${price}g) | ${it.desc}${fullBag ? ' [CHEIA]' : ''}`,
+      cls: clsMap[it.itemKind] || 'btn-secondary',
+      disabled: r.gold < price || fullBag,
+      onClick: () => {
+        r.gold -= price;
+        r.merchantConsumables[idx] = null;
+        addToBackpack(r, it);
+        sfx.treasure();
+        triggerMerchantEvent(room);
+      },
+    });
+  });
+
+  if (r.merchantHasCrystal) {
+    choices.push({ label: `RARO: Pedra de Encantamento (65g)${fullBag ? ' [CHEIA]' : ''}`, cls: 'btn-gold', disabled: r.gold < 65 || fullBag, onClick: () => { r.gold -= 65; r.merchantHasCrystal = false; addToBackpack(r, rollRandomCrystal()); sfx.holy(); triggerMerchantEvent(room); } });
+  }
+  choices.push({ label: 'Ferreiro Ambulante (Refinar ate +3)', cls: 'btn-secondary', onClick: () => openBlacksmithModal(() => triggerMerchantEvent(room)) });
+
+  r.merchantStock.forEach((item, idx) => {
+    if (!item) return;
+    const price = Math.round(item.sell * 1.9);
+    const slotObj = EQUIP_SLOTS.find((s) => s.id === item.slot);
+    choices.push({
+      label: `Equip: ${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''} [${slotObj.label}] (${price}g)`,
+      cls: 'btn-primary',
+      disabled: r.gold < price,
+      onClick: () => {
+        r.gold -= price; r.merchantStock[idx] = null;
+        offerEquipmentDrop(item, 'Mercador', () => triggerMerchantEvent(room));
+      },
+    });
+  });
+
+  choices.push({ label: 'Sair da Loja', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Boas aventuras!') });
+  setEventUI('merchant', 'Mercador Errante', `Ouro: ${r.gold}g | Mochila: ${r.backpack.length}/${MAX_BACKPACK} (Pocoes, Pergaminhos, Equipamentos e Venda!)`, choices);
+}
+
+function triggerTrapEvent(room) {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  const trap = TRAPS[Math.floor(Math.random() * TRAPS.length)];
+  const dmg = Math.round(16 + r.floor * 6);
+  const hPt = getHeroPoint();
+  const isLocksmith = r.flags.has('peasant_trap_immune');
+  const disarmPct = isLocksmith ? 100 : 60;
+  const jumpPct = isLocksmith ? 100 : Math.min(95, Math.round((0.4 + eff.dodge) * 100));
+  setEventUI('trap', `Armadilha: ${trap.name}`, trap.desc, [
+    {
+      label: `Desarmar com cuidado (${disarmPct}% sucesso)`, cls: 'btn-primary',
+      onClick: () => {
+        if (isLocksmith || Math.random() < 0.6) { vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.equip(); finishEvent(room, 'Armadilha desarmada! +24 XP.'); gainXp(24); }
+        else { r.hp = Math.max(0, r.hp - dmg); playHeroAnim('hurt', 22); vfx.spawnEffect('trap_spikes', hPt.x, hPt.y, hPt.x, hPt.y); vfx.addTrauma(0.5); sfx.trapSpring(); addFloaterAt(`-${dmg}`, '#e33b4f', hPt.x, hPt.y, true); if (r.hp <= 0) return handleHeroDeath(); finishEvent(room, `Falha! Sofreu ${dmg} de dano.`); }
+      },
+    },
+    {
+      label: `Saltar rapido (${jumpPct}% chance)`, cls: 'btn-secondary',
+      onClick: () => {
+        if (isLocksmith || Math.random() < 0.4 + eff.dodge) { r.gold += 16; playHeroAnim('dodge', 22); vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y); sfx.dodge(); addFloaterAt('+16 OURO', '#f7d547', hPt.x, hPt.y); finishEvent(room, 'Salto agil! +16 Ouro.'); }
+        else { const half = Math.round(dmg * 0.75); r.hp = Math.max(0, r.hp - half); playHeroAnim('hurt', 20); vfx.spawnEffect('trap_spikes', hPt.x, hPt.y, hPt.x, hPt.y); vfx.addTrauma(0.4); sfx.trapSpring(); addFloaterAt(`-${half}`, '#e33b4f', hPt.x, hPt.y); if (r.hp <= 0) return handleHeroDeath(); finishEvent(room, `Levou ${half} de dano.`); }
+      },
+    },
+    {
+      label: `Segurar impacto (-${Math.round(dmg * 0.48)} HP)`, cls: 'btn-gold',
+      onClick: () => { const red = Math.round(dmg * 0.48); r.hp = Math.max(1, r.hp - red); playHeroAnim('hurt', 16); vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y); sfx.shield(); addFloaterAt(`-${red}`, '#f08c2e', hPt.x, hPt.y); finishEvent(room, `Dano reduzido para ${red} HP.`); },
+    },
+  ]);
+}
+
+function triggerTreasureEvent(room) {
+  const r = state.run;
+  const gold = Math.round((24 + r.floor * 12) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
+  const souls = Math.round((10 + r.floor * 4) * (1 + r.bonus.goldPct));
+  setEventUI('chest', 'Bau do Tesouro', 'Um bau ornamentado repousa na camara.', [
+    {
+      label: 'Abrir Bau', cls: 'btn-gold',
+      onClick: () => {
+        r.gold += gold; r.soulsEarned += souls;
+        const hPt = getHeroPoint(); playHeroAnim('cast', 20);
+        vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.treasure();
+        let extra = '';
+        let pendingExtra = null;
+        const stoneChance = r.flags.has('peasant_chest_stone') ? 0.36 : 0.12;
+        if (Math.random() < stoneChance) {
+          const c = rollRandomCrystal();
+          if (addToBackpack(r, c)) extra = ` + RARO: ${c.name}!`;
+          else pendingExtra = c;
+        } else if (Math.random() < 0.45) {
+          const cons = rollRandomConsumable(r.floor, true);
+          if (addToBackpack(r, cons)) extra = ` + ${cons.name}!`;
+          else pendingExtra = cons;
+        }
+        const minRar = (Math.random() < 0.45 ? 1 : 0) + (r.flags.has('peasant_chest_luck') ? 1 : 0);
+        const drop = generateEquipment(r.floor, Math.min(3, minRar), null, r.cls.id);
+        finishEvent(room, `Saque: +${gold} Ouro, +${souls} Almas${extra}`);
+        offerEquipmentDrop(drop, 'Bau do Tesouro', () => {
+          if (pendingExtra) lootOrSwapItem(pendingExtra, 'Bau do Tesouro');
+        });
+      },
+    },
+  ]);
+}
+
+function triggerRiddleEvent(room) {
+  const r = state.run;
+  const riddle = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
+  setEventUI('riddle', 'Estatua do Enigma', riddle.q, riddle.options.map((opt, idx) => ({
+    label: opt, cls: 'btn-primary',
+    onClick: () => {
+      if (idx === riddle.answer) {
+        const xp = 34 + r.floor * 10; r.gold += 26; r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.5));
+        const hPt = getHeroPoint(); playHeroAnim('cast', 20);
+        vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y); vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.treasure();
+        finishEvent(room, `Correto! +50% MP, +26 Ouro e +${xp} XP!`); gainXp(xp);
+      } else {
+        const dmg = 14 + r.floor * 5; r.hp = Math.max(0, r.hp - dmg);
+        const hPt = getHeroPoint();
+        playHeroAnim('hurt', 22); vfx.spawnEffect('lightning', 352, 170, hPt.x, hPt.y); vfx.addTrauma(0.45); sfx.lightning();
+        addFloaterAt(`-${dmg}`, '#e33b4f', hPt.x, hPt.y, true);
+        if (r.hp <= 0) return handleHeroDeath();
+        finishEvent(room, `Errado! Raio arcano causou ${dmg} de dano.`);
+      }
+    },
+  })));
+}
+
+function triggerAltarEvent(room) {
+  const r = state.run;
+  const costHp = Math.round(r.maxHp * 0.28);
+  setEventUI('altar', 'Altar Sombrio', 'O altar exige sangue em troca de poder ou reliquia.', [
+    { label: `Sacrificar ${costHp} HP por +4 ATQ`, cls: 'btn-hp', disabled: r.hp <= costHp, onClick: () => { r.hp -= costHp; r.baseAtk += 4; sfx.magic(); finishEvent(room, 'Pacto selado! +4 ATQ.'); } },
+    {
+      label: `Sacrificar ${costHp} HP por Equipamento Raro`, cls: 'btn-gold', disabled: r.hp <= costHp,
+      onClick: () => {
+        r.hp -= costHp; const item = generateEquipment(r.floor, 2, null, r.cls.id); sfx.treasure();
+        finishEvent(room, 'O altar materializou um equipamento raro!'); offerEquipmentDrop(item, 'Altar Sombrio');
+      },
+    },
+    { label: 'Ignorar Altar', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Voce deixou o altar.') },
+  ]);
+}
+
+function triggerFountainEvent(room) {
+  const r = state.run;
+  setEventUI('fountain', 'Fonte Arcana', 'Agua luminosa preenche a fonte antiga.', [
+    {
+      label: 'Beber da Fonte', cls: 'btn-primary',
+      onClick: () => {
+        const roll = Math.random();
+        const hPt = getHeroPoint();
+        if (roll < 0.45) { r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * 0.45)); r.mp = r.maxMp; playHeroAnim('cast', 22); vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y); sfx.heal(); finishEvent(room, 'Bencao! +45% HP e Mana cheia!'); }
+        else if (roll < 0.78) { r.baseMaxHp += 12; syncHeroCaps(r); r.hp += 12; r.baseAtk += 2; playHeroAnim('cast', 22); vfx.spawnEffect('fury', hPt.x, hPt.y, hPt.x, hPt.y); sfx.levelUp(); finishEvent(room, 'Energia arcana! +12 HP Max e +2 ATQ!'); }
+        else { const dmg = 12 + r.floor * 4; r.hp = Math.max(1, r.hp - dmg); playHeroAnim('hurt', 22); vfx.spawnEffect('poison', hPt.x, hPt.y, hPt.x, hPt.y); vfx.addTrauma(0.35); sfx.poison(); finishEvent(room, `Agua amaldicoada! -${dmg} HP.`); }
+      },
+    },
+    { label: 'Seguir adiante', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Voce nao arriscou beber.') },
+  ]);
+}
+
+function openPortalEvent() {
+  const r = state.run;
+  setEventUI('portal', `Portal para o Andar ${r.floor + 1}`, 'O Chefe caiu! Avance para o proximo andar infinito ou termine de explorar.', [
+    { label: `Avancar para o Andar ${r.floor + 1}`, cls: 'btn-primary', onClick: () => { sfx.portal(); vfx.flash('#9c4ce8', 0.45); loadFloor(r.floor + 1); } },
+    { label: 'Continuar neste andar', cls: 'btn-secondary', onClick: () => { r.mode = 'explore'; updateGameUI(); } },
+  ]);
+}
+
+// ==========================================
+// DESCANSO LONGO EM SALAS VISITADAS (100% HP/MP, ZERO FARM E RISCO CRESCENTE)
+// ==========================================
+function getLongRestAmbushChance(floor, restCount = 0) {
+  const base = Math.min(0.45, 0.30 + floor * 0.05);
+  return Math.min(1.0, base + restCount * 0.25);
+}
+
+function openLongRestModal() {
+  const r = state.run;
+  if (!r || r.mode !== 'explore') return;
+  const currRoom = r.maze.rooms.get(r.maze.currentKey);
+  if (!currRoom || !currRoom.visited || !currRoom.cleared) return;
+  if (r.hp >= r.maxHp && r.mp >= r.maxMp) {
+    setLog('Sua Vida e Mana ja estao 100% cheias!');
+    return;
+  }
+
+  const restCount = r.floorLongRests || 0;
+  const chance = getLongRestAmbushChance(r.floor, restCount);
+  const pct = Math.round(chance * 100);
+  const roomName = currRoom.isBossAntechamber ? 'Fogueira do Chefe' : ROOM_META[currRoom.type].label;
+  const dangerWarn = restCount >= 1
+    ? `<p style="color:#ff94a8"><strong>Tensao Alta (${restCount + 1}o descanso neste andar):</strong> se emboscado, Perseguidores Furiosos (+20% a +25% ATQ${r.floor >= 2 ? ' em dupla' : ''}) atacam voce!</p>`
+    : '';
+
+  openModal(
+    `Descanso Longo #${restCount + 1} (${roomName})`,
+    `<p>Voce pode acampar nesta sala ja visitada para restaurar <strong>100% da Vida (${r.maxHp} HP)</strong> e <strong>100% da Mana (${r.maxMp} MP)</strong>.</p>
+     <div class="choice-card" style="border-color:#f06e82">
+       <strong>Risco de Emboscada: ${pct}% (sobe +25% a cada descanso no andar)</strong>
+       <p>Inimigos de emboscada <strong>nao concedem XP, Ouro, Almas ou Itens</strong>. (Fogueiras oferecem descanso 100% seguro.)</p>
+       ${dangerWarn}
+     </div>`,
+    [
+      {
+        label: `Descansar (100% HP/MP | ${pct}% Emboscada)`,
+        cls: restCount >= 1 ? 'btn-primary' : 'btn-hp',
+        onClick: () => executeLongRest(currRoom, chance),
+      },
+      { label: 'Cancelar', cls: 'btn-secondary', onClick: closeModal },
+    ]
+  );
+}
+
+function executeLongRest(room, ambushChance) {
+  const r = state.run;
+  closeModal();
+  r.floorLongRests = (r.floorLongRests || 0) + 1;
+  r.hp = r.maxHp;
+  r.mp = r.maxMp;
+  const hPt = getHeroPoint();
+  playHeroAnim('cast', 22);
+  vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+  vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
+  addFloaterAt('100% HP/MP', '#66e693', hPt.x, hPt.y, true);
+
+  if (Math.random() < ambushChance) {
+    startCombat(room, 'ambush');
+  } else {
+    sfx.heal();
+    const nextPct = Math.round(getLongRestAmbushChance(r.floor, r.floorLongRests) * 100);
+    setLog(`Descanso longo #${r.floorLongRests} concluido! 100% HP/MP restaurados (proximo risco neste andar: ${nextPct}%).`);
+    updateGameUI();
+  }
+}
+
+// ==========================================
+// CONSUMIVEIS UNIFICADOS (1 POR TURNO EM COMBATE COMO ACAO LIVRE) E REVIVE
+// ==========================================
+function useConsumableByIndex(idx, inCombat = false) {
+  const r = state.run;
+  if (!r || !r.backpack[idx]) return;
+  if (inCombat && (r.mode !== 'combat' || r.turnLock || r.usedItemThisTurn)) return;
+
+  const item = r.backpack[idx];
+  const k = item.itemKind;
+  if (!inCombat && !OUT_OF_COMBAT_USABLE.has(k)) return;
+  if ((k === 'potion_hp' || k === 'potion_hp_major') && r.hp >= r.maxHp) return;
+  if (k === 'potion_mp' && r.mp >= r.maxMp) return;
+  if (k === 'potion_elixir' && r.hp >= r.maxHp && r.mp >= r.maxMp && !Object.values(r.heroDebuffs).some((v) => v > 0)) return;
+
+  r.backpack.splice(idx, 1);
+  const eff = getEffectiveStats(r);
+  const hPt = getHeroPoint();
+  const freeSuffix = inCombat ? ' Acao livre (1/turno): voce ainda pode atacar!' : '';
+
+  if (inCombat) {
+    r.usedItemThisTurn = true;
+    r.pkmnSubmenu = 'root';
+  }
+
+  // 1. Pocoes de Cura e Mana
+  if (k === 'potion_hp' || k === 'potion_hp_major') {
+    const pct = k === 'potion_hp_major' ? 0.65 : 0.35;
+    const heal = Math.round(r.maxHp * pct);
+    r.hp = Math.min(r.maxHp, r.hp + heal);
+    playHeroAnim('cast', 18); vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    pulseUi('pkmn-hero-plate', 'ui-heal-pulse'); sfx.heal();
+    addFloaterAt(`+${heal} HP`, '#47b865', hPt.x, hPt.y, k === 'potion_hp_major');
+    setLog(`Usou ${item.name} (+${heal} HP)!${freeSuffix}`);
+    updateGameUI();
+    return;
+  }
+
+  if (k === 'potion_elixir') {
+    const heal = r.maxHp - r.hp;
+    const mpGain = Math.round(r.maxMp * 0.5);
+    r.hp = r.maxHp;
+    r.mp = Math.min(r.maxMp, r.mp + mpGain);
+    r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    playHeroAnim('cast', 24);
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
+    pulseUi('pkmn-hero-plate', 'ui-heal-pulse'); sfx.holy();
+    addFloaterAt('ELIXIR 100%!', '#f7d547', hPt.x, hPt.y, true);
+    setLog(`Usou Elixir Supremo (+${heal} HP, +${mpGain} MP e purificou)!${freeSuffix}`);
+    updateGameUI();
+    return;
+  }
+
+  if (k === 'potion_mp') {
+    const gain = Math.round(r.maxMp * 0.5);
+    r.mp = Math.min(r.maxMp, r.mp + gain);
+    playHeroAnim('cast', 18); vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y); sfx.mana();
+    addFloaterAt(`+${gain} MP`, '#4fd1e8', hPt.x, hPt.y);
+    setLog(`Usou Pocao de Mana (+${gain} MP)!${freeSuffix}`);
+    updateGameUI();
+    return;
+  }
+
+  // 2. Pocao de Armadura (Barreira forte + DEF extra ate o fim da luta)
+  if (k === 'potion_armor') {
+    const sh = Math.round((22 + r.floor * 8) * (1 + eff.healPower));
+    const defGain = 3 + r.floor;
+    r.shield += sh;
+    r.combatArmorBonus = (r.combatArmorBonus || 0) + defGain;
+    playHeroAnim('cast', 20);
+    vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.shield();
+    addFloaterAt(`+${sh} ESC / +${defGain} DEF`, '#a9bede', hPt.x, hPt.y, true);
+    setLog(`Usou Pocao de Armadura (+${sh} Barreira e +${defGain} DEF nesta luta)!${freeSuffix}`);
+    updateGameUI();
+    return;
+  }
+
+  // 3. Pocoes Ofensivas (Fogo, Agua/Gelo, Veneno, Maldito, Bomba)
+  if (['potion_fire', 'potion_water', 'potion_poison', 'potion_cursed', 'bomb'].includes(k)) {
+    const cfgMap = {
+      potion_fire: { atkType: 'fire', targetMode: 'multi2', base: 24 + r.floor * 11, vfx: 'fire', sfx: () => sfx.fire(), deb: (e) => { e.burn = Math.max(e.burn, 3); }, tag: 'Queimadura' },
+      potion_water: { atkType: 'water', targetMode: 'multi2', base: 22 + r.floor * 10, vfx: 'ice', sfx: () => sfx.ice(), deb: (e) => { e.chill = Math.max(e.chill, 2); }, tag: 'Congelamento' },
+      potion_poison: { atkType: 'poison', targetMode: 'all', base: 18 + r.floor * 9, vfx: 'poison', sfx: () => sfx.poison(), deb: (e) => { e.poison = Math.max(e.poison, 3); }, tag: 'Veneno' },
+      potion_cursed: { atkType: 'cursed', targetMode: 'multi2', base: 23 + r.floor * 11, vfx: 'shadow_combo', sfx: () => sfx.magic(), deb: (e) => { e.poison = Math.max(e.poison, 2); e.bleed = Math.max(e.bleed, 2); e.chill = Math.max(e.chill, 2); }, tag: 'Ven/Sang/Gelo' },
+      bomb: { atkType: 'fire', targetMode: 'all', base: 28 + r.floor * 12, vfx: 'fire', sfx: () => sfx.fire(), deb: (e) => { e.burn = Math.max(e.burn, 2); }, tag: 'Queimadura' },
+    };
+    const cfg = cfgMap[k];
+    const targets = getTargetEnemyIndices(cfg.targetMode);
+    playHeroAnim('attack', 20);
+    let total = 0;
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      const tm = getTypeMultiplier(cfg.atkType, e.types);
+      const dmg = dealDamageToEnemy(e, Math.round(cfg.base * tm.mult));
+      total += dmg;
+      if (e.hp > 0) cfg.deb(e);
+      playEnemyAnim(tIdx, 'hurt', 22);
+      vfx.spawnEffect(cfg.vfx, hPt.x, hPt.y, ePt.x, ePt.y);
+      pulseUi(`enemy-card-${tIdx}`, 'ui-hit-pulse');
+      const rel = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      addFloaterAt(`-${dmg}${rel}`, tm.relation === 'super' ? '#7dff9b' : '#f08c2e', ePt.x, ePt.y, true);
+    });
+    vfx.addTrauma(0.5); vfx.addHitStop(3); cfg.sfx();
+    ensureValidTarget();
+    if (getLivingEnemyIndices().length === 0) {
+      r.turnLock = true;
+      setLog(`${item.name} derrotou os inimigos (${total} dano)!`);
+      updateGameUI();
+      setTimeout(() => winCombat(), 400);
+    } else {
+      setLog(`${item.name} atingiu ${targets.length} alvo(s) (${total} dano + ${cfg.tag})!${freeSuffix}`);
+      updateGameUI();
+    }
+    return;
+  }
+
+  // 4. Pergaminho de Magia de Qualquer Classe (0 MP, acao livre)
+  if (k === 'spell_scroll') {
+    const sp = item.scrollSpell || SCROLL_SPELL_POOL[0];
+    const targets = getTargetEnemyIndices(sp.targetMode || 'all');
+    const spellPower = Math.max(eff.atk, 10 + r.floor * 5);
+    playHeroAnim('cast', 24);
+    let total = 0;
+    let stunned = 0;
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      const tm = getTypeMultiplier(sp.attackType, e.types);
+      const defCut = sp.fullPierce ? 0 : e.def * 0.5;
+      const raw = Math.max(4, Math.round(spellPower * sp.mult * tm.mult - defCut));
+      const dmg = dealDamageToEnemy(e, raw);
+      total += dmg;
+      if (e.hp > 0) {
+        if (sp.burn) e.burn = Math.max(e.burn, sp.burn);
+        if (sp.chill) e.chill = Math.max(e.chill, sp.chill);
+        if (sp.poison) e.poison = Math.max(e.poison, sp.poison);
+        if (sp.stunChance && Math.random() < sp.stunChance) { e.stun = 1; stunned += 1; addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 16, true); }
+      }
+      playEnemyAnim(tIdx, 'hurt', 22);
+      vfx.spawnEffect(getVfxForType(sp.attackType, 'prismatic'), hPt.x, hPt.y, ePt.x, ePt.y);
+      pulseUi(`enemy-card-${tIdx}`, 'ui-hit-pulse');
+      const rel = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      addFloaterAt(`-${dmg}${rel}`, '#8ae8ff', ePt.x, ePt.y, true);
+    });
+    if (sp.healPct) {
+      const hl = healHero(r.maxHp * sp.healPct);
+      addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y);
+    }
+    if (sp.cleanse) r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    vfx.addTrauma(0.55); vfx.addHitStop(4); sfx.magic();
+    ensureValidTarget();
+    if (getLivingEnemyIndices().length === 0) {
+      r.turnLock = true;
+      setLog(`Pergaminho [${sp.name}] derrotou os inimigos (${total} dano)!`);
+      updateGameUI();
+      setTimeout(() => winCombat(), 400);
+    } else {
+      setLog(`Pergaminho [${sp.name} - ${sp.className}]: ${total} dano em ${targets.length}${stunned > 0 ? `, ${stunned} STUN` : ''}!${freeSuffix}`);
+      updateGameUI();
+    }
+    return;
+  }
+
+  // 5. Pergaminho de Invocacao de Criatura (otimo para classes nao invocadoras!)
+  if (k === 'creature_scroll') {
+    playHeroAnim('cast', 22);
+    const sm = summonCustomCreature(item.creatureKind || 'wolf');
+    sfx.summon();
+    addFloaterAt(`${sm.name}!`, '#7dff9b', hPt.x, hPt.y, true);
+    setLog(`Pergaminho invocou ${sm.name} (${sm.hp} HP, ${COMBAT_TYPES[sm.element].name})!${freeSuffix}`);
+    updateGameUI();
+    return;
+  }
+
+  // 6. Pergaminho Elemental
+  if (k === 'summon_scroll') {
+    const elements = ['fire', 'water', 'earth', 'lightning'];
+    const el = elements[Math.floor(Math.random() * elements.length)];
+    playHeroAnim('cast', 22);
+    const sm = summonElementalFor(el);
+    sfx.summon();
+    addFloaterAt(`${sm.name}!`, '#4fd1e8', hPt.x, hPt.y, true);
+    setLog(`Pergaminho Elemental invocou ${sm.name} (${sm.hp} HP)!${freeSuffix}`);
+    updateGameUI();
+  }
+}
+
+function handleHeroDeath() {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  const hPt = getHeroPoint();
+
+  if (eff.skeletonRevive && !r.skeletonReviveUsed) {
+    r.skeletonReviveUsed = true;
+    r.hp = Math.round(r.maxHp * 0.3); r.turnLock = false;
+    sfx.levelUp(); addFloaterAt('ESQUELETO!', '#d4c4ff', hPt.x, hPt.y, true);
+    setLog('Conjunto Esqueleto ativou! Voce reviveu com 30% de Vida!');
+    updateGameUI();
+    return;
+  }
+
+  if (r.autoRevivesLeft > 0) {
+    r.autoRevivesLeft -= 1;
+    r.hp = Math.round(r.maxHp * 0.45); r.mp = Math.round(r.maxMp * 0.5); r.turnLock = false;
+    sfx.levelUp(); addFloaterAt('FENIX!', '#f7d547', hPt.x, hPt.y, true);
+    setLog('Coracao de Fenix reviveu voce com 45% HP!');
+    updateGameUI();
+    return;
+  }
+
+  sfx.defeat();
+  const actions = [];
+  if (!r.adReviveUsedThisFloor) {
+    actions.push({
+      label: 'Reviver com 1/3 da Vida (Propaganda Normal)',
+      cls: 'btn-primary',
+      onClick: async () => {
+        closeModal();
+        const ok = await ads.showRewarded('Reviver com 1/3 da Vida (33% HP)');
+        if (ok) {
+          r.adReviveUsedThisFloor = true;
+          r.hp = Math.max(1, Math.round(r.maxHp / 3));
+          r.mp = Math.round(r.maxMp * 0.4);
+          r.turnLock = false;
+          sfx.heal();
+          setLog('Voce reviveu com 1/3 da Vida!');
+          updateGameUI();
+        }
+      },
+    });
+    actions.push({
+      label: 'Reviver com 2/3 da Vida + Purifica (Mega Propaganda)',
+      cls: 'btn-gold',
+      onClick: async () => {
+        closeModal();
+        const ok = await ads.showMegaRewarded('Reviver com 2/3 da Vida (67% HP) + Purificar');
+        if (ok) {
+          r.adReviveUsedThisFloor = true;
+          r.hp = Math.max(1, Math.round((r.maxHp * 2) / 3));
+          r.mp = Math.round(r.maxMp * 0.7);
+          r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+          r.turnLock = false;
+          sfx.holy();
+          setLog('Mega Propaganda! Voce voltou com 2/3 da Vida e purificado!');
+          updateGameUI();
+        }
+      },
+    });
+  }
+  actions.push({
+    label: `Dobrar Almas (+${r.soulsEarned * 2}) com Propaganda`,
+    cls: 'btn-secondary',
+    onClick: async () => {
+      closeModal();
+      const ok = await ads.showRewarded(`Dobrar Almas (+${r.soulsEarned * 2})`);
+      finishRun(ok ? r.soulsEarned * 2 : r.soulsEarned);
+    },
+  });
+  actions.push({
+    label: `Voltar a Taverna (+${r.soulsEarned} Almas)`,
+    cls: 'btn-secondary',
+    onClick: async () => {
+      closeModal();
+      await ads.maybeShowInterstitial();
+      finishRun(r.soulsEarned);
+    },
+  });
+
+  openModal(
+    'Voce Caiu na Masmorra',
+    `<p>Classe: <strong>${getHeroDisplayName()} (Nv.${r.level})</strong> | Andar ${r.floor}</p>
+     <p>Almas Eternas coletadas: <strong>+${r.soulsEarned}</strong></p>`,
+    actions
+  );
+}
+
+function finishRun(soulsGain) {
+  state.meta.souls += soulsGain;
+  writeSave(state.meta);
+  state.run = null;
+  showScreen('menu');
+  renderMenu();
+}
+
+// ==========================================
+// ATUALIZACAO DE HUD, MULTI-PLACAS, EVOCACOES E TOOLTIPS
+// ==========================================
+function getBarClass(pct) {
+  if (pct <= 25) return 'low';
+  if (pct <= 55) return 'mid';
+  return '';
+}
+
+function setPkmnBar(el, pct) {
+  el.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  el.classList.remove('mid', 'low');
+  const cls = getBarClass(pct);
+  if (cls) el.classList.add(cls);
+}
+
+function updateGameUI() {
+  const r = state.run;
+  if (!r) return;
+  const eff = getEffectiveStats(r);
+
+  const activeHeroSprite = r.beastTurns > 0 ? 'beast_form' : r.heroSprite;
+  const pCtx = $('hud-portrait').getContext('2d');
+  pCtx.imageSmoothingEnabled = false;
+  pCtx.clearRect(0, 0, 64, 64);
+  pCtx.drawImage(getSpriteCanvas(activeHeroSprite), 0, 0);
+
+  $('hud-class').textContent = getHeroDisplayName();
+  const branchTag = r.cls.isPeasant
+    ? `Oficios ${r.level}/20`
+    : (r.prestigeId ? 'Prestigio' : (Object.keys(r.branchChoices || {}).length > 0 ? 'Trilha Livre' : 'Base'));
+  $('hud-branch').textContent = branchTag;
+  $('hud-lvl').textContent = `Nv.${r.level}`;
+  $('hud-floor').textContent = `Andar ${r.floor}`;
+  $('hud-gold').textContent = r.gold;
+  $('btn-sound-game').textContent = sfx.enabled ? 'SOM' : 'MUDO';
+  if ($('cnt-bag-main')) $('cnt-bag-main').textContent = `${r.backpack.length}/${MAX_BACKPACK}`;
+
+  $('bar-hp').style.width = `${Math.max(0, (r.hp / r.maxHp) * 100)}%`;
+  $('txt-hp').textContent = `${r.hp}/${r.maxHp}`;
+  $('bar-mp').style.width = `${Math.max(0, (r.mp / r.maxMp) * 100)}%`;
+  $('txt-mp').textContent = `${r.mp}/${r.maxMp}`;
+  $('bar-xp').style.width = `${Math.max(0, (r.xp / r.xpNext) * 100)}%`;
+  $('txt-xp').textContent = `${r.xp}/${r.xpNext}`;
+
+  const isCombat = r.mode === 'combat';
+  $('room-banner').classList.toggle('hidden', isCombat);
+  $('enemy-plates-wrap').classList.toggle('hidden', !isCombat);
+  $('pkmn-hero-plate').classList.toggle('hidden', !isCombat);
+
+  $('panel-explore').classList.toggle('hidden', r.mode !== 'explore');
+  $('panel-combat').classList.toggle('hidden', !isCombat);
+  $('panel-event').classList.toggle('hidden', r.mode !== 'event');
+
+  const currRoom = r.maze.rooms.get(r.maze.currentKey);
+  if (!isCombat) {
+    const meta = ROOM_META[currRoom.type];
+    const lbl = currRoom.isBossAntechamber ? 'Fogueira do Chefe' : meta.label;
+    $('room-banner').textContent = `${lbl} (${currRoom.x + 1},${currRoom.y + 1})`;
+    $('floor-theme-name').textContent = getTheme(r.floor).name;
+  }
+
+  if (r.mode === 'explore') {
+    renderMinimap();
+    document.querySelectorAll('.dpad-btn').forEach((btn) => {
+      btn.disabled = !currRoom.exits[btn.dataset.dir];
+    });
+    const lrBtn = $('btn-long-rest');
+    if (lrBtn) {
+      const canRest = Boolean(currRoom && currRoom.visited && currRoom.cleared);
+      const needsRest = r.hp < r.maxHp || r.mp < r.maxMp;
+      const riskPct = Math.round(getLongRestAmbushChance(r.floor, r.floorLongRests || 0) * 100);
+      lrBtn.disabled = !canRest || !needsRest;
+      lrBtn.textContent = needsRest ? `Descanso (${riskPct}%)` : 'HP/MP Cheios';
+    }
+  } else if (isCombat && r.enemies.length > 0) {
+    ensureValidTarget();
+
+    // Placas clicaveis dos 1 a 3 inimigos
+    const wrap = $('enemy-plates-wrap');
+    wrap.classList.remove('multi-2', 'multi-3');
+    if (r.enemies.length === 2) wrap.classList.add('multi-2');
+    else if (r.enemies.length >= 3) wrap.classList.add('multi-3');
+    const compactCls = r.enemies.length > 1 ? 'compact' : '';
+    wrap.innerHTML = r.enemies.map((e, idx) => {
+      const dead = e.hp <= 0;
+      const selected = !dead && idx === r.selectedEnemyIdx;
+      const pct = Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100));
+      const typesHtml = (e.types || ['neutral']).map((t) => renderTypeBadge(t)).join('');
+      const ePoisonDmg = Math.round((6 + r.floor * 2) * (1 + (r.passives.poisonPower || 0)));
+      const eBurnDmg = Math.round((6 + r.floor * 2) * (1 + (r.passives.burnPower || 0)));
+      const eBleedDmg = Math.round((7 + r.floor * 2) * (1 + (r.passives.bleedPower || 0)));
+      const st = [];
+      if (e.shield > 0) st.push(renderStatusBadge('shield', `ESC ${e.shield}`, `Absorve ate ${e.shield} de dano direto.`));
+      if (e.poison > 0) st.push(renderStatusBadge('poison', `VEN ${e.poison}`, `Tira ${ePoisonDmg} HP/turno por ${e.poison}t${r.flags.has('rg_corrosive') ? ' e -35% DEF' : ''}.`));
+      if (e.bleed > 0) st.push(renderStatusBadge('bleed', `SANG ${e.bleed}`, `Tira ${eBleedDmg} HP/turno por ${e.bleed}t.`));
+      if (e.burn > 0) st.push(renderStatusBadge('burn', `QUEIM ${e.burn}`, `Tira ${eBurnDmg} HP/turno por ${e.burn}t.`));
+      if (e.chill > 0) st.push(renderStatusBadge('chill', `GELO ${e.chill}`, `Reduz Ataque inimigo em -25% por ${e.chill}t.`));
+      if (e.stun > 0) st.push(renderStatusBadge('stun', 'STUN', 'Bloqueia 100% da acao no proximo turno.'));
+      if (e.furyStacks > 0) st.push(renderStatusBadge('fury', `FUR +${e.furyStacks}`, `Buff fixo de +${e.furyStacks} ATQ nesta luta.`));
+
+      return `
+        <div id="enemy-card-${idx}" class="pkmn-plate enemy-card ${compactCls} ${selected ? 'selected-target' : ''} ${dead ? 'dead' : ''}" data-enemy-idx="${idx}">
+          <div class="pkmn-row">
+            <span class="pkmn-name">${selected ? '▶ ' : ''}${e.name}</span>
+            <div class="type-pills">
+              ${typesHtml}
+              ${e.isElite ? '<span class="elite-tag tt-trigger" data-tt-kind="status" data-tt-key="elite">EL</span>' : ''}
+            </div>
+          </div>
+          <div class="pkmn-hp-wrap">
+            <span class="pkmn-hp-lbl">HP</span>
+            <div class="pkmn-track"><div class="pkmn-fill ${getBarClass(pct)}" style="width:${pct}%"></div></div>
+          </div>
+          <div class="pkmn-meta-row">
+            <span class="pkmn-sub">${dead ? 'DERROTADO' : `${e.hp}/${e.maxHp}`}</span>
+            <div class="status-pills">${st.join('')}</div>
+          </div>
+          ${!dead && e.intent ? `<div class="intent-bar ${e.intent.cls || ''}">${e.intent.label}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    wrap.querySelectorAll('.enemy-card').forEach((card) => {
+      card.addEventListener('click', (ev) => {
+        if (ev.target.closest('.tt-trigger')) return;
+        selectTarget(Number(card.dataset.enemyIdx));
+      });
+    });
+
+    // Placa do Heroi + Tipos Defensivos + Status + Ate 2 Evocacoes com barra de vida
+    $('pkmn-h-name').textContent = getHeroDisplayName();
+    $('pkmn-h-types').innerHTML = eff.playerTypes.map((t) => renderTypeBadge(t)).join('');
+    $('pkmn-h-lvl').textContent = `Nv.${r.level}`;
+    setPkmnBar($('pkmn-h-hpbar'), (r.hp / r.maxHp) * 100);
+    $('pkmn-h-hptxt').textContent = `${r.hp}/${r.maxHp}`;
+    $('pkmn-h-mptxt').textContent = `MP ${r.mp}/${r.maxMp}`;
+
+    const hStatus = [];
+    const hCounterDmg = Math.round(eff.atk * 0.75);
+    if (r.shield > 0) hStatus.push(renderStatusBadge('shield', `ESC ${r.shield}`, `Absorve ate ${r.shield} de dano antes da Vida.`));
+    if (r.combatArmorBonus > 0) hStatus.push(renderStatusBadge('armorBuff', `ARM +${r.combatArmorBonus}`, `Buff de Pocao de Armadura: +${r.combatArmorBonus} DEF ate o fim da luta.`));
+    if (r.illusions > 0) hStatus.push(renderStatusBadge('illusion', `ILUS x${r.illusions}`, `Anula 100% do proximo golpe e devolve ~${hCounterDmg} dano de Raio (${r.illusions} carga(s)).`));
+    if (r.beastTurns > 0) hStatus.push(renderStatusBadge('beast', `FERA ${r.beastTurns}t`, `Buff: +45% ATQ e +4 DEF fixa por ${r.beastTurns}t.`));
+    if (r.prestigeId === 'hunter') hStatus.push(renderStatusBadge('ammo', `MUN ${COMBAT_TYPES[r.hunterAmmo || 'fire'].short}`, `Disparos convertidos para ${COMBAT_TYPES[r.hunterAmmo || 'fire'].name} (1,5x/0,5x).`));
+    if (r.heroDebuffs.poison > 0) hStatus.push(renderStatusBadge('poison', `VEN ${r.heroDebuffs.poison}`, `Tira ${5 + r.floor} HP/turno por ${r.heroDebuffs.poison}t.`));
+    if (r.heroDebuffs.burn > 0) hStatus.push(renderStatusBadge('burn', `QUEIM ${r.heroDebuffs.burn}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.burn}t.`));
+    if (r.heroDebuffs.bleed > 0) hStatus.push(renderStatusBadge('bleed', `SANG ${r.heroDebuffs.bleed}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.bleed}t.`));
+    if (r.heroDebuffs.chill > 0) hStatus.push(renderStatusBadge('chill', `GELO ${r.heroDebuffs.chill}`, `Reduz seu Ataque em -20% por ${r.heroDebuffs.chill}t.`));
+    $('pkmn-h-status').innerHTML = hStatus.join('');
+
+    const smBar = $('pkmn-summons-bar');
+    if (r.summons.length > 0) {
+      smBar.classList.remove('hidden');
+      smBar.innerHTML = r.summons.map((sm) => {
+        const pct = Math.max(0, Math.min(100, (sm.hp / sm.maxHp) * 100));
+        const tName = COMBAT_TYPES[sm.element].name;
+        const detail = `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Ataca automaticamente todo turno e tem chance de receber golpes no seu lugar.`;
+        return `<div class="summon-chip tt-trigger" data-tt-kind="summon" data-tt-title="${sm.name}" data-tt-detail="${detail}">
+          <span class="summon-chip-name">${sm.name.split(' ')[0]}</span>
+          <div class="summon-hp-track"><div class="summon-hp-fill" style="width:${pct}%"></div></div>
+          <span class="summon-chip-hp">${sm.hp}/${sm.maxHp}</span>
+        </div>`;
+      }).join('');
+    } else {
+      smBar.classList.add('hidden');
+      smBar.innerHTML = '';
+    }
+
+    $('pkmn-root-menu').classList.toggle('hidden', r.pkmnSubmenu !== 'root');
+    $('pkmn-moves-menu').classList.toggle('hidden', r.pkmnSubmenu !== 'moves');
+    $('pkmn-bag-menu').classList.toggle('hidden', r.pkmnSubmenu !== 'bag');
+
+    const hintEl = $('bag-turn-hint');
+    if (hintEl) {
+      hintEl.classList.toggle('used', r.usedItemThisTurn);
+      hintEl.textContent = r.usedItemThisTurn
+        ? 'Limite de 1 item neste turno atingido! Volte e use LUTAR.'
+        : 'Acao livre: use ate 1 item por turno sem perder seu ataque!';
+    }
+
+    if (r.pkmnSubmenu === 'bag') {
+      const bagGrid = $('combat-bag-grid');
+      bagGrid.innerHTML = '';
+      const groups = new Map();
+      r.backpack.forEach((it, idx) => {
+        if (!it || it.itemKind === 'equip' || it.itemKind === 'crystal') return;
+        const gKey = `${it.itemKind}:${it.scrollSpell ? it.scrollSpell.id : (it.creatureKind || '')}`;
+        if (!groups.has(gKey)) groups.set(gKey, { item: it, idx, count: 1 });
+        else groups.get(gKey).count += 1;
+      });
+
+      if (groups.size === 0) {
+        bagGrid.innerHTML = '<div class="bag-empty">Sem pocoes ou pergaminhos na mochila.</div>';
+      } else {
+        const itemBlocked = r.turnLock || r.usedItemThisTurn;
+        const btnClsMap = {
+          potion_hp: 'btn-hp',
+          potion_hp_major: 'btn-hp',
+          potion_elixir: 'btn-hp',
+          potion_mp: 'btn-mp',
+          potion_armor: 'btn-armor',
+          potion_fire: 'btn-gold',
+          potion_water: 'btn-mp',
+          potion_poison: 'btn-hp',
+          potion_cursed: 'btn-primary',
+          bomb: 'btn-gold',
+          spell_scroll: 'btn-primary',
+          creature_scroll: 'btn-primary',
+          summon_scroll: 'btn-primary',
+        };
+        groups.forEach(({ item, idx, count }) => {
+          const k = item.itemKind;
+          const uselessNow = ((k === 'potion_hp' || k === 'potion_hp_major') && r.hp >= r.maxHp)
+            || (k === 'potion_mp' && r.mp >= r.maxMp)
+            || (k === 'potion_elixir' && r.hp >= r.maxHp && r.mp >= r.maxMp && !Object.values(r.heroDebuffs).some((v) => v > 0));
+          const btn = document.createElement('button');
+          btn.className = `btn bag-item-btn ${btnClsMap[k] || 'btn-secondary'}`;
+          btn.disabled = itemBlocked || uselessNow;
+          btn.innerHTML = `
+            ${itemIconImg(item.icon)}
+            <div class="bag-item-meta">
+              <div class="bag-item-title"><span>${item.name}</span><span class="bag-item-cnt">x${count}</span></div>
+              <div class="bag-item-sub">${item.attackType ? `${renderTypeBadge(item.attackType)} ` : ''}${item.desc}</div>
+            </div>
+          `;
+          btn.addEventListener('click', () => useConsumableByIndex(idx, true));
+          bagGrid.appendChild(btn);
+        });
+      }
+    }
+
+    if (r.pkmnSubmenu === 'moves') {
+      const grid = $('skills-grid');
+      grid.innerHTML = '';
+      r.skills.forEach((sk) => {
+        const cost = getEffectiveMpCost(sk);
+        const skType = getSkillAttackType(sk, eff);
+        const tMode = sk.targetMode || 'single';
+        const isAoe = tMode === 'multi2' || tMode === 'all';
+        const btn = document.createElement('button');
+        btn.className = 'skill-btn';
+        btn.disabled = r.turnLock || r.mp < cost;
+        btn.innerHTML = `
+          <div class="skill-head">
+            <span>${sk.name}</span>
+            <span class="skill-mp">${cost > 0 ? `${cost} MP` : '0 MP'}</span>
+          </div>
+          <div class="skill-tags-row">
+            ${renderTypeBadge(skType)}
+            <span class="skill-target-tag ${isAoe ? 'aoe' : ''}">${TARGET_LABELS[tMode] || '1 Alvo'}</span>
+            ${sk.modTag ? `<span class="skill-mod-tag">[${sk.modTag}]</span>` : ''}
+          </div>
+          <div class="skill-sub">${sk.desc}</div>
+        `;
+        btn.addEventListener('click', () => executeSkill(sk, false));
+        grid.appendChild(btn);
+      });
+
+      const ultBtn = $('btn-ultimate');
+      if (r.ultimate) {
+        ultBtn.classList.remove('hidden');
+        ultBtn.disabled = r.turnLock || r.ultCd > 0 || r.mp < r.ultimate.mp;
+        ultBtn.textContent = r.ultCd > 0
+          ? `ULT: ${r.ultimate.name} (Recarga ${r.ultCd}t)`
+          : `★ ULTIMATE: ${r.ultimate.name} (${r.ultimate.mp} MP)`;
+      } else {
+        ultBtn.classList.add('hidden');
+      }
+    }
+  }
+}
+
+// Icones pixel-art estilo The Binding of Isaac para o minimapa
+const ISAAC_ICON_PALETTE = {
+  K: '#09090c',
+  W: '#f0ecec',
+  L: '#b8b4bc',
+  Y: '#f7d547',
+  G: '#c98a18',
+  O: '#ff8c24',
+  R: '#e0313d',
+  D: '#666b7a',
+  S: '#adb4c4',
+  P: '#cf7dff',
+  M: '#7a35ad',
+  C: '#5ce1ff',
+  B: '#266cc4',
+  U: '#7a4b24',
+};
+
+const ISAAC_ROOM_ICONS = {
+  boss: [
+    '..KKKKK..',
+    '.KWWWWWK.',
+    'KWKWKWKWK',
+    'KWWWWWWWK',
+    '.KWWWWWK.',
+    '..KWKWK..',
+    '..KKKKK..',
+  ],
+  treasure: [
+    '.K..K..K.',
+    'KYKKYKKYK',
+    'KYYGYYGYK',
+    'KYYYYYYYK',
+    '.KGGGGGK.',
+    '..KKKKK..',
+  ],
+  merchant: [
+    '..KKK..',
+    '.KYYYK.',
+    'KYGYGYK',
+    'KYGYGYK',
+    'KYGYGYK',
+    '.KGGGK.',
+    '..KKK..',
+  ],
+  riddle: [
+    '.KKKKK.',
+    'KWWWWWK',
+    'KWKKKWW',
+    '.KKKWWK',
+    '..KWWK.',
+    '..KKKK.',
+    '..KWWK.',
+    '..KKKK.',
+  ],
+  rest: [
+    '...K...',
+    '..KOK..',
+    '.KOYOK.',
+    'KROYYOK',
+    'KROYYRK',
+    '.KRORK.',
+    '.KUUUK.',
+    '..KKK..',
+  ],
+  blacksmith: [
+    '.KKKKKKK.',
+    'KSSSSSSSK',
+    'KKSSSSSKK',
+    '..KSSSK..',
+    '.KDDDDDK.',
+    'KDDDDDDDK',
+    'KKKKKKKKK',
+  ],
+  enchanter: [
+    '...K...',
+    '..KPK..',
+    '.KPWPK.',
+    'KPPWPPK',
+    'KPPMPPK',
+    '.KPMMK.',
+    '..KMK..',
+    '...K...',
+  ],
+  elite: [
+    'K.KKKKK.K',
+    'KKRRRRRKK',
+    'KRKRKRKRK',
+    'KRRRRRRRK',
+    '.KRRRRRK.',
+    '..KRKRK..',
+    '..KKKKK..',
+  ],
+  altar: [
+    '.KKK.KKK.',
+    'KRWRKRRRK',
+    'KRRRRRRRK',
+    '.KRRRRRK.',
+    '..KRRRK..',
+    '...KRK...',
+    '....K....',
+  ],
+  trap: [
+    '.K..K..K.',
+    'KRKKRKKRK',
+    'KSSKSSKSK',
+    'KDDDDDDDK',
+    'KKKKKKKKK',
+  ],
+  fountain: [
+    '...K...',
+    '..KCK..',
+    '.KCWCK.',
+    'KCCWCCK',
+    'KCCBCCK',
+    '.KBBBK.',
+    '..KKK..',
+  ],
+};
+
+function drawIsaacIcon(ctx, iconKey, cx, cy) {
+  const mat = ISAAC_ROOM_ICONS[iconKey];
+  if (!mat) return;
+  const px = 2;
+  const h = mat.length;
+  const w = mat[0].length;
+  const x0 = Math.round(cx - (w * px) / 2);
+  const y0 = Math.round(cy - (h * px) / 2);
+  for (let r = 0; r < h; r++) {
+    const row = mat[r];
+    for (let c = 0; c < w; c++) {
+      const ch = row[c];
+      const col = ISAAC_ICON_PALETTE[ch];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(x0 + c * px, y0 + r * px, px, px);
+    }
+  }
+}
+
+const minimapLayout = { ox: 7, oy: 7, tileW: 28, tileH: 24 };
+
+function renderMinimap() {
+  const r = state.run;
+  const canvas = $('minimap');
+  if (!canvas || !r || !r.maze) return;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const curr = r.maze.rooms.get(r.maze.currentKey);
+  const canScout = r.floorRevealMap || getEffectiveStats(r).revealAdjacent > 0;
+  const { ox, oy, tileW, tileH } = minimapLayout;
+
+  const discovered = [];
+  for (let y = 0; y < r.maze.size; y++) {
+    for (let x = 0; x < r.maze.size; x++) {
+      const room = r.maze.rooms.get(`${x},${y}`);
+      if (room && room.discovered) discovered.push(room);
+    }
+  }
+
+  // Passo 1: Contorno preto grosso estilo The Binding of Isaac envolvendo o bloco descoberto
+  ctx.fillStyle = '#050508';
+  discovered.forEach((room) => {
+    const rx = ox + room.x * tileW;
+    const ry = oy + room.y * tileH;
+    ctx.fillRect(rx - 3, ry - 3, tileW + 6, tileH + 6);
+  });
+
+  // Passo 2: Preenchimento dos 3 tons classicos de Isaac + chanfro interno 1px
+  discovered.forEach((room) => {
+    const rx = ox + room.x * tileW;
+    const ry = oy + room.y * tileH;
+    const isCurrent = room.key === curr.key;
+    const isBossNextToCamp = curr.isBossAntechamber && room.type === ROOM_TYPES.BOSS;
+    const showBossDark = (room.type === ROOM_TYPES.BOSS) && (room.visited || canScout || isBossNextToCamp);
+
+    let fill = '#363438';
+    let hi = '#48454b';
+    let lo = '#242226';
+    if (isCurrent) {
+      fill = '#d6d0d0';
+      hi = '#f0ecec';
+      lo = '#a8a2a4';
+    } else if (room.visited) {
+      fill = '#6a686d';
+      hi = '#807e84';
+      lo = '#504e53';
+    } else if (showBossDark) {
+      fill = '#2a2629';
+      hi = '#3c363b';
+      lo = '#1a1719';
+    }
+
+    // Divisor preto 1px entre salas adjacentes
+    ctx.fillStyle = '#09090d';
+    ctx.fillRect(rx, ry, tileW, tileH);
+
+    // Miolo da sala
+    ctx.fillStyle = fill;
+    ctx.fillRect(rx + 1, ry + 1, tileW - 2, tileH - 2);
+
+    // Chanfro pixel 1px (topo/esq claro, baixo/dir escuro)
+    ctx.fillStyle = hi;
+    ctx.fillRect(rx + 1, ry + 1, tileW - 2, 1);
+    ctx.fillRect(rx + 1, ry + 1, 1, tileH - 2);
+    ctx.fillStyle = lo;
+    ctx.fillRect(rx + 1, ry + tileH - 2, tileW - 2, 1);
+    ctx.fillRect(rx + tileW - 2, ry + 1, 1, tileH - 2);
+
+    // Destaque sutil na Antecamara do Chefe
+    if (room.isBossAntechamber && room.visited && !isCurrent) {
+      ctx.strokeStyle = '#cf3448';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rx + 1.5, ry + 1.5, tileW - 3, tileH - 3);
+    }
+
+    // Passo 3: Icone pixel-art Isaac apenas em salas reveladas (sem revelar salas adjacentes desconhecidas!)
+    const showContent = room.visited || canScout || isBossNextToCamp;
+    if (showContent && ISAAC_ROOM_ICONS[room.type]) {
+      drawIsaacIcon(ctx, room.type, rx + tileW / 2, ry + tileH / 2);
+    }
+  });
+}
+
+function openModal(title, htmlBody, actions) {
+  hideTooltip();
+  $('modal-title').textContent = title;
+  $('modal-body').innerHTML = htmlBody;
+  const actEl = $('modal-actions');
+  actEl.innerHTML = '';
+  actions.forEach((a) => {
+    const btn = document.createElement('button');
+    btn.className = `btn ${a.cls || 'btn-secondary'}`;
+    btn.textContent = a.label;
+    if (a.disabled) btn.disabled = true;
+    btn.addEventListener('click', a.onClick);
+    actEl.appendChild(btn);
+  });
+  $('modal-overlay').classList.remove('hidden');
+}
+
+function closeModal() {
+  $('modal-overlay').classList.add('hidden');
+}
+
+// ==========================================
+// LOOP DE RENDERIZACAO 60FPS
+// ==========================================
+function tickActorAnim(anim) {
+  if (anim && anim.timer > 0) {
+    anim.timer -= 1;
+    if (anim.timer <= 0) anim.state = 'idle';
+  }
+}
+
+function animationLoop() {
+  const stepped = vfx.update();
+  if (stepped) {
+    state.animTick += 1;
+    tickActorAnim(state.heroAnim);
+    state.enemyAnims.forEach(tickActorAnim);
+    state.summonAnims.forEach(tickActorAnim);
+  }
+
+  if (state.run && screens.game.classList.contains('active')) {
+    const canvas = $('scene-canvas');
+    const currRoom = state.run.maze.rooms.get(state.run.maze.currentKey);
+    const payload = {
+      theme: getTheme(state.run.floor),
+      room: currRoom,
+      heroSprite: state.run.beastTurns > 0 ? 'beast_form' : state.run.heroSprite,
+      entitySprite: state.run.entitySprite,
+      isBoss: state.run.isBoss,
+      enemies: state.run.enemies,
+      selectedEnemyIdx: state.run.selectedEnemyIdx,
+      summons: state.run.summons,
+      illusions: state.run.illusions,
+      heroAnim: state.heroAnim,
+      enemyAnims: state.enemyAnims,
+      summonAnims: state.summonAnims,
+      vfx,
+      lowHp: state.run.hp / state.run.maxHp <= 0.25,
+    };
+    if (state.run.mode === 'combat') drawBattleScene(canvas, payload, state.animTick);
+    else drawExploreScene(canvas, payload, state.animTick);
+  }
+  requestAnimationFrame(animationLoop);
+}
+
+// ==========================================
+// EVENTOS DOM, CLIQUE NO CANVAS PARA ALVO E TOOLTIPS (HOVER + TOQUE)
+// ==========================================
+$('scene-canvas').addEventListener('click', (ev) => {
+  const r = state.run;
+  if (!r || r.mode !== 'combat' || r.enemies.length <= 1) return;
+  const canvas = $('scene-canvas');
+  const rect = canvas.getBoundingClientRect();
+  const cx = ((ev.clientX - rect.left) / rect.width) * canvas.width;
+  const cy = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+
+  for (let i = r.enemies.length - 1; i >= 0; i--) {
+    const e = r.enemies[i];
+    if (!e || e.hp <= 0) continue;
+    const slot = getEnemySlotCoords(r.enemies.length, i);
+    const half = slot.size * 0.5;
+    if (cx >= slot.x - half && cx <= slot.x + half && cy >= slot.y - slot.size && cy <= slot.y + 12) {
+      selectTarget(i);
+      return;
+    }
+  }
+});
+
+// Delegacao global para hover (mouse) e toque/pressionar (mobile) em status, tipos e evocacoes
+const appShell = $('app');
+appShell.addEventListener('pointerover', (ev) => {
+  if (ev.pointerType === 'touch') return;
+  const trigger = ev.target.closest('.tt-trigger');
+  if (trigger) showTooltipFor(trigger);
+});
+appShell.addEventListener('pointerout', (ev) => {
+  if (ev.pointerType === 'touch') return;
+  const trigger = ev.target.closest('.tt-trigger');
+  if (trigger && state.pinnedTooltipEl !== trigger) hideTooltip();
+});
+appShell.addEventListener('click', (ev) => {
+  const trigger = ev.target.closest('.tt-trigger');
+  if (trigger) {
+    ev.stopPropagation();
+    if (state.pinnedTooltipEl === trigger) {
+      hideTooltip();
+    } else {
+      state.pinnedTooltipEl = trigger;
+      showTooltipFor(trigger);
+    }
+    return;
+  }
+  if (state.pinnedTooltipEl) hideTooltip();
+});
+
+$('btn-start-run').addEventListener('click', () => startRun(null));
+$('btn-start-ad-equip').addEventListener('click', async () => {
+  sfx.click();
+  const ok = await ads.showRewarded('Iniciar com Equipamento Aleatorio (Incomum/Raro)');
+  if (ok) {
+    const clsId = state.meta.selectedClassId || 'warrior';
+    const bonusItem = generateEquipment(1, 1, null, clsId);
+    startRun(bonusItem);
+  }
+});
+
+function openFeedbackModal() {
+  const cls = HERO_CLASSES.find((c) => c.id === state.meta.selectedClassId) || HERO_CLASSES[0];
+  const headerInfo = `[Cripta Infinita ${GAME_VERSION} | Recorde: Andar ${state.meta.bestFloor} | Classe: ${cls.name}]`;
+
+  const getBodyText = () => {
+    const raw = ($('fb-text') && $('fb-text').value || '').trim();
+    return `${headerInfo}\n\n${raw || '(Escreva aqui seu comentario, sugestao ou bug encontrado)'}`;
+  };
+
+  openModal(
+    `Enviar Feedback (${GAME_VERSION})`,
+    `<p>Obrigado por testar o Beta de <strong>Cripta Infinita</strong>! Conte o que achou, ideias de balanceamento ou qualquer bug encontrado:</p>
+     <textarea id="fb-text" class="feedback-textarea" placeholder="Ex.: Achei o andar 2 bem equilibrado, mas senti falta de..."></textarea>
+     <div id="fb-status" class="feedback-status"></div>`,
+    [
+      {
+        label: 'Copiar Feedback (p/ WhatsApp)',
+        cls: 'btn-gold',
+        onClick: async () => {
+          const txt = getBodyText();
+          try {
+            await navigator.clipboard.writeText(txt);
+          } catch (_) {
+            const ta = $('fb-text');
+            if (ta) { ta.value = txt; ta.select(); document.execCommand('copy'); }
+          }
+          sfx.treasure();
+          if ($('fb-status')) $('fb-status').textContent = 'Feedback copiado! Agora e so colar no WhatsApp.';
+        },
+      },
+      {
+        label: 'Enviar por E-mail',
+        cls: 'btn-primary',
+        onClick: () => {
+          const subj = encodeURIComponent(`Feedback Cripta Infinita ${GAME_VERSION}`);
+          const body = encodeURIComponent(getBodyText());
+          window.open(`mailto:${FEEDBACK_EMAIL}?subject=${subj}&body=${body}`, '_blank');
+        },
+      },
+      {
+        label: 'Abrir Sugestao no GitHub',
+        cls: 'btn-secondary',
+        onClick: () => {
+          const title = encodeURIComponent(`Feedback Beta ${GAME_VERSION}`);
+          const body = encodeURIComponent(getBodyText());
+          window.open(`${FEEDBACK_REPO}/issues/new?title=${title}&body=${body}`, '_blank', 'noopener');
+        },
+      },
+      { label: 'Fechar', cls: 'btn-secondary', onClick: closeModal },
+    ]
+  );
+}
+
+$('btn-open-forge').addEventListener('click', () => { sfx.click(); showScreen('forge'); renderForge(); });
+$('btn-feedback').addEventListener('click', () => { sfx.click(); openFeedbackModal(); });
+$('btn-forge-back').addEventListener('click', () => { sfx.click(); showScreen('menu'); renderMenu(); });
+$('btn-ad-chest').addEventListener('click', async () => {
+  sfx.click();
+  if (getDailySoulAdsRemaining() <= 0) {
+    renderMenu();
+    return;
+  }
+  const ok = await ads.showRewarded('Bau Dourado: +35 Almas Eternas (limite 3/dia)');
+  if (ok) {
+    state.meta.adSoulDate = getLocalDateKey();
+    state.meta.adSoulCount = (state.meta.adSoulCount || 0) + 1;
+    state.meta.souls += 35;
+    writeSave(state.meta);
+    sfx.treasure();
+    renderMenu();
+  }
+});
+
+$('btn-sound-menu').addEventListener('click', () => { sfx.toggle(); renderMenu(); });
+$('btn-sound-game').addEventListener('click', () => { sfx.toggle(); updateGameUI(); });
+$('btn-open-tree').addEventListener('click', () => { sfx.click(); openTreeModal(); });
+$('btn-open-equip').addEventListener('click', () => { sfx.click(); openEquipModal(); });
+$('btn-open-types').addEventListener('click', () => { sfx.click(); openTypeChartModal(); });
+$('btn-bag').addEventListener('click', () => { sfx.click(); openEquipModal(); });
+
+$('minimap').addEventListener('click', (ev) => {
+  const r = state.run;
+  if (!r || r.mode !== 'explore' || !r.maze) return;
+  const canvas = $('minimap');
+  const rect = canvas.getBoundingClientRect();
+  const cx = ((ev.clientX - rect.left) / rect.width) * canvas.width;
+  const cy = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+  const gx = Math.floor((cx - minimapLayout.ox) / minimapLayout.tileW);
+  const gy = Math.floor((cy - minimapLayout.oy) / minimapLayout.tileH);
+  if (gx < 0 || gy < 0 || gx >= r.maze.size || gy >= r.maze.size) return;
+  const curr = r.maze.rooms.get(r.maze.currentKey);
+  const dx = gx - curr.x;
+  const dy = gy - curr.y;
+  if (Math.abs(dx) + Math.abs(dy) === 1) {
+    const dir = dy === -1 ? 'N' : dy === 1 ? 'S' : dx === 1 ? 'E' : 'W';
+    if (curr.exits[dir]) moveDir(dir);
+  }
+});
+
+$('btn-menu-exit').addEventListener('click', () => {
+  openModal('Abandonar Run?', '<p>Suas Almas Eternas coletadas serao salvas.</p>', [
+    { label: 'Sair e Salvar Almas', cls: 'btn-hp', onClick: () => { closeModal(); finishRun(state.run.soulsEarned); } },
+    { label: 'Continuar', cls: 'btn-secondary', onClick: closeModal },
+  ]);
+});
+
+document.querySelectorAll('.dpad-btn').forEach((btn) => {
+  btn.addEventListener('click', () => moveDir(btn.dataset.dir));
+});
+$('btn-long-rest').addEventListener('click', () => { sfx.click(); openLongRestModal(); });
+
+$('cmd-fight').addEventListener('click', () => { sfx.click(); state.run.pkmnSubmenu = 'moves'; updateGameUI(); });
+$('cmd-bag').addEventListener('click', () => { sfx.click(); state.run.pkmnSubmenu = 'bag'; updateGameUI(); });
+$('cmd-flee').addEventListener('click', () => { sfx.click(); attemptFlee(); });
+$('cmd-status').addEventListener('click', () => { sfx.click(); openEquipModal(); });
+$('btn-moves-back').addEventListener('click', () => { sfx.click(); state.run.pkmnSubmenu = 'root'; updateGameUI(); });
+$('btn-bag-back').addEventListener('click', () => { sfx.click(); state.run.pkmnSubmenu = 'root'; updateGameUI(); });
+$('btn-ultimate').addEventListener('click', () => { if (state.run && state.run.ultimate) executeSkill(state.run.ultimate, true); });
+
+window.addEventListener('keydown', (ev) => {
+  if (!state.run || !screens.game.classList.contains('active')) return;
+  if (!$('modal-overlay').classList.contains('hidden')) return;
+  const k = ev.key.toLowerCase();
+  if (state.run.mode === 'explore') {
+    if (k === 'arrowup' || k === 'w') moveDir('N');
+    if (k === 'arrowdown' || k === 's') moveDir('S');
+    if (k === 'arrowleft' || k === 'a') moveDir('W');
+    if (k === 'arrowright' || k === 'd') moveDir('E');
+  } else if (state.run.mode === 'combat' && state.run.pkmnSubmenu === 'moves') {
+    const idx = ['1', '2', '3', '4'].indexOf(k);
+    if (idx >= 0 && state.run.skills[idx]) executeSkill(state.run.skills[idx], false);
+    if (k === '5' && state.run.ultimate) executeSkill(state.run.ultimate, true);
+  }
+});
+
+async function boot() {
+  await preloadAllSprites();
+  ads.init();
+  renderMenu();
+  requestAnimationFrame(animationLoop);
+}
+boot();
