@@ -917,6 +917,18 @@ html, body {
 .bp-card-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .bp-card-acts { display: flex; gap: 4px; justify-content: flex-end; }
 .bp-card-acts .icon-btn, .bp-card-acts .btn { flex: 1; font-size: 8.5px; padding: 3px 4px; text-align: center; }
+.stack-badge {
+  display: inline-block;
+  background: #232842;
+  border: 1px solid var(--border-gold);
+  color: #ffe8a6;
+  font-size: 8.5px;
+  font-weight: bold;
+  padding: 0 4px;
+  margin-left: 2px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
 .bp-row {
   display: flex;
   align-items: center;

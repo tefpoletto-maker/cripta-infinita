@@ -45,10 +45,11 @@ import {
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v0.9.5 Beta';
+const GAME_VERSION = 'v0.9.6 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
+const MAX_CONSUMABLE_STACK = 5;
 const MAX_ACTIVE_SKILLS = 4;
 const MAX_SUMMONS = 2;
 
@@ -188,6 +189,7 @@ function resumeSavedRun() {
     },
   };
   state.run = restored;
+  compactConsumableStacks(state.run);
   syncHeroCaps(state.run);
   state.enemyAnims = (state.run.enemies || []).map(() => makeAnimState());
   state.summonAnims = [makeAnimState(), makeAnimState()];
@@ -408,6 +410,7 @@ const OUT_OF_COMBAT_USABLE = new Set(['potion_hp', 'potion_hp_major', 'potion_el
 
 function makeConsumable(kind, opts = {}) {
   const uid = `con_${Date.now()}_${Math.floor(Math.random() * 99999)}`;
+  const qty = Math.max(1, Math.min(MAX_CONSUMABLE_STACK, Number(opts.qty) || 1));
   if (kind === 'spell_scroll') {
     const sp = opts.scrollSpell || SCROLL_SPELL_POOL[Math.floor(Math.random() * SCROLL_SPELL_POOL.length)];
     return {
@@ -419,6 +422,7 @@ function makeConsumable(kind, opts = {}) {
       desc: `[${sp.className}] ${sp.desc}`,
       sell: 20,
       price: 46,
+      qty,
       uid,
     };
   }
@@ -434,6 +438,7 @@ function makeConsumable(kind, opts = {}) {
       desc: cr.desc,
       sell: 18,
       price: 42,
+      qty,
       uid,
     };
   }
@@ -451,7 +456,7 @@ function makeConsumable(kind, opts = {}) {
     bomb: { itemKind: 'bomb', name: 'Bomba de Fogo', icon: 'item_bomb', attackType: 'fire', desc: 'Dano de Fogo em TODOS + Queimadura', sell: 14, price: 32 },
     summon_scroll: { itemKind: 'summon_scroll', name: 'Pergaminho Elemental', icon: 'crystal_arcane', desc: 'Invoca Elemental aliado (HP proprio)', sell: 18, price: 36 },
   };
-  return { ...(map[kind] || map.potion_hp), uid };
+  return { ...(map[kind] || map.potion_hp), qty, uid };
 }
 
 function rollRandomConsumable(floor = 1, highTier = false) {
@@ -471,20 +476,92 @@ function rollRandomConsumable(floor = 1, highTier = false) {
   return makeConsumable(pool[Math.floor(Math.random() * pool.length)]);
 }
 
+function isStackableConsumable(item) {
+  return !!(item && item.itemKind && item.itemKind !== 'equip' && item.itemKind !== 'crystal');
+}
+
+function getConsumableStackKey(item) {
+  return `${item.itemKind}:${item.scrollSpell ? item.scrollSpell.id : (item.creatureKind || '')}`;
+}
+
+function getItemQty(item) {
+  if (!isStackableConsumable(item)) return 1;
+  return Math.max(1, Number(item.qty) || 1);
+}
+
+function canFitInBackpack(r, item) {
+  if (!item) return false;
+  if (!isStackableConsumable(item)) return r.backpack.length < MAX_BACKPACK;
+  const need = getItemQty(item);
+  const key = getConsumableStackKey(item);
+  let room = (MAX_BACKPACK - r.backpack.length) * MAX_CONSUMABLE_STACK;
+  for (const slot of r.backpack) {
+    if (isStackableConsumable(slot) && getConsumableStackKey(slot) === key) {
+      room += Math.max(0, MAX_CONSUMABLE_STACK - getItemQty(slot));
+    }
+  }
+  return room >= need;
+}
+
 function countBackpackKind(r, kind) {
-  return r.backpack.filter((i) => i.itemKind === kind).length;
+  return r.backpack.filter((i) => i.itemKind === kind).reduce((acc, i) => acc + getItemQty(i), 0);
 }
 
 function addToBackpack(r, item) {
-  if (r.backpack.length >= MAX_BACKPACK) return false;
-  r.backpack.push(item);
-  return true;
+  if (!canFitInBackpack(r, item)) return false;
+  if (!isStackableConsumable(item)) {
+    r.backpack.push(item);
+    return true;
+  }
+  let rem = getItemQty(item);
+  const key = getConsumableStackKey(item);
+  for (const slot of r.backpack) {
+    if (rem <= 0) break;
+    if (isStackableConsumable(slot) && getConsumableStackKey(slot) === key) {
+      const cur = getItemQty(slot);
+      const space = MAX_CONSUMABLE_STACK - cur;
+      if (space > 0) {
+        const add = Math.min(space, rem);
+        slot.qty = cur + add;
+        rem -= add;
+      }
+    }
+  }
+  while (rem > 0 && r.backpack.length < MAX_BACKPACK) {
+    const add = Math.min(MAX_CONSUMABLE_STACK, rem);
+    r.backpack.push({ ...item, qty: add });
+    rem -= add;
+  }
+  return rem <= 0;
+}
+
+function compactConsumableStacks(r) {
+  if (!r || !Array.isArray(r.backpack)) return;
+  const old = r.backpack;
+  r.backpack = [];
+  for (const it of old) {
+    if (!it) continue;
+    if (!addToBackpack(r, it) && r.backpack.length < MAX_BACKPACK) {
+      r.backpack.push(it);
+    }
+  }
+}
+
+function removeOneFromBackpack(r, idx) {
+  const item = r.backpack[idx];
+  if (!item) return null;
+  if (isStackableConsumable(item) && getItemQty(item) > 1) {
+    item.qty = getItemQty(item) - 1;
+  } else {
+    r.backpack.splice(idx, 1);
+  }
+  return item;
 }
 
 function consumeFromBackpack(r, kind) {
   const idx = r.backpack.findIndex((i) => i.itemKind === kind);
   if (idx < 0) return false;
-  r.backpack.splice(idx, 1);
+  removeOneFromBackpack(r, idx);
   return true;
 }
 
@@ -1695,6 +1772,7 @@ function openEquipModal() {
         </div>
       </div>`);
     } else {
+      const qty = getItemQty(it);
       const canUseHere = r.mode === 'combat'
         ? !r.usedItemThisTurn
         : OUT_OF_COMBAT_USABLE.has(it.itemKind);
@@ -1703,13 +1781,13 @@ function openEquipModal() {
         <div class="bp-card-top">
           ${itemIconImg(it.icon)}
           <div class="bp-card-meta">
-            <span class="equip-item-name">${it.name} ${it.attackType ? renderTypeBadge(it.attackType) : ''}</span>
+            <span class="equip-item-name">${it.name} <span class="stack-badge">x${qty}/${MAX_CONSUMABLE_STACK}</span> ${it.attackType ? renderTypeBadge(it.attackType) : ''}</span>
             <span class="equip-slot-lbl">${it.desc}</span>
           </div>
         </div>
         <div class="bp-card-acts">
           ${showUseBtn ? `<button class="icon-btn gold-btn bp-use-btn" data-idx="${idx}" ${canUseHere ? '' : 'disabled'}>USAR</button>` : ''}
-          <button class="icon-btn bp-drop-btn" data-idx="${idx}">LIXO</button>
+          <button class="icon-btn bp-drop-btn" data-idx="${idx}">${qty > 1 ? 'LIXO -1' : 'LIXO'}</button>
         </div>
       </div>`);
     }
@@ -1721,8 +1799,8 @@ function openEquipModal() {
     <p><strong>Atributos:</strong> ATQ ${eff.atk} | DEF ${eff.def} | CRIT ${Math.round(eff.crit * 100)}% | ESQ ${Math.round(eff.dodge * 100)}% | Ouro: <strong>${r.gold}</strong></p>
     <p><strong>Seus Tipos:</strong> Defesa ${pTypes} | Ataque Basico ${renderTypeBadge(eff.weaponType)}</p>
     <div class="equip-grid">${slotsHtml}</div>
-    <p class="hint-text">Refino ate +3 no Ferreiro. Pedras de Encantamento (1 ate Raro, 2 em Lendario) no Encantador. Venda no Mercador!</p>
-    <div class="tree-divider">Mochila (${r.backpack.length}/${MAX_BACKPACK} itens)</div>
+    <p class="hint-text">Refino ate +3 no Ferreiro. Pedras de Encantamento (1 ate Raro, 2 em Lendario) no Encantador. Pocoes e pergaminhos acumulam ate ${MAX_CONSUMABLE_STACK} por espaco!</p>
+    <div class="tree-divider">Mochila (${r.backpack.length}/${MAX_BACKPACK} espacos)</div>
     ${bpHtml}
     <div class="tree-divider">Conjuntos de Armadura (Capacete + Armadura + Colar)</div>
     ${setsHtml}
@@ -1781,9 +1859,10 @@ function openEquipModal() {
       const idx = Number(btn.dataset.idx);
       const item = r.backpack[idx];
       if (!item) return;
-      r.backpack.splice(idx, 1);
+      const hadQty = getItemQty(item);
+      removeOneFromBackpack(r, idx);
       sfx.click();
-      setLog(`Descartou ${item.name} da mochila.`);
+      setLog(`Descartou ${hadQty > 1 ? '1x ' : ''}${item.name} da mochila.`);
       updateGameUI();
       openEquipModal();
     });
@@ -1799,16 +1878,18 @@ function openMerchantSellModal(afterClose = null) {
         const val = (it.sell || 10) + (it.spentGold || 0);
         const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
         const rarColor = it.itemKind === 'equip' ? EQUIP_RARITIES[it.rarity || 0].color : '#f7f2e4';
+        const stackable = isStackableConsumable(it);
+        const qty = getItemQty(it);
         return `<div class="bp-card" style="border-color:${it.itemKind === 'equip' ? rarColor : 'var(--border)'}">
           <div class="bp-card-top">
             ${itemIconImg(icon)}
             <div class="bp-card-meta">
-              <span class="equip-item-name" style="color:${rarColor}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
+              <span class="equip-item-name" style="color:${rarColor}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}${stackable ? ` <span class="stack-badge">x${qty}/${MAX_CONSUMABLE_STACK}</span>` : ''}</span>
               <span class="equip-slot-lbl">${it.itemKind === 'equip' ? formatEquipStats(getItemScaledStats(it)) : (it.desc || '')}</span>
             </div>
           </div>
           <div class="bp-card-acts">
-            <button class="btn btn-sm btn-gold m-sell-btn" data-idx="${idx}">Vender (+${val}g)</button>
+            <button class="btn btn-sm btn-gold m-sell-btn" data-idx="${idx}">${qty > 1 ? `Vender 1 (+${val}g)` : `Vender (+${val}g)`}</button>
           </div>
         </div>`;
       }).join('')}</div>`;
@@ -1826,7 +1907,7 @@ function openMerchantSellModal(afterClose = null) {
       if (!it) return;
       const val = (it.sell || 10) + (it.spentGold || 0);
       r.gold += val;
-      r.backpack.splice(idx, 1);
+      removeOneFromBackpack(r, idx);
       sfx.treasure();
       updateGameUI();
       openMerchantSellModal(afterClose);
@@ -1971,11 +2052,12 @@ function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
     const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
     const col = it.itemKind === 'equip' ? EQUIP_RARITIES[it.rarity || 0].color : '#f7f2e4';
     const sub = it.itemKind === 'equip' ? formatEquipStats(getItemScaledStats(it)) : (it.desc || '');
+    const qtyTag = isStackableConsumable(it) ? ` <span class="stack-badge">x${getItemQty(it)}/${MAX_CONSUMABLE_STACK}</span>` : '';
     return `<div class="bp-row">
       <div class="bp-info">
         ${itemIconImg(icon)}
         <div class="bp-text">
-          <span class="equip-item-name" style="color:${col}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
+          <span class="equip-item-name" style="color:${col}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}${qtyTag}</span>
           <span class="equip-slot-lbl">${sub}</span>
         </div>
       </div>
@@ -3998,7 +4080,7 @@ function triggerMerchantEvent(room) {
       borderColor: 'var(--border)',
       nameColor: '#fff8e6',
       typeHtml: it.attackType ? renderTypeBadge(it.attackType) : '',
-      disabled: r.gold < price || fullBag,
+      disabled: r.gold < price || !canFitInBackpack(r, it),
       onBuy: () => {
         r.gold -= price;
         r.merchantConsumables[idx] = null;
@@ -4341,7 +4423,7 @@ function useConsumableByIndex(idx, inCombat = false) {
   if (k === 'potion_mp' && r.mp >= r.maxMp) return;
   if (k === 'potion_elixir' && r.hp >= r.maxHp && r.mp >= r.maxMp && !Object.values(r.heroDebuffs).some((v) => v > 0)) return;
 
-  r.backpack.splice(idx, 1);
+  removeOneFromBackpack(r, idx);
   const eff = getEffectiveStats(r);
   const hPt = getHeroPoint();
   const freeSuffix = inCombat ? ' Acao livre (1/turno): voce ainda pode atacar!' : '';
@@ -4921,9 +5003,10 @@ function updateGameUI() {
       const groups = new Map();
       r.backpack.forEach((it, idx) => {
         if (!it || it.itemKind === 'equip' || it.itemKind === 'crystal') return;
-        const gKey = `${it.itemKind}:${it.scrollSpell ? it.scrollSpell.id : (it.creatureKind || '')}`;
-        if (!groups.has(gKey)) groups.set(gKey, { item: it, idx, count: 1 });
-        else groups.get(gKey).count += 1;
+        const gKey = getConsumableStackKey(it);
+        const q = getItemQty(it);
+        if (!groups.has(gKey)) groups.set(gKey, { item: it, idx, count: q });
+        else groups.get(gKey).count += q;
       });
 
       if (groups.size === 0) {
