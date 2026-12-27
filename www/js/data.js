@@ -188,7 +188,7 @@ export const HERO_CLASSES = [
     unlock: { mode: 'free' },
     role: 'Combate corpo a corpo versatil',
     stats: { hp: 74, mp: 40, atk: 9, def: 3, crit: 0.09, dodge: 0.06 },
-    levelGrowth: { maxHp: 6, maxMp: 2, atk: 1 },
+    levelGrowth: { maxHp: 4, maxMp: 1, atkOdd: 1 },
     baseSkill: {
       id: 'w_base',
       name: 'Corte Firme',
@@ -407,7 +407,7 @@ export const HERO_CLASSES = [
     unlock: { mode: 'free' },
     role: 'Magias destrutivas ou controle elemental',
     stats: { hp: 56, mp: 58, atk: 10, def: 2, crit: 0.11, dodge: 0.06 },
-    levelGrowth: { maxHp: 3, maxMp: 4, atk: 1 },
+    levelGrowth: { maxHp: 2, maxMp: 3, atkOdd: 1 },
     baseSkill: {
       id: 'mg_base',
       name: 'Centelha Arcana',
@@ -589,8 +589,8 @@ export const HERO_CLASSES = [
     sprite: 'rogue',
     unlock: { mode: 'free' },
     role: 'Venenos letais ou criticos precisos',
-    stats: { hp: 60, mp: 42, atk: 10, def: 2, crit: 0.17, dodge: 0.13 },
-    levelGrowth: { maxHp: 4, maxMp: 3, atk: 1, crit: 0.01 },
+    stats: { hp: 60, mp: 42, atk: 10, def: 2, crit: 0.14, dodge: 0.11 },
+    levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1, crit: 0.01 },
     baseSkill: {
       id: 'rg_base',
       name: 'Corte Furtivo',
@@ -601,7 +601,7 @@ export const HERO_CLASSES = [
       targetMode: 'single',
       mult: 1.0,
       mpGain: 5,
-      bonusCrit: 0.1,
+      bonusCrit: 0.06,
       desc: 'Corte agil sem custo que restaura 5 MP. Usa o tipo da Adaga.',
     },
     baseDefenseSkill: {
@@ -659,27 +659,27 @@ export const HERO_CLASSES = [
           1: {
             name: 'Golpe Preciso',
             kind: 'active_passive',
-            summary: 'Ativa Golpe Preciso (1 Alvo, +40% Critico) + Passiva (+10% Critico).',
-            passiveBonus: { crit: 0.1 },
+            summary: 'Ativa Golpe Preciso (1 Alvo, +28% Critico) + Passiva (+8% Critico).',
+            passiveBonus: { crit: 0.08 },
             skill: {
               id: 'rg_b1', name: 'Golpe Preciso', mp: 10, type: 'attack', category: 'physical',
               attackType: 'weapon', targetMode: 'single',
-              mult: 1.32, bonusCrit: 0.4, desc: 'Ataque focado em pontos vitais com altissima chance de critico.',
+              mult: 1.25, bonusCrit: 0.28, desc: 'Ataque focado em pontos vitais com alta chance de critico.',
             },
           },
-          3: { name: 'Ponto Vital', kind: 'passive', summary: 'Multiplicador de critico sobe de 1.65x para 2.05x.', passiveBonus: { critMultBonus: 0.4 } },
+          3: { name: 'Ponto Vital', kind: 'passive', summary: 'Multiplicador de critico sobe de 1.65x para 1.95x.', passiveBonus: { critMultBonus: 0.30 } },
           5: {
             name: 'Emboscada',
             kind: 'active',
-            summary: 'Ativa (Maldito, 2 Alvos): Critico garantido em ate 2 inimigos e +20% Esquiva.',
+            summary: 'Ativa (Maldito, 2 Alvos, Recarga 2t): Critico garantido em ate 2 inimigos e +Esquiva.',
             skill: {
-              id: 'rg_b5', name: 'Emboscada', mp: 17, cd: 1, type: 'ambush', category: 'physical',
+              id: 'rg_b5', name: 'Emboscada', mp: 18, cd: 2, type: 'ambush', category: 'physical',
               attackType: 'cursed', targetMode: 'multi2',
-              mult: 1.28, desc: 'Golpe critico garantido em ate 2 alvos + Esquiva. Recarga: 1t.',
+              mult: 1.20, desc: 'Golpe critico garantido em ate 2 alvos + Esquiva. Recarga: 2t.',
             },
           },
           7: { name: 'Frenesi Critico', kind: 'passive', summary: 'Acertar critico restaura 4 MP (1x/turno) e +6% Esquiva.', passiveBonus: { dodge: 0.06 }, flag: 'rg_crit_mp' },
-          9: { name: 'Olho Mortal', kind: 'capstone', summary: 'Estrela: +16% Critico e acertos criticos ignoram 50% da defesa.', passiveBonus: { crit: 0.16 }, flag: 'rg_crit_pierce' },
+          9: { name: 'Olho Mortal', kind: 'capstone', summary: 'Estrela: +12% Critico e acertos criticos ignoram 35% da defesa.', passiveBonus: { crit: 0.12 }, flag: 'rg_crit_pierce' },
         },
       },
     },
@@ -774,17 +774,17 @@ export function xpRequiredForLevel(level) {
   return Math.round(1040 + (level - 19) * 150);
 }
 
-// Reliquias Eternas (salvas entre rodadas e aprimoraveis ate Nv.5 na Forja!)
+// Reliquias Eternas (salvas entre rodadas e aprimoraveis ate Nv.7 na Forja!)
 export const PERMANENT_RELICS = [
-  { id: 'ruby_ring', name: 'Anel de Rubi', cost: 25, maxLvl: 5, desc: '+15% Vida Maxima por nivel em todas as runs.', bonus: { hpPct: 0.15 } },
-  { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 25, maxLvl: 5, desc: '+15% Mana Maxima e +1 MP por sala (por nivel).', bonus: { mpPct: 0.15, roomMp: 1 } },
-  { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 5, desc: '+2 Ataque base permanente por nivel.', bonus: { atkFlat: 2 } },
-  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 5, desc: '+2 Defesa base permanente por nivel.', bonus: { defFlat: 2 } },
-  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 5, desc: '+25% Ouro e Almas Eternas coletadas por nivel.', bonus: { goldPct: 0.25 } },
-  { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 5, desc: '+22% XP ganho por nivel para subir a arvore rapido.', bonus: { xpPct: 0.22 } },
-  { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 45, maxLvl: 5, desc: '+5% Esquiva e +5% Critico por nivel.', bonus: { dodge: 0.05, crit: 0.05 } },
-  { id: 'dragon_tooth', name: 'Dente de Dragao', cost: 55, maxLvl: 5, desc: '+14% dano em todas as habilidades por nivel.', bonus: { skillDmgPct: 0.14 } },
-  { id: 'vampire_fang', name: 'Presa Vampirica', cost: 70, maxLvl: 4, desc: 'Recupera +5% do dano causado como Vida por nivel.', bonus: { lifesteal: 0.05 } },
+  { id: 'ruby_ring', name: 'Anel de Rubi', cost: 25, maxLvl: 7, desc: '+8% Vida Maxima por nivel em todas as runs (ate +56%).', bonus: { hpPct: 0.08 } },
+  { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 25, maxLvl: 7, desc: '+9% Mana Maxima por nivel e +1 MP/sala a cada 2 niveis.', bonus: { mpPct: 0.09, roomMpHalf: 1 } },
+  { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 7, desc: '+1 Ataque base permanente por nivel (ate +7 ATQ).', bonus: { atkFlat: 1 } },
+  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 7, desc: '+1 Defesa base permanente por nivel (ate +7 DEF).', bonus: { defFlat: 1 } },
+  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 7, desc: '+12% Ouro e Almas Eternas por nivel (ate +84%).', bonus: { goldPct: 0.12 } },
+  { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 7, desc: '+10% XP ganho por nivel (ate +70%).', bonus: { xpPct: 0.10 } },
+  { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 45, maxLvl: 7, desc: '+2% Esquiva e +2% Critico por nivel (ate +14%).', bonus: { dodge: 0.02, crit: 0.02 } },
+  { id: 'dragon_tooth', name: 'Dente de Dragao', cost: 55, maxLvl: 7, desc: '+7% dano em todas as habilidades por nivel (ate +49%).', bonus: { skillDmgPct: 0.07 } },
+  { id: 'vampire_fang', name: 'Presa Vampirica', cost: 70, maxLvl: 7, desc: '+2% Roubo de Vida por nivel (ate +14%).', bonus: { lifesteal: 0.02 } },
   { id: 'cartographer_eye', name: 'Olho do Cartografo', cost: 50, maxLvl: 1, desc: 'Revela o conteudo das salas adjacentes no minimapa.', bonus: { revealAdjacent: 1 } },
   { id: 'phoenix_heart', name: 'Coracao de Fenix', cost: 130, maxLvl: 1, desc: 'Revive 1x por run com 45% de Vida.', bonus: { autoRevive: 1 } },
 ];

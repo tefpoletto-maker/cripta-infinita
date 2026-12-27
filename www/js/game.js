@@ -46,7 +46,7 @@ import {
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v0.9.11 Beta';
+const GAME_VERSION = 'v0.9.12 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -632,7 +632,7 @@ function getRelicLevel(id) {
 }
 
 function getRelicUpgradeCost(rel, curLvl) {
-  return Math.round(rel.cost * (1 + curLvl * 0.75));
+  return Math.round(rel.cost * (1 + curLvl * 0.55));
 }
 
 function getRelicBonuses() {
@@ -646,6 +646,10 @@ function getRelicBonuses() {
     if (!rel) continue;
     const lvl = getRelicLevel(id);
     for (const [k, v] of Object.entries(rel.bonus)) {
+      if (k === 'roomMpHalf') {
+        b.roomMp += Math.ceil(lvl / 2) * v;
+        continue;
+      }
       const mult = (k === 'autoRevive' || k === 'revealAdjacent') ? 1 : lvl;
       b[k] = (b[k] || 0) + v * mult;
     }
@@ -1307,11 +1311,12 @@ function applyPrestigeModifications(prestige) {
 }
 
 function formatGrowthText(g) {
-  if (!g) return '+3 HP, +2 MP';
+  if (!g) return '+2 HP, +1 MP';
   const parts = [];
   if (g.maxHp) parts.push(`+${g.maxHp} HP Max`);
   if (g.maxMp) parts.push(`+${g.maxMp} MP Max`);
   if (g.atk) parts.push(`+${g.atk} ATQ`);
+  if (g.atkOdd) parts.push(`+${g.atkOdd} ATQ (niveis impares)`);
   if (g.def) parts.push(`+${g.def} DEF`);
   if (g.crit) parts.push(`+${Math.round(g.crit * 100)}% CRIT`);
   if (g.dodge) parts.push(`+${Math.round(g.dodge * 100)}% ESQ`);
@@ -1325,10 +1330,11 @@ function gainXp(amount, afterCallback = null) {
     r.xp -= r.xpNext;
     r.level += 1;
     r.xpNext = xpRequiredForLevel(r.level);
-    const growth = r.cls.levelGrowth || { maxHp: 3, maxMp: 2 };
+    const growth = r.cls.levelGrowth || { maxHp: 2, maxMp: 1 };
     applyPassiveBonus(growth);
-    r.hp = Math.min(r.maxHp, r.hp + 4);
-    r.mp = Math.min(r.maxMp, r.mp + 3);
+    if (growth.atkOdd && r.level % 2 === 1) r.baseAtk += growth.atkOdd;
+    r.hp = Math.min(r.maxHp, r.hp + 3);
+    r.mp = Math.min(r.maxMp, r.mp + 2);
     r.levelQueue.push(r.level);
   }
   r.postLevelCallback = afterCallback;
@@ -1343,12 +1349,12 @@ function openAttributeLevelModal(lvl) {
     `<div class="choice-mod"><strong>Crescimento padrao (${r.cls.name}):</strong> ${gText}</div>
      <p>Escolha <strong>+1 Ponto Extra</strong>:</p>`,
     [
-      { label: '+1 Ponto em Vida (+12 HP Max)', cls: 'btn-hp', onClick: () => pickAttrBuff({ maxHp: 12 }, '+12 HP Max') },
-      { label: '+1 Ponto em Mana (+8 MP Max)', cls: 'btn-mp', onClick: () => pickAttrBuff({ maxMp: 8 }, '+8 MP Max') },
-      { label: '+1 Ponto em Ataque (+2 ATQ)', cls: 'btn-primary', onClick: () => pickAttrBuff({ atk: 2 }, '+2 ATQ') },
+      { label: '+1 Ponto em Vida (+8 HP Max)', cls: 'btn-hp', onClick: () => pickAttrBuff({ maxHp: 8 }, '+8 HP Max') },
+      { label: '+1 Ponto em Mana (+6 MP Max)', cls: 'btn-mp', onClick: () => pickAttrBuff({ maxMp: 6 }, '+6 MP Max') },
+      { label: '+1 Ponto em Ataque (+1 ATQ)', cls: 'btn-primary', onClick: () => pickAttrBuff({ atk: 1 }, '+1 ATQ') },
       { label: '+1 Ponto em Defesa (+1 DEF)', cls: 'btn-secondary', onClick: () => pickAttrBuff({ def: 1 }, '+1 DEF') },
-      { label: '+1 Ponto em Critico (+4% CRIT)', cls: 'btn-gold', onClick: () => pickAttrBuff({ crit: 0.04 }, '+4% CRIT') },
-      { label: '+1 Ponto em Esquiva (+3% ESQ)', cls: 'btn-secondary', onClick: () => pickAttrBuff({ dodge: 0.03 }, '+3% ESQ') },
+      { label: '+1 Ponto em Critico (+3% CRIT)', cls: 'btn-gold', onClick: () => pickAttrBuff({ crit: 0.03 }, '+3% CRIT') },
+      { label: '+1 Ponto em Esquiva (+2% ESQ)', cls: 'btn-secondary', onClick: () => pickAttrBuff({ dodge: 0.02 }, '+2% ESQ') },
     ]
   );
 }
@@ -2851,7 +2857,7 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
 
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
-  if (isCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.5);
+  if (isCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
   let effDef = e.def * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
 
@@ -4963,7 +4969,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
   const critMult = 1.65 + (r.passives.critMultBonus || 0);
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
-  if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.5);
+  if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
   let effDef = e.def * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
 
