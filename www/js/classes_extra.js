@@ -251,7 +251,7 @@ export const EXTRA_HERO_CLASSES = [
         desc: 'Alterna o tipo elemental das flechas (Fogo/Agua/Raio/Veneno) contra cada alvo, arma mais armadilhas e chama Lobo.',
         modSummary: 'Ataques usam a Municao Elemental selecionada e liberam Companheiro Lobo.',
         passiveName: 'Mestre da Caca',
-        passiveDesc: 'Comeca todo combate com Lobo aliado e +20% dano em ataques Super Efetivos (1,5x).',
+        passiveDesc: 'Comeca todo combate com Lobo aliado e +20% dano em ataques Super Efetivos (1,25x).',
         passiveBonus: { atk: 3, crit: 0.08 },
         flag: 'hunter_start_wolf',
         skillMods: { attack: { tag: 'Municao', usesHunterAmmo: true } },

@@ -46,7 +46,7 @@ import {
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v0.9.9 Beta';
+const GAME_VERSION = 'v0.9.10 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -1126,6 +1126,10 @@ function startRun(bonusAdItem = null) {
 function loadFloor(floorNum) {
   const r = state.run;
   r.floor = floorNum;
+  if (floorNum === 1) {
+    r.floor1HasDuo = Math.random() < 0.05; // 5% das partidas tem 1 encontro duplo no 1o andar
+    r.floor1DuoSpawned = false;
+  }
   r.floorMod = floorNum <= 1
     ? FLOOR_MODIFIERS[0]
     : FLOOR_MODIFIERS[Math.floor(Math.random() * FLOOR_MODIFIERS.length)];
@@ -1207,11 +1211,11 @@ function openTypeChartModal() {
       <p>Tipo do Ataque Basico (Arma): ${wTypeHtml}</p>
     </div>` : ''}
     <div class="choice-card">
-      <strong>Conjunto 1: Ciclo Elemental (1,5x dano / 0,5x recebido)</strong>
+      <strong>Conjunto 1: Ciclo Elemental (1,25x dano / 0,75x recebido)</strong>
       <p>${renderTypeBadge('water')} Agua/Gelo <strong>&gt;</strong> ${renderTypeBadge('fire')} Fogo <strong>&gt;</strong> ${renderTypeBadge('earth')} Terra <strong>&gt;</strong> ${renderTypeBadge('lightning')} Raio <strong>&gt;</strong> ${renderTypeBadge('water')} Agua/Gelo</p>
     </div>
     <div class="choice-card">
-      <strong>Conjunto 2: Triangulo Oculto (1,5x dano / 0,5x recebido)</strong>
+      <strong>Conjunto 2: Triangulo Oculto (1,25x dano / 0,75x recebido)</strong>
       <p>${renderTypeBadge('poison')} Veneno <strong>&gt;</strong> ${renderTypeBadge('holy')} Sagrado <strong>&gt;</strong> ${renderTypeBadge('cursed')} Maldito <strong>&gt;</strong> ${renderTypeBadge('poison')} Veneno</p>
     </div>
     <div class="choice-card">
@@ -2501,11 +2505,17 @@ function startCombat(room, tier) {
       enemies.push(amb);
     }
   } else {
-    // Andar 1: somente 1x1 | Andar 2: 1x1 e duplas | Andar 3+: 1x1, duplas e trios!
+    // Andar 1: 1x1 (com 5% das partidas tendo 1 encontro duplo surpresa) | Andar 2: 1x1 e duplas | Andar 3+: ate trios!
     const roll = Math.random();
     let count = 1;
-    if (r.floor === 1) count = 1;
-    else if (r.floor === 2) count = roll < 0.35 ? 1 : 2;
+    if (r.floor === 1) {
+      if (r.floor1HasDuo && !r.floor1DuoSpawned) {
+        count = 2;
+        r.floor1DuoSpawned = true;
+      } else {
+        count = 1;
+      }
+    } else if (r.floor === 2) count = roll < 0.35 ? 1 : 2;
     else count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
     for (let i = 0; i < count; i++) {
       enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', count));
@@ -2589,6 +2599,20 @@ function getSkillCd(skill) {
   const r = state.run;
   if (!r || !r.skillCds || !skill || !skill.id) return 0;
   return r.skillCds[skill.id] || 0;
+}
+
+function getEffectiveTypeMatch(atkType, defTypes) {
+  const raw = getTypeMultiplier(atkType, defTypes);
+  const fm = (state.run && state.run.floorMod) || FLOOR_MODIFIERS[0];
+  if (raw.relation === 'super') return { relation: 'super', mult: fm.superMult || 1.25 };
+  if (raw.relation === 'resist') return { relation: 'resist', mult: fm.resistMult || 0.75 };
+  return { relation: 'neutral', mult: 1.0 };
+}
+
+function formatTypeRelTag(tm) {
+  if (!tm || tm.relation === 'neutral') return '';
+  if (tm.relation === 'super') return ` ${tm.mult}x!`;
+  return ` ${tm.mult}x`;
 }
 
 function tryApplyStun(e, baseChance) {
@@ -2771,13 +2795,8 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.45;
   if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
 
-  // Multiplicador de Vantagem de Tipos (1.5x ou 1.75x no Eco Elemental / 1.0x / 0.5x)
-  const rawMatch = getTypeMultiplier(atkType, e.types);
-  const superM = (r.floorMod && r.floorMod.superMult) || 1.5;
-  const typeMatch = {
-    relation: rawMatch.relation,
-    mult: rawMatch.relation === 'super' ? superM : rawMatch.mult,
-  };
+  // Multiplicador de Vantagem de Tipos (1.25x / 0.75x padrao; 1.5x / 0.5x no Eco Elemental)
+  const typeMatch = getEffectiveTypeMatch(atkType, e.types);
 
   // Bonus passivo adicional de Paladino contra Malignos/Malditos
   const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
@@ -2822,7 +2841,7 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   else vfx.addTrauma(0.22);
 
   const dmgColor = typeMatch.relation === 'super' ? '#7dff9b' : (typeMatch.relation === 'resist' ? '#8fa6cc' : (isCrit ? '#f7d547' : '#ff6b7a'));
-  const tag = typeMatch.relation === 'super' ? ' 1.5x!' : (typeMatch.relation === 'resist' ? ' 0.5x' : '');
+  const tag = formatTypeRelTag(typeMatch);
   addFloaterAt(hpLost === 0 ? 'BLOQ!' : `${isCrit ? 'CRIT ' : ''}-${hpLost}${tag}`, dmgColor, ePt.x, ePt.y, isCrit || typeMatch.relation === 'super');
 
   if (eff.weaponEffect === 'stun' && Math.random() < 0.28) { e.stun = 1; addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 14); }
@@ -3390,7 +3409,7 @@ function executeSkill(skill, isUltimate = false) {
       const ePt = getEnemyPoint(tIdx);
       let hit = computeDamageHit(skill, tIdx).dmg;
       if (e.hp > 0 && shieldPulse > 0) {
-        const tm = getTypeMultiplier('holy', e.types);
+        const tm = getEffectiveTypeMatch('holy', e.types);
         const bonus = dealDamageToEnemy(e, Math.round(shieldPulse * tm.mult));
         hit += bonus;
         if (bonus > 0) addFloaterAt(`LUZ -${bonus}`, '#fff099', ePt.x, ePt.y - 16);
@@ -3548,7 +3567,7 @@ function runSummonsAttackPhase() {
       const ePt = getEnemyPoint(targetIdx);
 
       const hits = (r.flags.has('ev_double_strike') && (e.burn > 0 || e.chill > 0 || e.stun > 0 || e.poison > 0)) ? 2 : 1;
-      const tm = getTypeMultiplier(sm.element, e.types);
+      const tm = getEffectiveTypeMatch(sm.element, e.types);
       const raw = Math.max(2, Math.round(sm.atk * hits * tm.mult - e.def * 0.4));
       const dealt = dealDamageToEnemy(e, raw);
       if (sm.shieldPerTurn > 0) r.shield += sm.shieldPerTurn;
@@ -3558,7 +3577,7 @@ function runSummonsAttackPhase() {
       playEnemyAnim(targetIdx, 'hurt', 16);
       vfx.spawnEffect(getVfxForType(sm.element, 'fire'), sPt.x, sPt.y, ePt.x, ePt.y);
       sfx.magic();
-      const tag = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      const tag = formatTypeRelTag(tm);
       addFloaterAt(`${sm.name.split(' ')[0]} -${dealt}${tag}`, '#4fd1e8', ePt.x, ePt.y);
       setLog(`${sm.name} atacou ${e.name} (-${dealt} ${COMBAT_TYPES[sm.element].name}${tag})!`);
       ensureValidTarget();
@@ -3711,7 +3730,7 @@ function executeSingleEnemyAction(idx) {
       const sm = chosen.s;
       const sPt = getSummonPoint(chosen.i);
       const hits = intent.hits || 1;
-      const tm = getTypeMultiplier(e.attackType, [sm.element]);
+      const tm = getEffectiveTypeMatch(e.attackType, [sm.element]);
       let totalSmDmg = 0;
       for (let h = 0; h < hits; h++) {
         totalSmDmg += Math.max(2, Math.round(intent.dmg * tm.mult));
@@ -3721,7 +3740,7 @@ function executeSingleEnemyAction(idx) {
       playSummonAnim(chosen.i, 'hurt', 22);
       vfx.spawnEffect(getVfxForType(e.attackType, 'slash'), ePt.x, ePt.y, sPt.x, sPt.y);
       sfx.hurt();
-      const tag = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      const tag = formatTypeRelTag(tm);
       addFloaterAt(`-${totalSmDmg}${tag}`, '#ffb26b', sPt.x, sPt.y);
       if (sm.hp <= 0) {
         r.summons = r.summons.filter((x) => x.hp > 0);
@@ -3744,7 +3763,7 @@ function executeSingleEnemyAction(idx) {
     vfx.spawnEffect('lightning', hPt.x, hPt.y, ePt.x, ePt.y);
     sfx.illusion(); setTimeout(() => sfx.lightning(), 90);
     addFloaterAt('ILUSAO!', '#9c4ce8', hPt.x, hPt.y, true);
-    const tm = getTypeMultiplier('lightning', e.types);
+    const tm = getEffectiveTypeMatch('lightning', e.types);
     const counter = dealDamageToEnemy(e, Math.round(eff.atk * 0.75 * tm.mult));
     playEnemyAnim(idx, 'hurt', 18);
     addFloaterAt(`-${counter} RAIO`, '#4fd1e8', ePt.x, ePt.y);
@@ -3787,9 +3806,7 @@ function executeSingleEnemyAction(idx) {
   playHeroAnim('hurt', intent.type === 'heavy' ? 24 : 18);
   pulseUi('pkmn-hero-plate', 'ui-hit-pulse');
 
-  const rawTmHero = getTypeMultiplier(e.attackType, eff.playerTypes);
-  const superMHero = (r.floorMod && r.floorMod.superMult) || 1.5;
-  const tmHero = { relation: rawTmHero.relation, mult: rawTmHero.relation === 'super' ? superMHero : rawTmHero.mult };
+  const tmHero = getEffectiveTypeMatch(e.attackType, eff.playerTypes);
   const hits = intent.hits || 1;
   let totalTaken = 0;
   let totalReflected = 0;
@@ -3821,7 +3838,7 @@ function executeSingleEnemyAction(idx) {
   else if (intent.type === 'multi') sfx.multiHit(2);
   else sfx.hurt();
 
-  const tag = tmHero.relation === 'super' ? ` ${superMHero}x!` : (tmHero.relation === 'resist' ? ' 0.5x' : '');
+  const tag = formatTypeRelTag(tmHero);
   const col = totalTaken === 0 ? '#4fd1e8' : (tmHero.relation === 'super' ? '#ff3b52' : (tmHero.relation === 'resist' ? '#8ae8ff' : '#e33b4f'));
   addFloaterAt(totalTaken > 0 ? `-${totalTaken}${tag}` : 'BLOQ!', col, hPt.x, hPt.y, intent.type === 'heavy' || tmHero.relation === 'super');
 
@@ -4624,14 +4641,14 @@ function useConsumableByIndex(idx, inCombat = false) {
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
-      const tm = getTypeMultiplier(cfg.atkType, e.types);
+      const tm = getEffectiveTypeMatch(cfg.atkType, e.types);
       const dmg = dealDamageToEnemy(e, Math.round(cfg.base * tm.mult));
       total += dmg;
       if (e.hp > 0) cfg.deb(e);
       playEnemyAnim(tIdx, 'hurt', 22);
       vfx.spawnEffect(cfg.vfx, hPt.x, hPt.y, ePt.x, ePt.y);
       pulseUi(`enemy-card-${tIdx}`, 'ui-hit-pulse');
-      const rel = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      const rel = formatTypeRelTag(tm);
       addFloaterAt(`-${dmg}${rel}`, tm.relation === 'super' ? '#7dff9b' : '#f08c2e', ePt.x, ePt.y, true);
     });
     vfx.addTrauma(0.5); vfx.addHitStop(3); cfg.sfx();
@@ -4659,7 +4676,7 @@ function useConsumableByIndex(idx, inCombat = false) {
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
-      const tm = getTypeMultiplier(sp.attackType, e.types);
+      const tm = getEffectiveTypeMatch(sp.attackType, e.types);
       const defCut = sp.fullPierce ? 0 : e.def * 0.5;
       const raw = Math.max(4, Math.round(spellPower * sp.mult * tm.mult - defCut));
       const dmg = dealDamageToEnemy(e, raw);
@@ -4668,12 +4685,12 @@ function useConsumableByIndex(idx, inCombat = false) {
         if (sp.burn) e.burn = Math.max(e.burn, sp.burn);
         if (sp.chill) e.chill = Math.max(e.chill, sp.chill);
         if (sp.poison) e.poison = Math.max(e.poison, sp.poison);
-        if (sp.stunChance && Math.random() < sp.stunChance) { e.stun = 1; stunned += 1; addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 16, true); }
+        if (sp.stunChance && tryApplyStun(e, sp.stunChance)) { stunned += 1; addFloaterAt('STUN!', '#f7d547', ePt.x, ePt.y - 16, true); }
       }
       playEnemyAnim(tIdx, 'hurt', 22);
       vfx.spawnEffect(getVfxForType(sp.attackType, 'prismatic'), hPt.x, hPt.y, ePt.x, ePt.y);
       pulseUi(`enemy-card-${tIdx}`, 'ui-hit-pulse');
-      const rel = tm.relation === 'super' ? ' 1.5x!' : (tm.relation === 'resist' ? ' 0.5x' : '');
+      const rel = formatTypeRelTag(tm);
       addFloaterAt(`-${dmg}${rel}`, '#8ae8ff', ePt.x, ePt.y, true);
     });
     if (sp.healPct) {
@@ -4889,7 +4906,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
   if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) atkTotal *= 1.45;
   if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
 
-  const typeMatch = getTypeMultiplier(atkType, e.types);
+  const typeMatch = getEffectiveTypeMatch(atkType, e.types);
   const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
   const holyPassiveMult = (isHoly && e.evil && r.passives.holyVsEvil > 0) ? (1 + r.passives.holyVsEvil) : 1;
 
@@ -4912,12 +4929,12 @@ function estimateSkillDamage(skill, isUltimate = false) {
     perHit += Math.round(eff.atk * mult * (r.passives.elementalBonus || 0.3));
   }
   if (skill.type === 'priest_dome') {
-    const sh = Math.round((skill.shieldBase || 38) * (1 + eff.healPower));
-    perHit += Math.round((r.shield + sh) * 0.45 * typeMatch.mult);
+    const sh = Math.round((skill.shieldBase || 28) * (1 + eff.healPower));
+    perHit += Math.round((r.shield + sh) * 0.30 * typeMatch.mult);
   }
 
   const label = hits > 1 ? `${perHit}x${hits}` : `${perHit}`;
-  return { dmg: perHit * hits, label, relation: typeMatch.relation };
+  return { dmg: perHit * hits, label, relation: typeMatch.relation, mult: typeMatch.mult };
 }
 
 function estimateConsumableDamage(item) {
@@ -4936,16 +4953,16 @@ function estimateConsumableDamage(item) {
   };
   if (flaskMap[k]) {
     const cfg = flaskMap[k];
-    const tm = getTypeMultiplier(cfg.t, e.types);
-    return { dmg: Math.round(cfg.base * tm.mult), relation: tm.relation };
+    const tm = getEffectiveTypeMatch(cfg.t, e.types);
+    return { dmg: Math.round(cfg.base * tm.mult), relation: tm.relation, mult: tm.mult };
   }
   if (k === 'spell_scroll') {
     const sp = item.scrollSpell || SCROLL_SPELL_POOL[0];
     const eff = getEffectiveStats(r);
     const spellPower = Math.max(eff.atk, 10 + r.floor * 5);
-    const tm = getTypeMultiplier(sp.attackType, e.types);
+    const tm = getEffectiveTypeMatch(sp.attackType, e.types);
     const defCut = sp.fullPierce ? 0 : e.def * 0.5;
-    return { dmg: Math.max(4, Math.round(spellPower * sp.mult * tm.mult - defCut)), relation: tm.relation };
+    return { dmg: Math.max(4, Math.round(spellPower * sp.mult * tm.mult - defCut)), relation: tm.relation, mult: tm.mult };
   }
   return null;
 }
@@ -5096,7 +5113,7 @@ function updateGameUI() {
     if (r.combatArmorBonus > 0) hStatus.push(renderStatusBadge('armorBuff', `ARM +${r.combatArmorBonus}`, `Buff de Pocao de Armadura: +${r.combatArmorBonus} DEF ate o fim da luta.`));
     if (r.illusions > 0) hStatus.push(renderStatusBadge('illusion', `ILUS x${r.illusions}`, `Anula 100% do proximo golpe e devolve ~${hCounterDmg} dano de Raio (${r.illusions} carga(s)).`));
     if (r.beastTurns > 0) hStatus.push(renderStatusBadge('beast', `FERA ${r.beastTurns}t`, `Buff: +45% ATQ e +4 DEF fixa por ${r.beastTurns}t.`));
-    if (r.prestigeId === 'hunter') hStatus.push(renderStatusBadge('ammo', `MUN ${COMBAT_TYPES[r.hunterAmmo || 'fire'].short}`, `Disparos convertidos para ${COMBAT_TYPES[r.hunterAmmo || 'fire'].name} (1,5x/0,5x).`));
+    if (r.prestigeId === 'hunter') hStatus.push(renderStatusBadge('ammo', `MUN ${COMBAT_TYPES[r.hunterAmmo || 'fire'].short}`, `Disparos convertidos para ${COMBAT_TYPES[r.hunterAmmo || 'fire'].name} (1,25x/0,75x).`));
     if (r.heroDebuffs.poison > 0) hStatus.push(renderStatusBadge('poison', `VEN ${r.heroDebuffs.poison}`, `Tira ${5 + r.floor} HP/turno por ${r.heroDebuffs.poison}t.`));
     if (r.heroDebuffs.burn > 0) hStatus.push(renderStatusBadge('burn', `QUEIM ${r.heroDebuffs.burn}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.burn}t.`));
     if (r.heroDebuffs.bleed > 0) hStatus.push(renderStatusBadge('bleed', `SANG ${r.heroDebuffs.bleed}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.bleed}t.`));
@@ -5174,7 +5191,7 @@ function updateGameUI() {
           btn.disabled = itemBlocked || uselessNow;
           const estC = estimateConsumableDamage(item);
           const dmgTag = estC
-            ? `<span class="skill-dmg-tag ${estC.relation !== 'neutral' ? estC.relation : ''}">Dano ${estC.dmg}${estC.relation === 'super' ? ' 1.5x!' : (estC.relation === 'resist' ? ' 0.5x' : '')}</span> `
+            ? `<span class="skill-dmg-tag ${estC.relation !== 'neutral' ? estC.relation : ''}">Dano ${estC.dmg}${formatTypeRelTag(estC)}</span> `
             : '';
           btn.innerHTML = `
             ${itemIconImg(item.icon)}
@@ -5199,9 +5216,8 @@ function updateGameUI() {
         const tMode = sk.targetMode || 'single';
         const isAoe = tMode === 'multi2' || tMode === 'all';
         const est = estimateSkillDamage(sk, false);
-        const superM = (r.floorMod && r.floorMod.superMult) || 1.5;
         const dmgBadge = est
-          ? `<span class="skill-dmg-tag ${est.relation !== 'neutral' ? est.relation : ''}">Dano ${est.label}${est.relation === 'super' ? ` ${superM}x!` : (est.relation === 'resist' ? ' 0.5x' : '')}</span>`
+          ? `<span class="skill-dmg-tag ${est.relation !== 'neutral' ? est.relation : ''}">Dano ${est.label}${formatTypeRelTag(est)}</span>`
           : '';
         const cdBadge = cdRem > 0
           ? `<span class="skill-cd-tag active">Recarga ${cdRem}t</span>`

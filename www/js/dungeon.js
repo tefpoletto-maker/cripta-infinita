@@ -151,8 +151,8 @@ export function generateFloorMaze(floorNum, extraTreasure = false) {
   const specialSlots = [...deadEnds, ...corridors.sort(() => Math.random() - 0.5)]
     .filter((r) => !bossParent || r.key !== bossParent.key);
 
-  // Sem Elites no 1o andar! Elites crescem junto com o tamanho do mapa (1 -> 2 -> 3 -> 4).
-  const eliteCount = floorNum === 1 ? 0 : (floorNum === 2 ? 1 : (floorNum <= 4 ? 2 : (floorNum <= 6 ? 3 : 4)));
+  // Andar 1 tem 5% de chance rara de gerar 1 Elite! Andares seguintes crescem de 1 ate 4 Elites.
+  const eliteCount = floorNum === 1 ? (Math.random() < 0.05 ? 1 : 0) : (floorNum === 2 ? 1 : (floorNum <= 4 ? 2 : (floorNum <= 6 ? 3 : 4)));
   const specialTypes = [
     ROOM_TYPES.TREASURE,
     ROOM_TYPES.BLACKSMITH, // Ferreiro dedicado!

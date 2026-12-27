@@ -16,14 +16,14 @@ export const FLOOR_THEMES = [
 
 // Modificadores aleatorios de andar (Fator RNG / Rejogabilidade a partir do Andar 2!)
 export const FLOOR_MODIFIERS = [
-  { id: 'stable', name: 'Andar Estavel', color: '#aeb6cc', desc: 'Sem alteracao especial neste andar.', enemyHp: 1.0, enemyAtk: 1.0, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.0, xpMult: 1.0, dropBonus: 0, superMult: 1.5, extraTreasure: false },
-  { id: 'blood_fury', name: 'Furia Profunda', color: '#ff6b7a', desc: 'Inimigos +14% ATQ, mas concedem +20% Ouro e Almas.', enemyHp: 1.0, enemyAtk: 1.14, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.20, xpMult: 1.0, dropBonus: 0, superMult: 1.5, extraTreasure: false },
-  { id: 'stone_shell', name: 'Couraca Ancestral', color: '#deb887', desc: 'Inimigos +16% HP e +2 DEF, mas concedem +20% XP.', enemyHp: 1.16, enemyAtk: 1.0, enemyDefAdd: 2, mpCostMult: 1.0, goldMult: 1.0, xpMult: 1.20, dropBonus: 0, superMult: 1.5, extraTreasure: false },
-  { id: 'arcane_fog', name: 'Nevoa Arcana', color: '#c77dff', desc: 'Habilidades custam +20% MP, mas inimigos dao +25% Almas.', enemyHp: 1.0, enemyAtk: 1.0, enemyDefAdd: 0, mpCostMult: 1.20, goldMult: 1.25, xpMult: 1.0, dropBonus: 0, superMult: 1.5, extraTreasure: false },
-  { id: 'elemental_echo', name: 'Eco Elemental', color: '#8ae8ff', desc: 'Vantagens de tipo sobem de 1,5x para 1,75x para ambos os lados!', enemyHp: 1.04, enemyAtk: 1.04, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.10, xpMult: 1.10, dropBonus: 0, superMult: 1.75, extraTreasure: false },
-  { id: 'fortune_vault', name: 'Camara da Fortuna', color: '#f7d547', desc: '+30% Ouro e +10% chance de loot, mas inimigos +10% HP e ATQ.', enemyHp: 1.10, enemyAtk: 1.10, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.30, xpMult: 1.0, dropBonus: 0.10, superMult: 1.5, extraTreasure: false },
-  { id: 'toxic_miasma', name: 'Miasma Sombrio', color: '#85ff9e', desc: 'Inimigos +10% ATQ e aplicam status com mais frequencia (+15% XP).', enemyHp: 1.0, enemyAtk: 1.10, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.10, xpMult: 1.15, dropBonus: 0.05, superMult: 1.5, extraTreasure: false, debuffBonus: 0.18 },
-  { id: 'explorer_blessing', name: 'Bencao do Explorador', color: '#63e68d', desc: '1 Sala de Tesouro extra no mapa e +10% HP/MP ao entrar.', enemyHp: 1.0, enemyAtk: 1.0, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.0, xpMult: 1.0, dropBonus: 0, superMult: 1.5, extraTreasure: true },
+  { id: 'stable', name: 'Andar Estavel', color: '#aeb6cc', desc: 'Sem alteracao especial neste andar.', enemyHp: 1.0, enemyAtk: 1.0, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.0, xpMult: 1.0, dropBonus: 0, superMult: 1.25, resistMult: 0.75, extraTreasure: false },
+  { id: 'blood_fury', name: 'Furia Profunda', color: '#ff6b7a', desc: 'Inimigos +14% ATQ, mas concedem +20% Ouro e Almas.', enemyHp: 1.0, enemyAtk: 1.14, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.20, xpMult: 1.0, dropBonus: 0, superMult: 1.25, resistMult: 0.75, extraTreasure: false },
+  { id: 'stone_shell', name: 'Couraca Ancestral', color: '#deb887', desc: 'Inimigos +16% HP e +2 DEF, mas concedem +20% XP.', enemyHp: 1.16, enemyAtk: 1.0, enemyDefAdd: 2, mpCostMult: 1.0, goldMult: 1.0, xpMult: 1.20, dropBonus: 0, superMult: 1.25, resistMult: 0.75, extraTreasure: false },
+  { id: 'arcane_fog', name: 'Nevoa Arcana', color: '#c77dff', desc: 'Habilidades custam +20% MP, mas inimigos dao +25% Almas.', enemyHp: 1.0, enemyAtk: 1.0, enemyDefAdd: 0, mpCostMult: 1.20, goldMult: 1.25, xpMult: 1.0, dropBonus: 0, superMult: 1.25, resistMult: 0.75, extraTreasure: false },
+  { id: 'elemental_echo', name: 'Eco Elemental', color: '#8ae8ff', desc: 'Fraquezas/resistencias sobem para 1,5x / 0,5x para ambos os lados!', enemyHp: 1.04, enemyAtk: 1.04, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.10, xpMult: 1.10, dropBonus: 0, superMult: 1.50, resistMult: 0.50, extraTreasure: false },
+  { id: 'fortune_vault', name: 'Camara da Fortuna', color: '#f7d547', desc: '+30% Ouro e +10% chance de loot, mas inimigos +10% HP e ATQ.', enemyHp: 1.10, enemyAtk: 1.10, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.30, xpMult: 1.0, dropBonus: 0.10, superMult: 1.25, resistMult: 0.75, extraTreasure: false },
+  { id: 'toxic_miasma', name: 'Miasma Sombrio', color: '#85ff9e', desc: 'Inimigos +10% ATQ e aplicam status com mais frequencia (+15% XP).', enemyHp: 1.0, enemyAtk: 1.10, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.10, xpMult: 1.15, dropBonus: 0.05, superMult: 1.25, resistMult: 0.75, extraTreasure: false, debuffBonus: 0.18 },
+  { id: 'explorer_blessing', name: 'Bencao do Explorador', color: '#63e68d', desc: '1 Sala de Tesouro extra no mapa e +10% HP/MP ao entrar.', enemyHp: 1.0, enemyAtk: 1.0, enemyDefAdd: 0, mpCostMult: 1.0, goldMult: 1.0, xpMult: 1.0, dropBonus: 0, superMult: 1.25, resistMult: 0.75, extraTreasure: true },
 ];
 
 // ==========================================
@@ -39,38 +39,38 @@ export const COMBAT_TYPES = {
   water: {
     id: 'water', name: 'Agua/Gelo', short: 'AGU', color: '#8ae8ff', bg: '#165a7d',
     beats: 'fire', losesTo: 'lightning',
-    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Fogo. Fraco contra Raio.',
+    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Fogo. Fraco contra Raio.',
   },
   fire: {
     id: 'fire', name: 'Fogo', short: 'FOG', color: '#ffb26b', bg: '#8a2b13',
     beats: 'earth', losesTo: 'water',
-    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Terra. Fraco contra Agua/Gelo.',
+    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Terra. Fraco contra Agua/Gelo.',
   },
   earth: {
     id: 'earth', name: 'Terra', short: 'TER', color: '#deb887', bg: '#5c4024',
     beats: 'lightning', losesTo: 'fire',
-    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Raio. Fraco contra Fogo.',
+    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Raio. Fraco contra Fogo.',
   },
   lightning: {
     id: 'lightning', name: 'Raio', short: 'RAI', color: '#fff078', bg: '#70580b',
     beats: 'water', losesTo: 'earth',
-    desc: 'Ciclo Elemental: causa 1,5x e resiste (0,5x) a Agua/Gelo. Fraco contra Terra.',
+    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Agua/Gelo. Fraco contra Terra.',
   },
   // Conjunto 2: Triangulo Oculto (Veneno -> Sagrado -> Maldito -> Veneno)
   poison: {
     id: 'poison', name: 'Veneno', short: 'VEN', color: '#85ff9e', bg: '#1e5c2c',
     beats: 'holy', losesTo: 'cursed',
-    desc: 'Triangulo Oculto: causa 1,5x e resiste (0,5x) a Sagrado. Fraco contra Maldito.',
+    desc: 'Triangulo Oculto: causa 1,25x e resiste (0,75x) a Sagrado. Fraco contra Maldito.',
   },
   holy: {
     id: 'holy', name: 'Sagrado', short: 'SAG', color: '#fff5b8', bg: '#7a5c14',
     beats: 'cursed', losesTo: 'poison',
-    desc: 'Triangulo Oculto: causa 1,5x e resiste (0,5x) a Maldito. Fraco contra Veneno.',
+    desc: 'Triangulo Oculto: causa 1,25x e resiste (0,75x) a Maldito. Fraco contra Veneno.',
   },
   cursed: {
     id: 'cursed', name: 'Maldito', short: 'MAL', color: '#d89eff', bg: '#4e1d6e',
     beats: 'poison', losesTo: 'holy',
-    desc: 'Triangulo Oculto: causa 1,5x e resiste (0,5x) a Veneno. Fraco contra Sagrado.',
+    desc: 'Triangulo Oculto: causa 1,25x e resiste (0,75x) a Veneno. Fraco contra Sagrado.',
   },
 };
 
@@ -100,8 +100,8 @@ export function getTypeMultiplier(rawAtkType, rawDefTypes) {
     else if (atkInfo.losesTo === d) net -= 1;
   }
 
-  if (net > 0) return { mult: 1.5, relation: 'super' };
-  if (net < 0) return { mult: 0.5, relation: 'resist' };
+  if (net > 0) return { mult: 1.25, relation: 'super' };
+  if (net < 0) return { mult: 0.75, relation: 'resist' };
   return { mult: 1.0, relation: 'neutral' };
 }
 
