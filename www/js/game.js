@@ -44,7 +44,7 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.8.7 Beta';
+const GAME_VERSION = 'v0.8.8 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -887,11 +887,11 @@ function loadFloor(floorNum) {
   const healSpec = floorNum >= 3 && Math.random() < 0.45 ? 'potion_elixir' : 'potion_hp_major';
   const flaskPool = ['potion_armor', 'potion_fire', 'potion_water', 'potion_poison', 'potion_cursed'];
   const flask1 = flaskPool[Math.floor(Math.random() * flaskPool.length)];
-  const flask2 = flaskPool[(flaskPool.indexOf(flask1) + 1 + Math.floor(Math.random() * 4)) % flaskPool.length];
   r.merchantConsumables = [
+    makeConsumable('potion_hp'),
+    makeConsumable('potion_mp'),
     makeConsumable(healSpec),
     makeConsumable(flask1),
-    makeConsumable(flask2),
     makeConsumable('spell_scroll'),
     makeConsumable('creature_scroll'),
   ];
@@ -3805,16 +3805,16 @@ function triggerMerchantEvent(room) {
   const fullBag = r.backpack.length >= MAX_BACKPACK;
   const choices = [
     { label: `Vender Itens da Mochila (${r.backpack.length} itens)`, cls: 'btn-gold', disabled: r.backpack.length === 0, onClick: () => openMerchantSellModal(() => triggerMerchantEvent(room)) },
-    { label: `Pocao de Vida 35% (26g)${fullBag ? ' [CHEIA]' : ''}`, cls: 'btn-hp', disabled: r.gold < 26 || fullBag, onClick: () => { r.gold -= 26; addToBackpack(r, makeConsumable('potion_hp')); sfx.treasure(); triggerMerchantEvent(room); } },
-    { label: `Pocao de Mana 50% (24g)${fullBag ? ' [CHEIA]' : ''}`, cls: 'btn-mp', disabled: r.gold < 24 || fullBag, onClick: () => { r.gold -= 24; addToBackpack(r, makeConsumable('potion_mp')); sfx.treasure(); triggerMerchantEvent(room); } },
   ];
 
   (r.merchantConsumables || []).forEach((it, idx) => {
     if (!it) return;
     const price = it.price || 34;
     const clsMap = {
+      potion_hp: 'btn-hp',
       potion_hp_major: 'btn-hp',
       potion_elixir: 'btn-hp',
+      potion_mp: 'btn-mp',
       potion_armor: 'btn-armor',
       spell_scroll: 'btn-primary',
       creature_scroll: 'btn-primary',
@@ -3837,7 +3837,6 @@ function triggerMerchantEvent(room) {
   if (r.merchantHasCrystal) {
     choices.push({ label: `RARO: Pedra de Encantamento (65g)${fullBag ? ' [CHEIA]' : ''}`, cls: 'btn-gold', disabled: r.gold < 65 || fullBag, onClick: () => { r.gold -= 65; r.merchantHasCrystal = false; addToBackpack(r, rollRandomCrystal()); sfx.holy(); triggerMerchantEvent(room); } });
   }
-  choices.push({ label: 'Ferreiro Ambulante (Refinar ate +3)', cls: 'btn-secondary', onClick: () => openBlacksmithModal(() => triggerMerchantEvent(room)) });
 
   r.merchantStock.forEach((item, idx) => {
     if (!item) return;
@@ -3854,8 +3853,12 @@ function triggerMerchantEvent(room) {
     });
   });
 
+  const remCount = (r.merchantConsumables || []).filter(Boolean).length
+    + (r.merchantStock || []).filter(Boolean).length
+    + (r.merchantHasCrystal ? 1 : 0);
+
   choices.push({ label: 'Sair da Loja', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Boas aventuras!') });
-  setEventUI('merchant', 'Mercador Errante', `Ouro: ${r.gold}g | Mochila: ${r.backpack.length}/${MAX_BACKPACK} (Pocoes, Pergaminhos, Equipamentos e Venda!)`, choices);
+  setEventUI('merchant', 'Mercador Errante', `Ouro: ${r.gold}g | Estoque limitado: ${remCount} item(ns) | Mochila: ${r.backpack.length}/${MAX_BACKPACK}`, choices);
 }
 
 function triggerTrapEvent(room) {
