@@ -44,7 +44,7 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.9.2 Beta';
+const GAME_VERSION = 'v0.9.3 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -65,6 +65,7 @@ function loadSave() {
       return {
         souls: parsed.souls ?? 10,
         bestFloor: parsed.bestFloor ?? 1,
+        bestFloorByClass: parsed.bestFloorByClass ?? {},
         ownedRelics: parsed.ownedRelics ?? [],
         equippedRelics: parsed.equippedRelics ?? [],
         relicLevels: parsed.relicLevels ?? {},
@@ -81,6 +82,7 @@ function loadSave() {
   return {
     souls: 10,
     bestFloor: 1,
+    bestFloorByClass: {},
     ownedRelics: [],
     equippedRelics: [],
     relicLevels: {},
@@ -629,16 +631,23 @@ function renderMenu() {
     const pathsTxt = cls.isPeasant
       ? '5 Oficios livres: Cozinheiro, Ferreiro, Chaveiro, Pai de Pet e Prof.'
       : `Ramos: ${cls.branches.A.name} / ${cls.branches.B.name} | Evolui: ${Object.values(cls.prestiges).map((p) => p.name).join(' / ')}`;
+    const clsBestRaw = (state.meta.bestFloorByClass && state.meta.bestFloorByClass[cls.id]) || 0;
+    const clsBest = Math.max(clsBestRaw, cleared ? 5 : 0);
+    const recTag = unlocked
+      ? (clsBest > 0
+        ? `<span class="class-badge-record">Recorde: Andar ${clsBest}</span>`
+        : '<span class="class-badge-record muted">Sem recorde</span>')
+      : '';
     const lockTag = !unlocked
       ? (cls.unlock.mode === 'challenge'
         ? '<span class="class-badge-lock">DESAFIO (Concluir classes)</span>'
         : `<span class="class-badge-lock">BLOQUEADA (${cls.unlock.soulsCost} Almas ou ${cls.unlock.priceLabel})</span>`)
-      : (cleared ? '<span class="class-badge-clear">CONCLUIDA</span>' : '');
+      : (cleared ? '<span class="class-badge-clear">5o ANDAR OK</span>' : '');
 
     const info = document.createElement('div');
     info.className = 'class-info';
     info.innerHTML = `
-      <div class="class-name">${cls.name} ${lockTag}</div>
+      <div class="class-name">${cls.name} ${recTag} ${lockTag}</div>
       <div class="class-role">${cls.role}</div>
       <div class="class-paths">${pathsTxt}</div>
       <div class="class-stats">HP ${cls.stats.hp} | MP ${cls.stats.mp} | ATQ ${cls.stats.atk} | DEF ${cls.stats.def}</div>
@@ -907,10 +916,17 @@ function loadFloor(floorNum) {
   r.summons = [];
   r.entitySprite = null;
   r.isBoss = false;
+  let metaChanged = false;
   if (floorNum > state.meta.bestFloor) {
     state.meta.bestFloor = floorNum;
-    writeSave(state.meta);
+    metaChanged = true;
   }
+  state.meta.bestFloorByClass = state.meta.bestFloorByClass || {};
+  if (floorNum > (state.meta.bestFloorByClass[r.cls.id] || 0)) {
+    state.meta.bestFloorByClass[r.cls.id] = floorNum;
+    metaChanged = true;
+  }
+  if (metaChanged) writeSave(state.meta);
   const theme = getTheme(floorNum);
   setLog(`Andar ${floorNum}: ${theme.name}. Hub central seguro! Procure o Ferreiro, Encantador e o Chefe.`);
   updateGameUI();

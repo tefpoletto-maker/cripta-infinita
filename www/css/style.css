@@ -129,6 +129,8 @@ html, body {
 .class-lock-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
 .class-badge-lock { font-size: 8.5px; background: #421c2a; border: 1px solid #f06e82; color: #ffb8c6; padding: 1px 4px; }
 .class-badge-clear { font-size: 8.5px; background: #193d28; border: 1px solid #58e083; color: #9effbe; padding: 1px 4px; }
+.class-badge-record { font-size: 8.5px; background: #2e2412; border: 1px solid #d9a53b; color: #ffe699; padding: 1px 4px; }
+.class-badge-record.muted { background: #1c2030; border-color: #495070; color: #9aa2bd; }
 
 .class-card {
   background: linear-gradient(180deg, #23273d 0%, #151724 100%);
