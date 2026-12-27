@@ -44,7 +44,8 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.9.3 Beta';
+const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
+const GAME_VERSION = 'v0.9.5 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -115,6 +116,113 @@ function writeSave(data) {
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
   } catch (e) {
     console.warn('Falha ao salvar:', e);
+  }
+}
+
+// ==========================================
+// SALVAMENTO AUTOMATICO NO MEIO DA PARTIDA (RETOMAR RUN)
+// ==========================================
+function saveActiveRun() {
+  const r = state.run;
+  if (!r || !r.cls || !r.maze || r.hp <= 0) return;
+  try {
+    const serialized = {
+      ...r,
+      clsId: r.cls.id,
+      cls: undefined,
+      flags: Array.from(r.flags || []),
+      postLevelCallback: null,
+      turnLock: false,
+      maze: {
+        ...r.maze,
+        rooms: Array.from(r.maze.rooms.entries()),
+      },
+    };
+    localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(serialized));
+  } catch (e) {
+    console.warn('Falha ao salvar partida em andamento:', e);
+  }
+}
+
+function clearSavedRun() {
+  try {
+    localStorage.removeItem(RUN_SAVE_KEY);
+  } catch (e) {
+    console.warn('Falha ao limpar partida salva:', e);
+  }
+}
+
+function loadSavedRunRaw() {
+  try {
+    const raw = localStorage.getItem(RUN_SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.clsId || !parsed.maze || !Array.isArray(parsed.maze.rooms) || parsed.hp <= 0) return null;
+    const cls = HERO_CLASSES.find((c) => c.id === parsed.clsId);
+    if (!cls) return null;
+    return { parsed, cls };
+  } catch (_) {
+    return null;
+  }
+}
+
+function resumeSavedRun() {
+  const loaded = loadSavedRunRaw();
+  if (!loaded) {
+    renderMenu();
+    return;
+  }
+  const { parsed, cls } = loaded;
+  const restored = {
+    ...parsed,
+    cls,
+    flags: new Set(parsed.flags || []),
+    pendingSkills: parsed.pendingSkills || [],
+    levelQueue: parsed.levelQueue || [],
+    postLevelCallback: null,
+    turnLock: false,
+    pkmnSubmenu: 'root',
+    maze: {
+      ...parsed.maze,
+      rooms: new Map(parsed.maze.rooms),
+    },
+  };
+  state.run = restored;
+  syncHeroCaps(state.run);
+  state.enemyAnims = (state.run.enemies || []).map(() => makeAnimState());
+  state.summonAnims = [makeAnimState(), makeAnimState()];
+  showScreen('game');
+  sfx.levelUp();
+
+  const currRoom = state.run.maze.rooms.get(state.run.maze.currentKey);
+  if (state.run.mode === 'combat' && state.run.enemies && state.run.enemies.some((e) => e && e.hp > 0)) {
+    setLog(`Partida retomada! Combate em andamento no Andar ${state.run.floor}.`);
+    updateGameUI();
+  } else if (state.run.mode === 'event' && currRoom) {
+    // Reconstroi botoes interativos do evento da sala atual
+    if (currRoom.type === ROOM_TYPES.BOSS && currRoom.cleared) openPortalEvent();
+    else if (currRoom.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.BLACKSMITH) triggerBlacksmithEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.ENCHANTER) triggerEnchanterEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.REST && !currRoom.cleared) triggerRestEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.TRAP && !currRoom.cleared) triggerTrapEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.TREASURE && !currRoom.cleared) triggerTreasureEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.RIDDLE && !currRoom.cleared) triggerRiddleEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.ALTAR && !currRoom.cleared) triggerAltarEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.FOUNTAIN && !currRoom.cleared) triggerFountainEvent(currRoom);
+    else {
+      state.run.mode = 'explore';
+      setLog(`Partida retomada no Andar ${state.run.floor}!`);
+      updateGameUI();
+    }
+  } else {
+    state.run.mode = 'explore';
+    setLog(`Partida retomada no Andar ${state.run.floor}!`);
+    updateGameUI();
+  }
+
+  if (state.run.levelQueue.length > 0 || state.run.pendingSkills.length > 0) {
+    processNextLevelUp();
   }
 }
 
@@ -691,6 +799,21 @@ function renderMenu() {
     adBtn.disabled = remAds <= 0;
     adBtn.textContent = remAds > 0 ? `Bau Almas (Ad ${remAds}/${MAX_DAILY_SOUL_ADS})` : `Bau Almas (0/${MAX_DAILY_SOUL_ADS} Hoje)`;
   }
+
+  const resBtn = $('btn-resume-run');
+  if (resBtn) {
+    const saved = loadSavedRunRaw();
+    if (saved) {
+      const p = saved.parsed;
+      const heroLabel = p.prestigeId && saved.cls.prestiges && saved.cls.prestiges[p.prestigeId]
+        ? saved.cls.prestiges[p.prestigeId].name
+        : saved.cls.name;
+      resBtn.classList.remove('hidden');
+      resBtn.textContent = `CONTINUAR: ${heroLabel} Nv.${p.level} (Andar ${p.floor} | ${p.hp}/${p.maxHp} HP)`;
+    } else {
+      resBtn.classList.add('hidden');
+    }
+  }
 }
 
 function renderForge() {
@@ -788,6 +911,7 @@ function cloneStarterGear(clsId) {
 }
 
 function startRun(bonusAdItem = null) {
+  clearSavedRun();
   const cls = HERO_CLASSES.find((c) => c.id === state.meta.selectedClassId) || HERO_CLASSES[0];
   const bonus = getRelicBonuses();
   const baseMaxHp = Math.round(cls.stats.hp * (1 + bonus.hpPct));
@@ -1533,58 +1657,64 @@ function openEquipModal() {
       </div>`;
     }).join('') || '<p>Combine Capacete + Armadura + Colar do mesmo tema para ativar Conjuntos!</p>';
 
-  // Mochila (sem venda instantanea: apenas Equipar, Usar ou Descartar; venda somente no Mercador!)
-  const bpHtml = r.backpack.length === 0
-    ? '<p>Mochila vazia (0/10).</p>'
-    : `<div class="backpack-list">${r.backpack.map((it, idx) => {
-        if (it.itemKind === 'equip') {
-          const rar = EQUIP_RARITIES[it.rarity || 0];
-          return `<div class="bp-row" style="border-color:${rar.color}">
-            <div class="bp-info">
-              ${itemIconImg(getEquipIconKey(it))}
-              <div class="bp-text">
-                <span class="equip-item-name" style="color:${rar.color}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
-                <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(it))} | ${getEquipTypeTagHtml(it)}</span>
-              </div>
-            </div>
-            <div class="bp-btns">
-              <button class="icon-btn gold-btn bp-equip-btn" data-idx="${idx}" ${r.mode === 'combat' ? 'disabled' : ''}>EQUIP</button>
-              <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
-            </div>
-          </div>`;
-        }
-        if (it.itemKind === 'crystal') {
-          return `<div class="bp-row" style="border-color:#c77dff">
-            <div class="bp-info">
-              ${itemIconImg(it.icon)}
-              <div class="bp-text">
-                <span class="equip-item-name" style="color:#e0b8ff">${it.name} (${it.kind === 'offensive' ? 'Ofensivo' : 'Defensivo'})</span>
-                <span class="equip-slot-lbl">${it.desc}</span>
-              </div>
-            </div>
-            <div class="bp-btns">
-              <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
-            </div>
-          </div>`;
-        }
-        const canUseHere = r.mode === 'combat'
-          ? !r.usedItemThisTurn
-          : OUT_OF_COMBAT_USABLE.has(it.itemKind);
-        const showUseBtn = r.mode === 'combat' || OUT_OF_COMBAT_USABLE.has(it.itemKind);
-        return `<div class="bp-row">
-          <div class="bp-info">
-            ${itemIconImg(it.icon)}
-            <div class="bp-text">
-              <span class="equip-item-name">${it.name} ${it.attackType ? renderTypeBadge(it.attackType) : ''}</span>
-              <span class="equip-slot-lbl">${it.desc}</span>
-            </div>
+  // Mochila em caixas e 2 colunas (10 slots visuais, estilo grade de inventario)
+  const bpCards = [];
+  for (let idx = 0; idx < MAX_BACKPACK; idx++) {
+    const it = r.backpack[idx];
+    if (!it) {
+      bpCards.push('<div class="bp-card empty">Vazio</div>');
+      continue;
+    }
+    if (it.itemKind === 'equip') {
+      const rar = EQUIP_RARITIES[it.rarity || 0];
+      bpCards.push(`<div class="bp-card" style="border-color:${rar.color}">
+        <div class="bp-card-top">
+          ${itemIconImg(getEquipIconKey(it))}
+          <div class="bp-card-meta">
+            <span class="equip-item-name" style="color:${rar.color}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
+            <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(it))}</span>
+            <span class="equip-slot-lbl">${getEquipTypeTagHtml(it)}</span>
           </div>
-          <div class="bp-btns">
-            ${showUseBtn ? `<button class="icon-btn gold-btn bp-use-btn" data-idx="${idx}" ${canUseHere ? '' : 'disabled'}>USAR</button>` : ''}
-            <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
+        </div>
+        <div class="bp-card-acts">
+          <button class="icon-btn gold-btn bp-equip-btn" data-idx="${idx}" ${r.mode === 'combat' ? 'disabled' : ''}>EQUIP</button>
+          <button class="icon-btn bp-drop-btn" data-idx="${idx}">LIXO</button>
+        </div>
+      </div>`);
+    } else if (it.itemKind === 'crystal') {
+      bpCards.push(`<div class="bp-card" style="border-color:#c77dff">
+        <div class="bp-card-top">
+          ${itemIconImg(it.icon)}
+          <div class="bp-card-meta">
+            <span class="equip-item-name" style="color:#e0b8ff">${it.name}</span>
+            <span class="equip-slot-lbl">${it.desc}</span>
           </div>
-        </div>`;
-      }).join('')}</div>`;
+        </div>
+        <div class="bp-card-acts">
+          <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
+        </div>
+      </div>`);
+    } else {
+      const canUseHere = r.mode === 'combat'
+        ? !r.usedItemThisTurn
+        : OUT_OF_COMBAT_USABLE.has(it.itemKind);
+      const showUseBtn = r.mode === 'combat' || OUT_OF_COMBAT_USABLE.has(it.itemKind);
+      bpCards.push(`<div class="bp-card">
+        <div class="bp-card-top">
+          ${itemIconImg(it.icon)}
+          <div class="bp-card-meta">
+            <span class="equip-item-name">${it.name} ${it.attackType ? renderTypeBadge(it.attackType) : ''}</span>
+            <span class="equip-slot-lbl">${it.desc}</span>
+          </div>
+        </div>
+        <div class="bp-card-acts">
+          ${showUseBtn ? `<button class="icon-btn gold-btn bp-use-btn" data-idx="${idx}" ${canUseHere ? '' : 'disabled'}>USAR</button>` : ''}
+          <button class="icon-btn bp-drop-btn" data-idx="${idx}">LIXO</button>
+        </div>
+      </div>`);
+    }
+  }
+  const bpHtml = `<div class="backpack-grid">${bpCards.join('')}</div>`;
 
   const pTypes = eff.playerTypes.map((t) => renderTypeBadge(t)).join(' ');
   const bodyHtml = `
@@ -1660,24 +1790,26 @@ function openEquipModal() {
   });
 }
 
-// Modal de VENDA NO MERCADOR (unico lugar para transformar itens da mochila em ouro!)
+// Modal de VENDA NO MERCADOR em caixas e 2 colunas
 function openMerchantSellModal(afterClose = null) {
   const r = state.run;
   const rows = r.backpack.length === 0
     ? '<p>Sua mochila esta vazia. Nao ha itens para vender.</p>'
-    : `<div class="backpack-list">${r.backpack.map((it, idx) => {
+    : `<div class="backpack-grid">${r.backpack.map((it, idx) => {
         const val = (it.sell || 10) + (it.spentGold || 0);
         const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
         const rarColor = it.itemKind === 'equip' ? EQUIP_RARITIES[it.rarity || 0].color : '#f7f2e4';
-        return `<div class="bp-row">
-          <div class="bp-info">
+        return `<div class="bp-card" style="border-color:${it.itemKind === 'equip' ? rarColor : 'var(--border)'}">
+          <div class="bp-card-top">
             ${itemIconImg(icon)}
-            <div class="bp-text">
+            <div class="bp-card-meta">
               <span class="equip-item-name" style="color:${rarColor}">${it.name}${it.upgradeLvl ? ` +${it.upgradeLvl}` : ''}</span>
               <span class="equip-slot-lbl">${it.itemKind === 'equip' ? formatEquipStats(getItemScaledStats(it)) : (it.desc || '')}</span>
             </div>
           </div>
-          <button class="btn btn-sm btn-gold m-sell-btn" data-idx="${idx}">Vender (+${val}g)</button>
+          <div class="bp-card-acts">
+            <button class="btn btn-sm btn-gold m-sell-btn" data-idx="${idx}">Vender (+${val}g)</button>
+          </div>
         </div>`;
       }).join('')}</div>`;
 
@@ -3699,28 +3831,28 @@ function winCombat() {
 
 function openBossChestModal(bossSouls) {
   const r = state.run;
+  const bonusSouls = Math.max(8, Math.round(bossSouls * 0.35));
   openModal(
     `Recompensa do Chefe (Andar ${r.floor})`,
     `<p>O guardiao do andar caiu! Escolha sua recompensa antes de atravessar o portal:</p>
-     <div class="choice-card"><strong>Bau do Chefe (Gratis)</strong><p>1 Equipamento Raro aleatorio (pode vir +1 ou +2).</p></div>
-     <div class="choice-card" style="border-color:#ffae2b"><strong>MEGA BAU (Propaganda)</strong><p>Troca por 1 Equipamento LENDARIO garantido (2 slots de encantamento!) + chance de Pedra de Encantamento + +${bossSouls} Almas extras + 1 Pocao de Vida!</p></div>`,
+     <div class="choice-card"><strong>Bau do Chefe (Gratis)</strong><p>1 Equipamento Incomum ou Raro aleatorio.</p></div>
+     <div class="choice-card" style="border-color:#ffae2b"><strong>MEGA BAU (Propaganda)</strong><p>Troca por 1 Equipamento Raro/Lendario (alta chance Lendario) + +${bonusSouls} Almas extras.</p></div>`,
     [
       {
         label: 'Trocar por MEGA BAU (Propaganda)',
         cls: 'btn-gold',
         onClick: async () => {
           closeModal();
-          const ok = await ads.showRewarded('Mega Bau do Chefe: Equip Lendario + 2x Almas + Chance Pedra');
+          const ok = await ads.showRewarded(`Mega Bau do Chefe: Equip Raro/Lendario + +${bonusSouls} Almas`);
           if (ok) {
-            r.soulsEarned += bossSouls;
-            if (Math.random() < 0.45) addToBackpack(r, rollRandomCrystal());
-            addToBackpack(r, makeConsumable('potion_hp'));
-            const leg = generateEquipment(r.floor + 1, 3, null, r.cls.id);
+            r.soulsEarned += bonusSouls;
+            const minRar = Math.random() < 0.6 ? 3 : 2;
+            const leg = generateEquipment(r.floor, minRar, null, r.cls.id);
             sfx.levelUp();
             offerEquipmentDrop(leg, 'MEGA BAU DO CHEFE', () => openPortalEvent());
           } else {
-            const rare = generateEquipment(r.floor + 1, 2, null, r.cls.id);
-            offerEquipmentDrop(rare, 'Bau do Chefe', () => openPortalEvent());
+            const norm = generateEquipment(r.floor, 1, null, r.cls.id);
+            offerEquipmentDrop(norm, 'Bau do Chefe', () => openPortalEvent());
           }
         },
       },
@@ -3729,8 +3861,8 @@ function openBossChestModal(bossSouls) {
         cls: 'btn-primary',
         onClick: () => {
           closeModal();
-          const rare = generateEquipment(r.floor + 1, 2, null, r.cls.id);
-          offerEquipmentDrop(rare, 'Bau do Chefe', () => openPortalEvent());
+          const norm = generateEquipment(r.floor, 1, null, r.cls.id);
+          offerEquipmentDrop(norm, 'Bau do Chefe', () => openPortalEvent());
         },
       },
     ]
@@ -3748,6 +3880,7 @@ function setEventUI(sprite, title, desc, choices) {
   $('event-title').textContent = title;
   $('event-desc').textContent = desc;
   const box = $('event-choices');
+  box.classList.remove('merchant-layout');
   box.innerHTML = '';
   choices.forEach((c) => {
     const btn = document.createElement('button');
@@ -3847,28 +3980,26 @@ function triggerRestEvent(room) {
 function triggerMerchantEvent(room) {
   const r = state.run;
   const fullBag = r.backpack.length >= MAX_BACKPACK;
-  const choices = [
-    { label: `Vender Itens da Mochila (${r.backpack.length} itens)`, cls: 'btn-gold', disabled: r.backpack.length === 0, onClick: () => openMerchantSellModal(() => triggerMerchantEvent(room)) },
-  ];
 
+  // Monta os 6 slots da prateleira (2 colunas x 3 linhas)
+  const shelfSlots = [];
   (r.merchantConsumables || []).forEach((it, idx) => {
-    if (!it) return;
+    if (!it) {
+      shelfSlots.push({ sold: true });
+      return;
+    }
     const price = it.price || 34;
-    const clsMap = {
-      potion_hp: 'btn-hp',
-      potion_hp_major: 'btn-hp',
-      potion_elixir: 'btn-hp',
-      potion_mp: 'btn-mp',
-      potion_armor: 'btn-armor',
-      spell_scroll: 'btn-primary',
-      creature_scroll: 'btn-primary',
-      summon_scroll: 'btn-primary',
-    };
-    choices.push({
-      label: `${it.name} (${price}g) | ${it.desc}${fullBag ? ' [CHEIA]' : ''}`,
-      cls: clsMap[it.itemKind] || 'btn-secondary',
+    shelfSlots.push({
+      sold: false,
+      name: it.name,
+      sub: it.desc,
+      icon: it.icon,
+      price,
+      borderColor: 'var(--border)',
+      nameColor: '#fff8e6',
+      typeHtml: it.attackType ? renderTypeBadge(it.attackType) : '',
       disabled: r.gold < price || fullBag,
-      onClick: () => {
+      onBuy: () => {
         r.gold -= price;
         r.merchantConsumables[idx] = null;
         addToBackpack(r, it);
@@ -3878,31 +4009,125 @@ function triggerMerchantEvent(room) {
     });
   });
 
-  if (r.merchantHasCrystal) {
-    choices.push({ label: `RARO: Pedra de Encantamento (65g)${fullBag ? ' [CHEIA]' : ''}`, cls: 'btn-gold', disabled: r.gold < 65 || fullBag, onClick: () => { r.gold -= 65; r.merchantHasCrystal = false; addToBackpack(r, rollRandomCrystal()); sfx.holy(); triggerMerchantEvent(room); } });
+  if (r.merchantHasCrystal !== undefined && shelfSlots.length < 4) {
+    if (r.merchantHasCrystal) {
+      shelfSlots.push({
+        sold: false,
+        name: 'Pedra Encant.',
+        sub: 'Encantamento raro',
+        icon: 'crystal_arcane',
+        price: 65,
+        borderColor: '#c77dff',
+        nameColor: '#e0b8ff',
+        typeHtml: '',
+        disabled: r.gold < 65 || fullBag,
+        onBuy: () => {
+          r.gold -= 65;
+          r.merchantHasCrystal = false;
+          addToBackpack(r, rollRandomCrystal());
+          sfx.holy();
+          triggerMerchantEvent(room);
+        },
+      });
+    } else {
+      shelfSlots.push({ sold: true });
+    }
   }
 
-  r.merchantStock.forEach((item, idx) => {
-    if (!item) return;
+  (r.merchantStock || []).forEach((item, idx) => {
+    if (!item) {
+      shelfSlots.push({ sold: true });
+      return;
+    }
     const price = Math.round(item.sell * 1.9);
-    const slotObj = EQUIP_SLOTS.find((s) => s.id === item.slot);
-    choices.push({
-      label: `Equip: ${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''} [${slotObj.label}] (${price}g)`,
-      cls: 'btn-primary',
+    const rar = EQUIP_RARITIES[item.rarity || 0];
+    shelfSlots.push({
+      sold: false,
+      name: `${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''}`,
+      sub: formatEquipStats(getItemScaledStats(item)),
+      icon: getEquipIconKey(item),
+      price,
+      borderColor: rar.color,
+      nameColor: rar.color,
+      typeHtml: getEquipTypeTagHtml(item),
       disabled: r.gold < price,
-      onClick: () => {
-        r.gold -= price; r.merchantStock[idx] = null;
+      onBuy: () => {
+        r.gold -= price;
+        r.merchantStock[idx] = null;
         offerEquipmentDrop(item, 'Mercador', () => triggerMerchantEvent(room));
       },
     });
   });
 
-  const remCount = (r.merchantConsumables || []).filter(Boolean).length
-    + (r.merchantStock || []).filter(Boolean).length
-    + (r.merchantHasCrystal ? 1 : 0);
+  const remCount = shelfSlots.filter((s) => !s.sold).length;
+  r.mode = 'event';
+  r.entitySprite = 'merchant';
+  r.isBoss = false;
+  $('event-title').textContent = 'Mercador Errante';
+  $('event-desc').textContent = `Ouro: ${r.gold}g | Estoque: ${remCount}/6 | Mochila: ${r.backpack.length}/${MAX_BACKPACK}`;
 
-  choices.push({ label: 'Sair da Loja', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Boas aventuras!') });
-  setEventUI('merchant', 'Mercador Errante', `Ouro: ${r.gold}g | Estoque limitado: ${remCount} item(ns) | Mochila: ${r.backpack.length}/${MAX_BACKPACK}`, choices);
+  const box = $('event-choices');
+  box.classList.add('merchant-layout');
+  box.innerHTML = '';
+
+  // 1. Botao VENDER em cima (largura total)
+  const sellBtn = document.createElement('button');
+  sellBtn.className = 'btn btn-gold';
+  sellBtn.textContent = `VENDER (${r.backpack.length} itens na mochila)`;
+  sellBtn.disabled = r.backpack.length === 0;
+  sellBtn.addEventListener('click', () => {
+    sfx.click();
+    openMerchantSellModal(() => triggerMerchantEvent(room));
+  });
+  box.appendChild(sellBtn);
+
+  // 2. Grade 2 colunas x 3 linhas dos 6 itens
+  const grid = document.createElement('div');
+  grid.className = 'merchant-grid';
+  shelfSlots.slice(0, 6).forEach((slot) => {
+    if (slot.sold) {
+      const div = document.createElement('div');
+      div.className = 'shop-card sold';
+      div.textContent = 'VENDIDO';
+      grid.appendChild(div);
+      return;
+    }
+    const card = document.createElement('button');
+    card.className = 'shop-card';
+    card.style.borderColor = slot.borderColor;
+    card.disabled = slot.disabled;
+    card.innerHTML = `
+      <div class="shop-card-top">
+        ${itemIconImg(slot.icon)}
+        <div class="shop-card-info">
+          <div class="shop-card-name" style="color:${slot.nameColor}">${slot.name}</div>
+          <div class="shop-card-sub" title="${slot.sub}">${slot.sub}</div>
+        </div>
+      </div>
+      <div class="shop-card-foot">
+        <span>${slot.typeHtml}</span>
+        <span class="shop-price">${slot.price}g</span>
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      sfx.click();
+      slot.onBuy();
+    });
+    grid.appendChild(card);
+  });
+  box.appendChild(grid);
+
+  // 3. Botao SAIR embaixo (largura total)
+  const exitBtn = document.createElement('button');
+  exitBtn.className = 'btn btn-secondary';
+  exitBtn.textContent = 'SAIR';
+  exitBtn.addEventListener('click', () => {
+    sfx.click();
+    finishEvent(room, 'Boas aventuras!');
+  });
+  box.appendChild(exitBtn);
+
+  updateGameUI();
 }
 
 function triggerTrapEvent(room) {
@@ -4381,6 +4606,7 @@ function handleHeroDeath() {
 }
 
 function finishRun(soulsGain) {
+  clearSavedRun();
   state.meta.souls += soulsGain;
   writeSave(state.meta);
   state.run = null;
@@ -4560,6 +4786,7 @@ function updateGameUI() {
   $('panel-event').classList.toggle('hidden', r.mode !== 'event');
 
   const currRoom = r.maze.rooms.get(r.maze.currentKey);
+  saveActiveRun();
   if (!isCombat) {
     const meta = ROOM_META[currRoom.type];
     const lbl = currRoom.isBossAntechamber ? 'Fogueira do Chefe' : meta.label;
@@ -5133,14 +5360,37 @@ appShell.addEventListener('click', (ev) => {
   if (state.pinnedTooltipEl) hideTooltip();
 });
 
-$('btn-start-run').addEventListener('click', () => startRun(null));
+function confirmStartNewRun(bonusAdItem = null) {
+  const saved = loadSavedRunRaw();
+  if (!saved) {
+    startRun(bonusAdItem);
+    return;
+  }
+  const p = saved.parsed;
+  const heroLabel = p.prestigeId && saved.cls.prestiges && saved.cls.prestiges[p.prestigeId]
+    ? saved.cls.prestiges[p.prestigeId].name
+    : saved.cls.name;
+  openModal(
+    'Partida Salva Encontrada',
+    `<p>Voce tem uma partida em andamento: <strong>${heroLabel} Nv.${p.level} (Andar ${p.floor})</strong>.</p>
+     <p>Iniciar uma nova masmorra vai sobrescrever esse progresso. O que deseja fazer?</p>`,
+    [
+      { label: 'Retomar Partida Salva', cls: 'btn-hp', onClick: () => { closeModal(); resumeSavedRun(); } },
+      { label: 'Iniciar Nova Partida', cls: 'btn-primary', onClick: () => { closeModal(); startRun(bonusAdItem); } },
+      { label: 'Cancelar', cls: 'btn-secondary', onClick: closeModal },
+    ]
+  );
+}
+
+$('btn-resume-run').addEventListener('click', () => { sfx.click(); resumeSavedRun(); });
+$('btn-start-run').addEventListener('click', () => confirmStartNewRun(null));
 $('btn-start-ad-equip').addEventListener('click', async () => {
   sfx.click();
   const ok = await ads.showRewarded('Iniciar com Equipamento Aleatorio (Incomum/Raro)');
   if (ok) {
     const clsId = state.meta.selectedClassId || 'warrior';
     const bonusItem = generateEquipment(1, 1, null, clsId);
-    startRun(bonusItem);
+    confirmStartNewRun(bonusItem);
   }
 });
 
@@ -5244,9 +5494,20 @@ $('minimap').addEventListener('click', (ev) => {
 });
 
 $('btn-menu-exit').addEventListener('click', () => {
-  openModal('Abandonar Run?', '<p>Suas Almas Eternas coletadas serao salvas.</p>', [
-    { label: 'Sair e Salvar Almas', cls: 'btn-hp', onClick: () => { closeModal(); finishRun(state.run.soulsEarned); } },
-    { label: 'Continuar', cls: 'btn-secondary', onClick: closeModal },
+  openModal('Pausar ou Abandonar Run?', '<p>Voce pode <strong>Salvar e Voltar ao Menu</strong> para retomar depois, ou abandonar a run salvando suas Almas Eternas coletadas.</p>', [
+    {
+      label: 'Salvar e Voltar ao Menu (Retomar depois)',
+      cls: 'btn-gold',
+      onClick: () => {
+        saveActiveRun();
+        closeModal();
+        state.run = null;
+        showScreen('menu');
+        renderMenu();
+      },
+    },
+    { label: 'Abandonar Run (Salvar Almas)', cls: 'btn-hp', onClick: () => { closeModal(); finishRun(state.run.soulsEarned); } },
+    { label: 'Continuar Jogando', cls: 'btn-secondary', onClick: closeModal },
   ]);
 });
 
@@ -5292,7 +5553,11 @@ async function boot() {
   window.addEventListener('pointerdown', unlockAudio, { once: true });
   window.addEventListener('keydown', unlockAudio, { once: true });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state.run) saveActiveRun();
     sfx.setBackgroundPaused(document.hidden);
+  });
+  window.addEventListener('pagehide', () => {
+    if (state.run) saveActiveRun();
   });
 }
 boot();
