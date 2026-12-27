@@ -44,7 +44,7 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.8.8 Beta';
+const GAME_VERSION = 'v0.8.9 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -3629,12 +3629,13 @@ function winCombat() {
   let extraNote = '';
   if (wasElite) {
     droppedEquip = generateEquipment(r.floor, 1, null, r.cls.id);
-    if (Math.random() < 0.22) extraItem = rollRandomCrystal();
-    else if (Math.random() < 0.48) extraItem = rollRandomConsumable(r.floor, true);
+    if (Math.random() < 0.15) extraItem = rollRandomCrystal();
+    else if (Math.random() < 0.22) extraItem = rollRandomConsumable(r.floor, true);
   } else {
-    if (Math.random() < 0.32) droppedEquip = generateEquipment(r.floor, 0, null, r.cls.id);
-    if (Math.random() < 0.03) extraItem = rollRandomCrystal();
-    else if (Math.random() < 0.26) extraItem = rollRandomConsumable(r.floor, false);
+    const lootRoll = Math.random();
+    if (lootRoll < 0.14) droppedEquip = generateEquipment(r.floor, 0, null, r.cls.id);
+    else if (lootRoll < 0.16) extraItem = rollRandomCrystal();
+    else if (lootRoll < 0.28) extraItem = rollRandomConsumable(r.floor, false);
   }
 
   let pendingSwapItem = null;
@@ -3910,7 +3911,7 @@ function triggerTreasureEvent(room) {
           const c = rollRandomCrystal();
           if (addToBackpack(r, c)) extra = ` + RARO: ${c.name}!`;
           else pendingExtra = c;
-        } else if (Math.random() < 0.45) {
+        } else if (Math.random() < 0.30) {
           const cons = rollRandomConsumable(r.floor, true);
           if (addToBackpack(r, cons)) extra = ` + ${cons.name}!`;
           else pendingExtra = cons;
