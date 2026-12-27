@@ -44,7 +44,7 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.9.0 Beta';
+const GAME_VERSION = 'v0.9.1 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -886,18 +886,20 @@ function loadFloor(floorNum) {
     generateEquipment(floorNum, floorNum >= 3 ? 1 : 0, null, r.cls.id),
     generateEquipment(floorNum, floorNum >= 2 ? 1 : 0, null, r.cls.id),
   ];
-  const healSpec = floorNum >= 3 && Math.random() < 0.45 ? 'potion_elixir' : 'potion_hp_major';
-  const flaskPool = ['potion_armor', 'potion_fire', 'potion_water', 'potion_poison', 'potion_cursed'];
-  const flask1 = flaskPool[Math.floor(Math.random() * flaskPool.length)];
-  r.merchantConsumables = [
-    makeConsumable('potion_hp'),
-    makeConsumable('potion_mp'),
-    makeConsumable(healSpec),
-    makeConsumable(flask1),
-    makeConsumable('spell_scroll'),
-    makeConsumable('creature_scroll'),
-  ];
+  const healPick = floorNum >= 3 && Math.random() < 0.45
+    ? 'potion_elixir'
+    : (floorNum >= 2 && Math.random() < 0.55 ? 'potion_hp_major' : 'potion_hp');
+  const tactPool = ['potion_mp', 'potion_armor', 'potion_fire', 'potion_water', 'potion_poison', 'potion_cursed'];
+  const tactPick = tactPool[Math.floor(Math.random() * tactPool.length)];
+  const scrollPick = Math.random() < 0.5 ? 'spell_scroll' : 'creature_scroll';
   r.merchantHasCrystal = Math.random() < 0.2; // Raro encontrar Pedra de Encantamento na loja (20%)
+  // Maximo estrito de 6 itens totais no Mercador (2 equips + 3 consumiveis + 1 vaga rara/extra)
+  r.merchantConsumables = [
+    makeConsumable(healPick),
+    makeConsumable(tactPick),
+    makeConsumable(scrollPick),
+    ...(r.merchantHasCrystal ? [] : [makeConsumable(healPick === 'potion_hp' ? 'potion_mp' : 'potion_hp')]),
+  ];
   r.maze = generateFloorMaze(floorNum);
   r.mode = 'explore';
   r.enemies = [];
@@ -2306,11 +2308,12 @@ function summonElementalFor(element, forceAvatar = false) {
   const eff = getEffectiveStats(r);
   const el = normalizeType(element || 'fire');
   const hpMult = 1 + (r.passives.summonHpPct || 0);
-  const powMult = 1 + (r.passives.summonPower || 0);
+  const earlyAtkMult = r.floor === 1 ? 0.80 : (r.floor === 2 ? 0.90 : 1.0);
+  const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult;
 
   let sm;
   if (forceAvatar) {
-    const mHp = Math.round((38 + r.floor * 13) * hpMult);
+    const mHp = Math.round((26 + r.floor * 14) * hpMult);
     sm = {
       id: `sm_${Date.now()}_${Math.random()}`,
       name: 'Avatar Elemental',
@@ -2318,12 +2321,12 @@ function summonElementalFor(element, forceAvatar = false) {
       element: 'lightning',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.round(eff.atk * 1.05 * powMult),
+      atk: Math.max(4, Math.round(eff.atk * 0.92 * powMult)),
       tauntChance: 0.36,
-      shieldPerTurn: 10,
+      shieldPerTurn: 8,
     };
   } else if (el === 'fire') {
-    const mHp = Math.round((22 + r.floor * 8) * hpMult);
+    const mHp = Math.round((12 + r.floor * 9) * hpMult);
     sm = {
       id: `sm_${Date.now()}_${Math.random()}`,
       name: 'Elemental Fogo',
@@ -2331,12 +2334,12 @@ function summonElementalFor(element, forceAvatar = false) {
       element: 'fire',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.round(eff.atk * 0.78 * powMult),
+      atk: Math.max(3, Math.round(eff.atk * 0.60 * powMult)),
       tauntChance: 0.28,
-      shieldPerTurn: 4,
+      shieldPerTurn: 2,
     };
   } else if (el === 'water') {
-    const mHp = Math.round((25 + r.floor * 9) * hpMult);
+    const mHp = Math.round((14 + r.floor * 10) * hpMult);
     sm = {
       id: `sm_${Date.now()}_${Math.random()}`,
       name: 'Elemental Gelo',
@@ -2344,12 +2347,12 @@ function summonElementalFor(element, forceAvatar = false) {
       element: 'water',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.round(eff.atk * 0.62 * powMult),
+      atk: Math.max(3, Math.round(eff.atk * 0.52 * powMult)),
       tauntChance: 0.30,
-      shieldPerTurn: 8,
+      shieldPerTurn: 5,
     };
   } else if (el === 'lightning') {
-    const mHp = Math.round((20 + r.floor * 8) * hpMult);
+    const mHp = Math.round((11 + r.floor * 9) * hpMult);
     sm = {
       id: `sm_${Date.now()}_${Math.random()}`,
       name: 'Elemental Raio',
@@ -2357,12 +2360,12 @@ function summonElementalFor(element, forceAvatar = false) {
       element: 'lightning',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.round(eff.atk * 0.82 * powMult),
+      atk: Math.max(3, Math.round(eff.atk * 0.64 * powMult)),
       tauntChance: 0.25,
-      shieldPerTurn: 4,
+      shieldPerTurn: 2,
     };
   } else {
-    const mHp = Math.round((32 + r.floor * 11) * hpMult);
+    const mHp = Math.round((18 + r.floor * 12) * hpMult);
     sm = {
       id: `sm_${Date.now()}_${Math.random()}`,
       name: 'Golem de Terra',
@@ -2370,9 +2373,9 @@ function summonElementalFor(element, forceAvatar = false) {
       element: 'earth',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.round(eff.atk * 0.56 * powMult),
+      atk: Math.max(3, Math.round(eff.atk * 0.48 * powMult)),
       tauntChance: 0.48,
-      shieldPerTurn: 12,
+      shieldPerTurn: 8,
     };
   }
 
@@ -2393,15 +2396,16 @@ function summonCustomCreature(kind) {
   const r = state.run;
   const eff = getEffectiveStats(r);
   const hpMult = 1 + (r.passives.summonHpPct || 0);
-  const powMult = 1 + (r.passives.summonPower || 0);
+  const earlyAtkMult = r.floor === 1 ? 0.80 : (r.floor === 2 ? 0.90 : 1.0);
+  const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult;
   const specs = {
-    imp: { name: 'Diabrete', sprite: 'demon_imp', element: 'fire', hpBase: 18, hpFloor: 7, atkMult: 0.72, taunt: 0.26, sh: 0 },
-    skeleton: { name: 'Esqueleto', sprite: 'skeleton_warrior', element: 'cursed', hpBase: 26, hpFloor: 10, atkMult: 0.65, taunt: 0.44, sh: 4 },
-    zombie: { name: 'Zumbi', sprite: 'mummy', element: 'cursed', hpBase: 32, hpFloor: 11, atkMult: 0.58, taunt: 0.50, sh: 6 },
-    wolf: { name: 'Lobo Aliado', sprite: 'pet_wolf', element: 'earth', hpBase: 26, hpFloor: 9, atkMult: 0.68, taunt: 0.36, sh: 3 },
-    spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', hpBase: 28, hpFloor: 10, atkMult: 0.68, taunt: 0.34, sh: 10 },
-    dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', hpBase: 32, hpFloor: 10, atkMult: 0.62, taunt: 0.52, sh: 6 },
-    cat: { name: 'Gato Laranja', sprite: 'pet_cat', element: 'lightning', hpBase: 22, hpFloor: 8, atkMult: 0.88, taunt: 0.24, sh: 0 },
+    imp: { name: 'Diabrete', sprite: 'demon_imp', element: 'fire', hpBase: 10, hpFloor: 8, atkMult: 0.56, taunt: 0.26, sh: 0 },
+    skeleton: { name: 'Esqueleto', sprite: 'skeleton_warrior', element: 'cursed', hpBase: 14, hpFloor: 11, atkMult: 0.52, taunt: 0.44, sh: 3 },
+    zombie: { name: 'Zumbi', sprite: 'mummy', element: 'cursed', hpBase: 18, hpFloor: 12, atkMult: 0.48, taunt: 0.50, sh: 4 },
+    wolf: { name: 'Lobo Aliado', sprite: 'pet_wolf', element: 'earth', hpBase: 14, hpFloor: 10, atkMult: 0.54, taunt: 0.36, sh: 2 },
+    spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', hpBase: 16, hpFloor: 11, atkMult: 0.54, taunt: 0.34, sh: 6 },
+    dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', hpBase: 18, hpFloor: 11, atkMult: 0.50, taunt: 0.52, sh: 4 },
+    cat: { name: 'Gato Laranja', sprite: 'pet_cat', element: 'lightning', hpBase: 12, hpFloor: 9, atkMult: 0.66, taunt: 0.24, sh: 0 },
   };
   const sp = specs[kind] || specs.wolf;
   const mHp = Math.round((sp.hpBase + r.floor * sp.hpFloor) * hpMult);
@@ -2412,7 +2416,7 @@ function summonCustomCreature(kind) {
     element: sp.element,
     hp: mHp,
     maxHp: mHp,
-    atk: Math.max(4, Math.round(eff.atk * sp.atkMult * powMult)),
+    atk: Math.max(3, Math.round(eff.atk * sp.atkMult * powMult)),
     tauntChance: sp.taunt,
     shieldPerTurn: sp.sh,
   };
