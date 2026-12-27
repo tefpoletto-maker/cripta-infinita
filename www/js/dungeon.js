@@ -41,14 +41,22 @@ const DIRS = [
   { key: 'W', dx: -1, dy: 0, opp: 'E' },
 ];
 
-export function generateFloorMaze(floorNum) {
-  const size = 5;
-  const targetRooms = Math.min(18, 13 + Math.floor(floorNum * 0.7));
+export function generateFloorMaze(floorNum, extraTreasure = false) {
+  // Mapas progressivamente maiores conforme o andar sobe (5x5 -> 6x6 -> 7x7 -> 8x8!)
+  const size = floorNum <= 2 ? 5 : (floorNum <= 4 ? 6 : (floorNum <= 6 ? 7 : 8));
+  const baseRooms = floorNum === 1 ? 11
+    : (floorNum === 2 ? 14
+      : (floorNum === 3 ? 18
+        : (floorNum === 4 ? 21
+          : (floorNum === 5 ? 25
+            : Math.min(40, 25 + (floorNum - 5) * 3)))));
+  const rngVar = Math.floor(Math.random() * 3) - 1; // -1, 0 ou +1 sala (fator RNG)
+  const targetRooms = Math.max(10, Math.min(size * size - 3, baseRooms + rngVar));
   const rooms = new Map();
 
   const keyOf = (x, y) => `${x},${y}`;
-  const startX = 2;
-  const startY = 2;
+  const startX = Math.floor(size / 2);
+  const startY = Math.floor(size / 2);
 
   const createRoom = (x, y, dist) => ({
     x,
@@ -82,7 +90,8 @@ export function generateFloorMaze(floorNum) {
   // Expansao estilo Isaac: evita aglomerar salas em blocos 2x2 para formar corredores e pontas nitidas!
   const queue = [startRoom];
   let safety = 0;
-  while (rooms.size < targetRooms && safety < 220) {
+  const maxSafety = size * size * 14;
+  while (rooms.size < targetRooms && safety < maxSafety) {
     safety += 1;
     const base = queue.length > 0
       ? queue[Math.floor(Math.random() * queue.length)]
@@ -97,7 +106,7 @@ export function generateFloorMaze(floorNum) {
       const nKey = keyOf(nx, ny);
       if (rooms.has(nKey)) continue;
       // Regra classica de Binding of Isaac: nao criar loops fechados 2x2 (max 1 vizinho preenchido)
-      if (countNeighbors(nx, ny) > 1 && safety < 140) continue;
+      if (countNeighbors(nx, ny) > 1 && safety < maxSafety * 0.65) continue;
 
       const nr = createRoom(nx, ny, base.dist + 1);
       base.exits[d.key] = true;
@@ -142,23 +151,25 @@ export function generateFloorMaze(floorNum) {
   const specialSlots = [...deadEnds, ...corridors.sort(() => Math.random() - 0.5)]
     .filter((r) => !bossParent || r.key !== bossParent.key);
 
-  // Sem Elites no 1o andar! Elites comecam a partir do 2o andar.
-  const eliteCount = floorNum >= 3 ? 2 : (floorNum === 2 ? 1 : 0);
+  // Sem Elites no 1o andar! Elites crescem junto com o tamanho do mapa (1 -> 2 -> 3 -> 4).
+  const eliteCount = floorNum === 1 ? 0 : (floorNum === 2 ? 1 : (floorNum <= 4 ? 2 : (floorNum <= 6 ? 3 : 4)));
   const specialTypes = [
     ROOM_TYPES.TREASURE,
     ROOM_TYPES.BLACKSMITH, // Ferreiro dedicado!
     ROOM_TYPES.ENCHANTER,  // Encantador dedicado!
     ROOM_TYPES.MERCHANT,
   ];
+  if (extraTreasure || floorNum >= 5) specialTypes.push(ROOM_TYPES.TREASURE);
   if (!bossParent) specialTypes.push(ROOM_TYPES.REST);
   for (let i = 0; i < eliteCount; i++) specialTypes.push(ROOM_TYPES.ELITE);
 
   const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.RIDDLE, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];
+  const eventSlots = floorNum >= 5 ? 3 : 2;
 
   specialSlots.forEach((room, idx) => {
     if (idx < specialTypes.length) {
       room.type = specialTypes[idx];
-    } else if (idx < specialTypes.length + 2) {
+    } else if (idx < specialTypes.length + eventSlots) {
       room.type = eventPool[Math.floor(Math.random() * eventPool.length)];
     } else {
       room.type = ROOM_TYPES.COMBAT;
