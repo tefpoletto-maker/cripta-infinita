@@ -46,13 +46,36 @@ import {
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v0.9.10 Beta';
+const GAME_VERSION = 'v0.9.11 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
 const MAX_CONSUMABLE_STACK = 5;
 const MAX_ACTIVE_SKILLS = 4;
 const MAX_SUMMONS = 2;
+const MAX_RUN_SOULS = 200;
+
+function getFloorSoulCap(floor) {
+  // Media de ate 15 almas no 1o andar, decaindo suavemente (~196 almas somadas ate o andar 30, teto 200/run)
+  return Math.max(2, Math.round(15 / (1 + (Math.max(1, floor) - 1) * 0.12)));
+}
+
+function grantRunSouls(rawAmount, { ignoreFloorCap = false } = {}) {
+  const r = state.run;
+  if (!r || rawAmount <= 0) return 0;
+  const runLeft = Math.max(0, MAX_RUN_SOULS - (r.soulsEarned || 0));
+  if (runLeft <= 0) return 0;
+  let cap = runLeft;
+  if (!ignoreFloorCap) {
+    const floorCap = getFloorSoulCap(r.floor);
+    const floorLeft = Math.max(0, floorCap - (r.floorSoulsEarned || 0));
+    cap = Math.min(cap, floorLeft);
+  }
+  const gained = Math.max(0, Math.min(Math.round(rawAmount), cap));
+  r.soulsEarned = (r.soulsEarned || 0) + gained;
+  if (!ignoreFloorCap) r.floorSoulsEarned = (r.floorSoulsEarned || 0) + gained;
+  return gained;
+}
 
 const sfx = new SoundEngine();
 const ads = new AdMobBridge();
@@ -183,6 +206,8 @@ function resumeSavedRun() {
     levelQueue: parsed.levelQueue || [],
     skillCds: parsed.skillCds || {},
     floorMod: parsed.floorMod || FLOOR_MODIFIERS[0],
+    floorSoulsEarned: parsed.floorSoulsEarned || 0,
+    soulsEarned: Math.min(MAX_RUN_SOULS, parsed.soulsEarned || 0),
     turnMpFlags: { crit: false, combo: false, illus: false },
     postLevelCallback: null,
     turnLock: false,
@@ -1084,6 +1109,7 @@ function startRun(bonusAdItem = null) {
     magicCastCount: 0,
     gold: 0,
     soulsEarned: 0,
+    floorSoulsEarned: 0,
     autoRevivesLeft: bonus.autoRevive,
     skeletonReviveUsed: false,
     adReviveUsedThisFloor: false,
@@ -1126,6 +1152,7 @@ function startRun(bonusAdItem = null) {
 function loadFloor(floorNum) {
   const r = state.run;
   r.floor = floorNum;
+  r.floorSoulsEarned = 0;
   if (floorNum === 1) {
     r.floor1HasDuo = Math.random() < 0.05; // 5% das partidas tem 1 encontro duplo no 1o andar
     r.floor1DuoSpawned = false;
@@ -2424,7 +2451,9 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
     furyCount: 0,
     xp: Math.round((isBoss ? 88 : base.xp) * xpScale * rewardGrp * (fMod.xpMult || 1)),
     gold: Math.round((isBoss ? 62 : base.gold) * xpScale * rewardGrp * (fMod.goldMult || 1)),
-    souls: Math.round((isBoss ? (32 + floor * 12) : (isElite ? ((base.souls || 18) + floor * 5) : (5 + floor * 2))) * rewardGrp * (fMod.goldMult || 1)),
+    souls: isBoss
+      ? Math.max(2, Math.round(getFloorSoulCap(floor) * 0.42))
+      : (isElite ? Math.max(1, Math.round(getFloorSoulCap(floor) * 0.22)) : Math.max(1, Math.round(getFloorSoulCap(floor) * 0.10))),
     special: base.special || 'Golpe Mortal',
     turnCount: Math.floor(Math.random() * 2),
     poison: 0, burn: 0, bleed: 0, chill: 0, stun: 0, stunImmune: 0,
@@ -3958,21 +3987,29 @@ function winCombat() {
   room.cleared = true;
 
   const sumGold = r.enemies.reduce((acc, e) => acc + e.gold, 0);
-  const sumSouls = r.enemies.reduce((acc, e) => acc + e.souls, 0);
   const sumXp = r.enemies.reduce((acc, e) => acc + e.xp, 0);
-
-  const gold = Math.round(sumGold * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
-  const souls = Math.round(sumSouls * (1 + r.bonus.goldPct));
-  const xp = Math.round(sumXp * (1 + r.bonus.xpPct + (r.passives.xpPct || 0)));
-
-  r.gold += gold;
-  r.soulsEarned += souls;
-  if (r.passives.postCombatHeal > 0) r.hp = Math.min(r.maxHp, r.hp + r.passives.postCombatHeal);
-  if (eff.postCombatHealPct > 0) r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * eff.postCombatHealPct));
 
   const wasAmbush = Boolean(r.isAmbush);
   const wasBoss = !wasAmbush && room.type === ROOM_TYPES.BOSS;
   const wasElite = !wasAmbush && room.type === ROOM_TYPES.ELITE;
+
+  const gold = Math.round(sumGold * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
+  const xp = Math.round(sumXp * (1 + r.bonus.xpPct + (r.passives.xpPct || 0)));
+  const fMod = r.floorMod || FLOOR_MODIFIERS[0];
+  const floorCap = getFloorSoulCap(r.floor);
+  const baseTierSouls = wasAmbush
+    ? 0
+    : (wasBoss
+      ? Math.max(2, Math.round(floorCap * 0.42))
+      : (wasElite ? Math.max(1, Math.round(floorCap * 0.22)) : Math.max(1, Math.round(floorCap * 0.10))));
+  const souls = wasAmbush
+    ? 0
+    : grantRunSouls(Math.round(baseTierSouls * (1 + r.bonus.goldPct * 0.5) * (fMod.goldMult || 1)));
+
+  r.gold += gold;
+  if (r.passives.postCombatHeal > 0) r.hp = Math.min(r.maxHp, r.hp + r.passives.postCombatHeal);
+  if (eff.postCombatHealPct > 0) r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * eff.postCombatHealPct));
+
   r.isAmbush = false;
   r.usedItemThisTurn = false;
   r.enemies = [];
@@ -4052,20 +4089,22 @@ function winCombat() {
 
 function openBossChestModal(bossSouls) {
   const r = state.run;
-  const bonusSouls = Math.max(8, Math.round(bossSouls * 0.35));
+  const runLeft = Math.max(0, MAX_RUN_SOULS - (r.soulsEarned || 0));
+  const bonusSouls = Math.min(runLeft, Math.max(1, Math.round(Math.max(2, bossSouls) * 0.5)));
+  const bonusTxt = bonusSouls > 0 ? ` + +${bonusSouls} Almas` : '';
   openModal(
     `Recompensa do Chefe (Andar ${r.floor})`,
     `<div class="choice-card"><strong>Bau do Chefe</strong><p>1 Equipamento Incomum ou Raro.</p></div>
-     <div class="choice-card" style="border-color:#ffae2b"><strong>Mega Bau (Ad)</strong><p>1 Equipamento Raro/Lendario + +${bonusSouls} Almas.</p></div>`,
+     <div class="choice-card" style="border-color:#ffae2b"><strong>Mega Bau (Ad)</strong><p>1 Equipamento Raro/Lendario${bonusTxt}.</p></div>`,
     [
       {
         label: 'Mega Bau (Ad)',
         cls: 'btn-gold',
         onClick: async () => {
           closeModal();
-          const ok = await ads.showRewarded(`Mega Bau do Chefe: Equip Raro/Lendario + +${bonusSouls} Almas`);
+          const ok = await ads.showRewarded(`Mega Bau do Chefe: Equip Raro/Lendario${bonusTxt}`);
           if (ok) {
-            r.soulsEarned += bonusSouls;
+            if (bonusSouls > 0) grantRunSouls(bonusSouls, { ignoreFloorCap: true });
             const minRar = Math.random() < 0.6 ? 3 : 2;
             const leg = generateEquipment(r.floor, minRar, null, r.cls.id);
             sfx.levelUp();
@@ -4384,12 +4423,13 @@ function triggerTrapEvent(room) {
 function triggerTreasureEvent(room) {
   const r = state.run;
   const gold = Math.round((24 + r.floor * 12) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
-  const souls = Math.round((10 + r.floor * 4) * (1 + r.bonus.goldPct));
+  const rawSouls = Math.max(1, Math.round(getFloorSoulCap(r.floor) * 0.14 * (1 + r.bonus.goldPct * 0.5)));
   setEventUI('chest', 'Bau do Tesouro', 'Um bau ornamentado repousa na camara.', [
     {
       label: 'Abrir Bau', cls: 'btn-gold',
       onClick: () => {
-        r.gold += gold; r.soulsEarned += souls;
+        r.gold += gold;
+        const souls = grantRunSouls(rawSouls);
         const hPt = getHeroPoint(); playHeroAnim('cast', 20);
         vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.treasure();
         let extra = '';
@@ -4798,15 +4838,18 @@ function handleHeroDeath() {
       },
     });
   }
-  actions.push({
-    label: `Dobrar Almas (+${r.soulsEarned * 2}) (Ad)`,
-    cls: 'btn-secondary',
-    onClick: async () => {
-      closeModal();
-      const ok = await ads.showRewarded(`Dobrar Almas (+${r.soulsEarned * 2})`);
-      finishRun(ok ? r.soulsEarned * 2 : r.soulsEarned);
-    },
-  });
+  const doubledSouls = Math.min(MAX_RUN_SOULS, r.soulsEarned * 2);
+  if (doubledSouls > r.soulsEarned) {
+    actions.push({
+      label: `Dobrar Almas (+${doubledSouls}) (Ad)`,
+      cls: 'btn-secondary',
+      onClick: async () => {
+        closeModal();
+        const ok = await ads.showRewarded(`Dobrar Almas (+${doubledSouls})`);
+        finishRun(ok ? doubledSouls : r.soulsEarned);
+      },
+    });
+  }
   actions.push({
     label: `Voltar a Taverna (+${r.soulsEarned} Almas)`,
     cls: 'btn-secondary',
@@ -4820,14 +4863,15 @@ function handleHeroDeath() {
   openModal(
     'Voce Caiu na Masmorra',
     `<p>Classe: <strong>${getHeroDisplayName()} (Nv.${r.level})</strong> | Andar ${r.floor}</p>
-     <p>Almas Eternas coletadas: <strong>+${r.soulsEarned}</strong></p>`,
+     <p>Almas Eternas coletadas: <strong>+${r.soulsEarned}/${MAX_RUN_SOULS}</strong></p>`,
     actions
   );
 }
 
 function finishRun(soulsGain) {
   clearSavedRun();
-  state.meta.souls += soulsGain;
+  const capped = Math.min(MAX_RUN_SOULS, Math.max(0, Math.round(soulsGain || 0)));
+  state.meta.souls += capped;
   writeSave(state.meta);
   state.run = null;
   showScreen('menu');
