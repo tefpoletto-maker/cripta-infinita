@@ -46,7 +46,7 @@ import {
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v0.9.8 Beta';
+const GAME_VERSION = 'v0.9.9 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -2276,9 +2276,14 @@ function moveDir(dirKey) {
   enterRoom(next);
 }
 
-function enterRoom(room) {
+function enterRoom(room, { isTeleport = false } = {}) {
   const r = state.run;
-  sfx.step();
+  if (isTeleport) {
+    sfx.portal();
+    vfx.flash('#9c4ce8', 0.22);
+  } else {
+    sfx.step();
+  }
   hideTooltip();
   if (r.maze.currentKey && r.maze.currentKey !== room.key) {
     r.lastRoomKey = r.maze.currentKey;
@@ -2286,8 +2291,10 @@ function enterRoom(room) {
   r.maze.currentKey = room.key;
   revealNeighbors(r.maze.rooms, room);
 
-  const mpGain = 1 + (r.bonus.roomMp || 0);
-  r.mp = Math.min(r.maxMp, r.mp + mpGain);
+  if (!isTeleport) {
+    const mpGain = 1 + (r.bonus.roomMp || 0);
+    r.mp = Math.min(r.maxMp, r.mp + mpGain);
+  }
   r.shield = 0;
 
   if (room.cleared) {
@@ -2301,10 +2308,12 @@ function enterRoom(room) {
     else if (room.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(room);
     else if (room.isBossAntechamber) {
       const dirNames = { N: 'Norte (▲)', S: 'Sul (▼)', E: 'Leste (▶)', W: 'Oeste (◀)' };
-      setLog(`Antecamara do Chefe: a porta rubra ao ${dirNames[room.bossDir] || 'lado'} leva ao CHEFE do andar!`);
+      setLog(`${isTeleport ? 'Teleportou para a ' : ''}Antecamara do Chefe: porta rubra ao ${dirNames[room.bossDir] || 'lado'}.`);
       updateGameUI();
     } else {
-      setLog(`Sala de ${ROOM_META[room.type].label} ja explorada.`);
+      setLog(isTeleport
+        ? `Teleportou para ${ROOM_META[room.type].label} (${room.x + 1},${room.y + 1}).`
+        : `Sala de ${ROOM_META[room.type].label} ja explorada.`);
       updateGameUI();
     }
     return;
@@ -5713,11 +5722,20 @@ $('minimap').addEventListener('click', (ev) => {
   const gy = Math.floor((cy - minimapLayout.oy) / minimapLayout.tileH);
   if (gx < 0 || gy < 0 || gx >= r.maze.size || gy >= r.maze.size) return;
   const curr = r.maze.rooms.get(r.maze.currentKey);
+  const target = r.maze.rooms.get(`${gx},${gy}`);
+  if (!target || target.key === curr.key) return;
   const dx = gx - curr.x;
   const dy = gy - curr.y;
   if (Math.abs(dx) + Math.abs(dy) === 1) {
     const dir = dy === -1 ? 'N' : dy === 1 ? 'S' : dx === 1 ? 'E' : 'W';
-    if (curr.exits[dir]) moveDir(dir);
+    if (curr.exits[dir]) {
+      moveDir(dir);
+      return;
+    }
+  }
+  // Teleporte direto para qualquer sala ja visitada e resolvida (sem farm de MP)
+  if (target.visited && target.cleared) {
+    enterRoom(target, { isTeleport: true });
   }
 });
 
