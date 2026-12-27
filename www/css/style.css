@@ -552,6 +552,8 @@ html, body {
 .s-pill.beast { background: #9c5611; border-color: #ffd085; }
 .s-pill.ammo { background: #264d7a; border-color: #8ae8ff; }
 .s-pill.armorBuff { background: #435775; border-color: #bfd4f2; }
+.s-pill.guard { background: #225478; border-color: #82d0ff; }
+.s-pill.evade { background: #266b59; border-color: #8affd4; }
 
 /* Barra de Evocacoes aliadas (ate 2) dentro da placa do heroi */
 .summons-hud {
@@ -606,6 +608,25 @@ html, body {
   background: #3d1c2e;
   border-color: #f06e9c;
   color: #ffc2d8;
+}
+.skill-dmg-tag {
+  font-size: 8px;
+  font-weight: bold;
+  padding: 1px 4px;
+  background: #3d1822;
+  border: 1px solid #ff6b7a;
+  color: #ffd0d5;
+  white-space: nowrap;
+}
+.skill-dmg-tag.super {
+  background: #163b24;
+  border-color: #66e693;
+  color: #a8ffca;
+}
+.skill-dmg-tag.resist {
+  background: #1e2436;
+  border-color: #7d8eab;
+  color: #b4c2db;
 }
 
 /* === CAIXA DE DIALOGO ESTILO RPG 16-BIT === */

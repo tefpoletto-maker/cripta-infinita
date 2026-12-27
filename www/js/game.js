@@ -44,10 +44,11 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.8.5 Beta';
+const GAME_VERSION = 'v0.8.6 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
+const MAX_ACTIVE_SKILLS = 4;
 const MAX_SUMMONS = 2;
 
 const sfx = new SoundEngine();
@@ -808,7 +809,8 @@ function startRun(bonusAdItem = null) {
     },
     equipment: equip,
     backpack: [makeConsumable('potion_hp')],
-    skills: [{ ...cls.baseSkill }],
+    skills: cls.baseDefenseSkill ? [{ ...cls.baseSkill }, { ...cls.baseDefenseSkill }] : [{ ...cls.baseSkill }],
+    pendingSkills: [],
     ultimate: null,
     ultCd: 0,
     baseMaxHp,
@@ -823,6 +825,8 @@ function startRun(bonusAdItem = null) {
     maxMp: baseMaxMp,
     shield: 0,
     combatArmorBonus: 0,
+    guardDmgReduction: 0,
+    evadeBonusTurn: 0,
     illusions: 0,
     summons: [],
     beastTurns: 0,
@@ -1149,8 +1153,58 @@ function openFreeBranchStepModal(lvl) {
   ]);
 }
 
+function openReplaceSkillModal(newSkill, onDone) {
+  const r = state.run;
+  const eff = getEffectiveStats(r);
+  const newType = getSkillAttackType(newSkill, eff);
+  const newHtml = `
+    <p>Voce ja possui <strong>${MAX_ACTIVE_SKILLS} habilidades ativas</strong>! Escolha qual habilidade substituir pela nova (voce pode substituir sua defesa/evasao inicial):</p>
+    <div class="choice-card" style="border-color:#f7d547">
+      <strong>NOVA: ${newSkill.name} (${newSkill.mp > 0 ? `${newSkill.mp} MP` : '0 MP'}) ${renderTypeBadge(newType)}</strong>
+      <p>${newSkill.desc}</p>
+    </div>
+  `;
+
+  const actions = r.skills.map((sk, idx) => {
+    if (idx === 0) return null; // protege o ataque basico 0 MP
+    const initTag = sk.isStarterDefense ? ' [Defesa/Evasao Inicial]' : '';
+    return {
+      label: `Substituir: ${sk.name}${initTag}`,
+      cls: sk.isStarterDefense ? 'btn-gold' : 'btn-primary',
+      onClick: () => {
+        const oldName = sk.name;
+        r.skills[idx] = { ...newSkill };
+        sfx.levelUp();
+        closeModal();
+        setLog(`Substituiu ${oldName} por ${newSkill.name}!`);
+        updateGameUI();
+        if (onDone) onDone();
+      },
+    };
+  }).filter(Boolean);
+
+  actions.push({
+    label: `Manter atuais (nao aprender ${newSkill.name})`,
+    cls: 'btn-secondary',
+    onClick: () => {
+      sfx.click();
+      closeModal();
+      setLog(`Manteve suas ${MAX_ACTIVE_SKILLS} habilidades atuais.`);
+      updateGameUI();
+      if (onDone) onDone();
+    },
+  });
+
+  openModal(`Limite de ${MAX_ACTIVE_SKILLS} Habilidades: Substituir?`, newHtml, actions);
+}
+
 function processNextLevelUp() {
   const r = state.run;
+  if (r.pendingSkills && r.pendingSkills.length > 0) {
+    const nextSkill = r.pendingSkills.shift();
+    openReplaceSkillModal(nextSkill, () => processNextLevelUp());
+    return;
+  }
   if (r.levelQueue.length === 0) {
     const cb = r.postLevelCallback;
     r.postLevelCallback = null;
@@ -1264,7 +1318,15 @@ function unlockTreeNode(lvl, node) {
   r.unlockedNodes.push({ lvl, name: node.name });
   if (node.passiveBonus) applyPassiveBonus(node.passiveBonus);
   if (node.flag) r.flags.add(node.flag);
-  if (node.skill) r.skills.push({ ...node.skill });
+  if (node.skill) {
+    const newSk = { ...node.skill };
+    if (r.skills.length < MAX_ACTIVE_SKILLS) {
+      r.skills.push(newSk);
+    } else {
+      r.pendingSkills = r.pendingSkills || [];
+      r.pendingSkills.push(newSk);
+    }
+  }
 }
 
 function pickAttrBuff(buff, label) {
@@ -2071,6 +2133,8 @@ function startCombat(room, tier) {
   r.usedItemThisTurn = false;
   r.shield = eff.startShield;
   r.combatArmorBonus = 0;
+  r.guardDmgReduction = 0;
+  r.evadeBonusTurn = 0;
   r.illusions = eff.startIllusions;
   r.summons = [];
   r.beastTurns = 0;
@@ -2471,8 +2535,8 @@ function executeSkill(skill, isUltimate = false) {
   if (skill.category === 'magic') r.magicCastCount += 1;
 
   const hPt = getHeroPoint();
-  const isCastMove = skill.category === 'magic' || ['shield_heal', 'holy_cleanse', 'summon_golem', 'paladin_ult', 'archmage_ult', 'evoker_ult'].includes(skill.type);
-  if (skill.type === 'illusion_mirror') playHeroAnim('dodge', 24);
+  const isCastMove = skill.category === 'magic' || ['shield_heal', 'holy_cleanse', 'summon_golem', 'paladin_ult', 'archmage_ult', 'evoker_ult', 'starter_defend'].includes(skill.type);
+  if (skill.type === 'illusion_mirror' || skill.type === 'starter_evade') playHeroAnim('dodge', 24);
   else playHeroAnim(isCastMove ? 'cast' : 'attack', isUltimate ? 28 : 22);
 
   const atkType = getSkillAttackType(skill, eff);
@@ -2541,6 +2605,39 @@ function executeSkill(skill, isUltimate = false) {
     sfx.shield(); setTimeout(() => sfx.heal(), 100);
     addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y);
     notes.push(`${skill.name}: +${hl} HP e +${sh} Barreira`);
+  } else if (skill.type === 'starter_defend' || skill.type === 'starter_evade') {
+    const mult = 1 + eff.healPower;
+    const parts = [];
+    if (skill.shieldBase) {
+      const sh = Math.round(skill.shieldBase * mult);
+      r.shield += sh;
+      vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+      parts.push(`+${sh} ESC`);
+    }
+    if (skill.guardPct) {
+      r.guardDmgReduction = Math.max(r.guardDmgReduction || 0, skill.guardPct);
+      parts.push(`-${Math.round(skill.guardPct * 100)}% dano (1t)`);
+    }
+    if (skill.dodgeBonus) {
+      r.evadeBonusTurn = Math.max(r.evadeBonusTurn || 0, skill.dodgeBonus);
+      vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y);
+      parts.push(`+${Math.round(skill.dodgeBonus * 100)}% ESQ (1t)`);
+    }
+    if (skill.healBase) {
+      const hl = healHero(skill.healBase * mult);
+      vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+      pulseUi('pkmn-hero-plate', 'ui-heal-pulse');
+      parts.push(`+${hl} HP`);
+    }
+    if (skill.mpGain) {
+      r.mp = Math.min(r.maxMp, r.mp + skill.mpGain);
+      vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
+      parts.push(`+${skill.mpGain} MP`);
+    }
+    if (skill.type === 'starter_evade') sfx.dodge();
+    else sfx.shield();
+    addFloaterAt(skill.type === 'starter_evade' ? 'EVASAO!' : 'GUARDA!', '#8ae8ff', hPt.x, hPt.y, true);
+    notes.push(`${skill.name}: ${parts.join(', ')}`);
   } else if (skill.type === 'holy_cleanse') {
     targets.forEach((tIdx) => {
       const ePt = getEnemyPoint(tIdx);
@@ -3304,7 +3401,7 @@ function executeSingleEnemyAction(idx) {
   }
 
   // Esquiva normal
-  const effDodge = Math.min(0.7, eff.dodge + (r.evasiveTurn > 0 ? 0.16 : 0));
+  const effDodge = Math.min(0.85, eff.dodge + (r.evasiveTurn > 0 ? 0.16 : 0) + (r.evadeBonusTurn || 0));
   if (Math.random() < effDodge) {
     playEnemyAnim(idx, 'attack', 20); playHeroAnim('dodge', 24);
     vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y); sfx.dodge();
@@ -3334,11 +3431,11 @@ function executeSingleEnemyAction(idx) {
   let totalReflected = 0;
   for (let h = 0; h < hits; h++) {
     let dmg = Math.max(2, Math.round(intent.dmg * tmHero.mult - eff.def * 0.58));
-    let reduction = eff.dmgReduction;
+    let reduction = eff.dmgReduction + (r.guardDmgReduction || 0);
     if ((r.flags.has('ev_symbiotic') || r.flags.has('bx_link')) && r.summons.some((s) => s.hp > 0)) {
       reduction += r.flags.has('ev_symbiotic') ? 0.25 : 0.12;
     }
-    dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.65, reduction))));
+    dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.78, reduction))));
     if (eff.reflectPct > 0) totalReflected += Math.max(1, Math.round(dmg * eff.reflectPct));
     if (r.shield > 0) { const abs = Math.min(r.shield, dmg); r.shield -= abs; dmg -= abs; }
     r.hp = Math.max(0, r.hp - dmg);
@@ -3386,6 +3483,8 @@ function finishTurnCycle() {
   const r = state.run;
   const eff = getEffectiveStats(r);
   r.evasiveTurn = 0;
+  r.guardDmgReduction = 0;
+  r.evadeBonusTurn = 0;
   if (r.beastTurns > 0) r.beastTurns -= 1;
   if (r.ultCd > 0) r.ultCd -= 1;
   if (eff.turnMpRegen > 0) r.mp = Math.min(r.maxMp, r.mp + eff.turnMpRegen);
@@ -3420,6 +3519,8 @@ function attemptFlee() {
     r.summons = [];
     r.beastTurns = 0;
     r.combatArmorBonus = 0;
+    r.guardDmgReduction = 0;
+    r.evadeBonusTurn = 0;
     r.illusions = 0;
     r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
     r.turnLock = false;
@@ -3488,6 +3589,8 @@ function winCombat() {
   r.summons = [];
   r.beastTurns = 0;
   r.combatArmorBonus = 0;
+  r.guardDmgReduction = 0;
+  r.evadeBonusTurn = 0;
   r.illusions = 0;
   r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
   r.turnLock = false;
@@ -4259,6 +4362,123 @@ function setPkmnBar(el, pct) {
   if (cls) el.classList.add(cls);
 }
 
+// Estimativa fiel do dano de habilidades ofensivas contra o inimigo atualmente selecionado
+function estimateSkillDamage(skill, isUltimate = false) {
+  const r = state.run;
+  if (!r || !r.enemies || r.enemies.length === 0) return null;
+  if (skill.targetMode === 'self') return null;
+  const nonDmgTypes = new Set(['shield_heal', 'starter_defend', 'starter_evade', 'summon_golem', 'summon_custom', 'illusion_mirror', 'spirit_heal_all', 'warlock_consume']);
+  if (nonDmgTypes.has(skill.type)) return null;
+
+  const tIdx = ensureValidTarget();
+  const e = r.enemies[tIdx];
+  if (!e || e.hp <= 0) return null;
+
+  const eff = getEffectiveStats(r);
+  let mult = skill.mult || 1;
+  let atkType = getSkillAttackType(skill, eff);
+  let fullPierce = ['pierce', 'pierce_bleed', 'curse_detonate', 'paladin_ult', 'merc_ult', 'archmage_ult', 'evoker_ult', 'trickster_ult', 'necro_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'spirit_ult', 'priest_ult', 'peasant_cauldron', 'peasant_steal'].includes(skill.type);
+  let forceCrit = ['ambush', 'paladin_ult', 'archmage_ult', 'trickster_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'priest_ult', 'peasant_cauldron'].includes(skill.type) || r.nextCritGuaranteed;
+
+  let hits = 1;
+  const livingCount = getLivingEnemyIndices().length;
+  if (skill.type === 'multi') {
+    hits = livingCount === 1 ? (skill.hits || 2) : 1;
+  } else if (skill.type === 'merc_ult') {
+    hits = skill.hits || 2;
+  } else if (skill.type === 'warden_ult') {
+    hits = 3;
+  } else if (skill.type === 'assassin_ult') {
+    mult = 0.75 + 0.85 + 0.95;
+  } else if (skill.type === 'pierce_bleed' && e.bleed > 0) {
+    mult *= 1.35;
+  } else if (skill.type === 'curse_detonate') {
+    const deb = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0);
+    mult *= (1 + deb * 0.4);
+  } else if (skill.type === 'assassin_combo') {
+    if (e.stun > 0) { mult *= 1.9; fullPierce = true; }
+    else if (e.poison > 0) { mult *= 1.2; }
+    else if (e.bleed > 0) { mult *= 1.4; forceCrit = true; fullPierce = true; }
+  } else if (skill.type === 'warlock_explode') {
+    if (r.summons.length === 0) return null;
+    mult *= 1.25;
+  } else if (skill.type === 'warlock_ult') {
+    mult *= (1 + r.summons.length * 0.45);
+  } else if (skill.type === 'hunter_cycle_ammo') {
+    const cycle = ['fire', 'water', 'lightning', 'poison'];
+    atkType = cycle[(cycle.indexOf(r.hunterAmmo || 'fire') + 1) % cycle.length];
+  }
+
+  let atkTotal = eff.atk * (1 + eff.skillDmgPct);
+  if (skill.type === 'shaman_beast' && r.beastTurns <= 0) {
+    atkTotal = (eff.atk + Math.round(eff.atk * 0.45)) * (1 + eff.skillDmgPct);
+  }
+  if (r.dodgeFury > 0) atkTotal *= 1.25;
+  if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) atkTotal *= 1.45;
+  if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
+
+  const typeMatch = getTypeMultiplier(atkType, e.types);
+  const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
+  const holyPassiveMult = (isHoly && e.evil && r.passives.holyVsEvil > 0) ? (1 + r.passives.holyVsEvil) : 1;
+
+  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0);
+  if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
+  if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
+  if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
+  if (r.prestigeId === 'warlock') atkTotal *= (1 + (1 - r.hp / Math.max(1, r.maxHp)) * 0.45);
+
+  const critMult = 1.65 + (r.passives.critMultBonus || 0);
+  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
+  if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
+  if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.5);
+  let effDef = e.def * (1 - pierce);
+  if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
+
+  const raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (forceCrit ? critMult : 1);
+  let perHit = Math.max(2, Math.round(raw - effDef * 0.62));
+  if (skill.elementalImbue || r.passives.elementalBonus > 0) {
+    perHit += Math.round(eff.atk * mult * (r.passives.elementalBonus || 0.3));
+  }
+  if (skill.type === 'priest_dome') {
+    const sh = Math.round((skill.shieldBase || 38) * (1 + eff.healPower));
+    perHit += Math.round((r.shield + sh) * 0.45 * typeMatch.mult);
+  }
+
+  const label = hits > 1 ? `${perHit}x${hits}` : `${perHit}`;
+  return { dmg: perHit * hits, label, relation: typeMatch.relation };
+}
+
+function estimateConsumableDamage(item) {
+  const r = state.run;
+  if (!r || !r.enemies || r.enemies.length === 0) return null;
+  const tIdx = ensureValidTarget();
+  const e = r.enemies[tIdx];
+  if (!e || e.hp <= 0) return null;
+  const k = item.itemKind;
+  const flaskMap = {
+    potion_fire: { t: 'fire', base: 24 + r.floor * 11 },
+    potion_water: { t: 'water', base: 22 + r.floor * 10 },
+    potion_poison: { t: 'poison', base: 18 + r.floor * 9 },
+    potion_cursed: { t: 'cursed', base: 23 + r.floor * 11 },
+    bomb: { t: 'fire', base: 28 + r.floor * 12 },
+  };
+  if (flaskMap[k]) {
+    const cfg = flaskMap[k];
+    const tm = getTypeMultiplier(cfg.t, e.types);
+    return { dmg: Math.round(cfg.base * tm.mult), relation: tm.relation };
+  }
+  if (k === 'spell_scroll') {
+    const sp = item.scrollSpell || SCROLL_SPELL_POOL[0];
+    const eff = getEffectiveStats(r);
+    const spellPower = Math.max(eff.atk, 10 + r.floor * 5);
+    const tm = getTypeMultiplier(sp.attackType, e.types);
+    const defCut = sp.fullPierce ? 0 : e.def * 0.5;
+    return { dmg: Math.max(4, Math.round(spellPower * sp.mult * tm.mult - defCut)), relation: tm.relation };
+  }
+  return null;
+}
+
 function updateGameUI() {
   const r = state.run;
   if (!r) return;
@@ -4384,6 +4604,8 @@ function updateGameUI() {
     const hStatus = [];
     const hCounterDmg = Math.round(eff.atk * 0.75);
     if (r.shield > 0) hStatus.push(renderStatusBadge('shield', `ESC ${r.shield}`, `Absorve ate ${r.shield} de dano antes da Vida.`));
+    if (r.guardDmgReduction > 0) hStatus.push(renderStatusBadge('guard', `GUARDA -${Math.round(r.guardDmgReduction * 100)}%`, `Reduz ${Math.round(r.guardDmgReduction * 100)}% do dano recebido neste turno.`));
+    if (r.evadeBonusTurn > 0) hStatus.push(renderStatusBadge('evade', `EVASAO +${Math.round(r.evadeBonusTurn * 100)}%`, `Aumenta sua Esquiva em +${Math.round(r.evadeBonusTurn * 100)}% neste turno.`));
     if (r.combatArmorBonus > 0) hStatus.push(renderStatusBadge('armorBuff', `ARM +${r.combatArmorBonus}`, `Buff de Pocao de Armadura: +${r.combatArmorBonus} DEF ate o fim da luta.`));
     if (r.illusions > 0) hStatus.push(renderStatusBadge('illusion', `ILUS x${r.illusions}`, `Anula 100% do proximo golpe e devolve ~${hCounterDmg} dano de Raio (${r.illusions} carga(s)).`));
     if (r.beastTurns > 0) hStatus.push(renderStatusBadge('beast', `FERA ${r.beastTurns}t`, `Buff: +45% ATQ e +4 DEF fixa por ${r.beastTurns}t.`));
@@ -4462,11 +4684,15 @@ function updateGameUI() {
           const btn = document.createElement('button');
           btn.className = `btn bag-item-btn ${btnClsMap[k] || 'btn-secondary'}`;
           btn.disabled = itemBlocked || uselessNow;
+          const estC = estimateConsumableDamage(item);
+          const dmgTag = estC
+            ? `<span class="skill-dmg-tag ${estC.relation !== 'neutral' ? estC.relation : ''}">Dano ${estC.dmg}${estC.relation === 'super' ? ' 1.5x!' : (estC.relation === 'resist' ? ' 0.5x' : '')}</span> `
+            : '';
           btn.innerHTML = `
             ${itemIconImg(item.icon)}
             <div class="bag-item-meta">
               <div class="bag-item-title"><span>${item.name}</span><span class="bag-item-cnt">x${count}</span></div>
-              <div class="bag-item-sub">${item.attackType ? `${renderTypeBadge(item.attackType)} ` : ''}${item.desc}</div>
+              <div class="bag-item-sub">${item.attackType ? `${renderTypeBadge(item.attackType)} ` : ''}${dmgTag}${item.desc}</div>
             </div>
           `;
           btn.addEventListener('click', () => useConsumableByIndex(idx, true));
@@ -4483,6 +4709,10 @@ function updateGameUI() {
         const skType = getSkillAttackType(sk, eff);
         const tMode = sk.targetMode || 'single';
         const isAoe = tMode === 'multi2' || tMode === 'all';
+        const est = estimateSkillDamage(sk, false);
+        const dmgBadge = est
+          ? `<span class="skill-dmg-tag ${est.relation !== 'neutral' ? est.relation : ''}">Dano ${est.label}${est.relation === 'super' ? ' 1.5x!' : (est.relation === 'resist' ? ' 0.5x' : '')}</span>`
+          : '';
         const btn = document.createElement('button');
         btn.className = 'skill-btn';
         btn.disabled = r.turnLock || r.mp < cost;
@@ -4493,7 +4723,9 @@ function updateGameUI() {
           </div>
           <div class="skill-tags-row">
             ${renderTypeBadge(skType)}
+            ${dmgBadge}
             <span class="skill-target-tag ${isAoe ? 'aoe' : ''}">${TARGET_LABELS[tMode] || '1 Alvo'}</span>
+            ${sk.isStarterDefense ? '<span class="skill-mod-tag">[Inicial]</span>' : ''}
             ${sk.modTag ? `<span class="skill-mod-tag">[${sk.modTag}]</span>` : ''}
           </div>
           <div class="skill-sub">${sk.desc}</div>
@@ -4504,11 +4736,13 @@ function updateGameUI() {
 
       const ultBtn = $('btn-ultimate');
       if (r.ultimate) {
+        const estUlt = estimateSkillDamage(r.ultimate, true);
+        const ultDmgTxt = estUlt ? ` | Dano ${estUlt.label}` : '';
         ultBtn.classList.remove('hidden');
         ultBtn.disabled = r.turnLock || r.ultCd > 0 || r.mp < r.ultimate.mp;
         ultBtn.textContent = r.ultCd > 0
           ? `ULT: ${r.ultimate.name} (Recarga ${r.ultCd}t)`
-          : `★ ULTIMATE: ${r.ultimate.name} (${r.ultimate.mp} MP)`;
+          : `★ ULTIMATE: ${r.ultimate.name} (${r.ultimate.mp} MP${ultDmgTxt})`;
       } else {
         ultBtn.classList.add('hidden');
       }
@@ -5008,5 +5242,15 @@ async function boot() {
   ads.init();
   renderMenu();
   requestAnimationFrame(animationLoop);
+
+  // Inicia musica ambiente tranquila no primeiro toque/clique (regra de autoplay dos navegadores)
+  const unlockAudio = () => {
+    if (sfx.enabled) sfx.init();
+  };
+  window.addEventListener('pointerdown', unlockAudio, { once: true });
+  window.addEventListener('keydown', unlockAudio, { once: true });
+  document.addEventListener('visibilitychange', () => {
+    sfx.setBackgroundPaused(document.hidden);
+  });
 }
 boot();

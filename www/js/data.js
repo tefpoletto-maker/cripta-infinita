@@ -151,6 +151,14 @@ export const STATUS_TOOLTIPS = {
     title: 'Pocao de Armadura (+DEF)',
     desc: 'Concede Defesa fixa extra ate o fim do combate atual alem da Barreira imediata.',
   },
+  guard: {
+    title: 'Postura de Guarda (-Dano)',
+    desc: 'Reduz o dano recebido dos golpes inimigos neste turno, ideal contra ataques Pesados.',
+  },
+  evade: {
+    title: 'Postura Evasiva (+Esquiva)',
+    desc: 'Aumenta drasticamente sua chance de esquivar completamente dos golpes neste turno.',
+  },
 };
 
 export const TARGET_LABELS = {
@@ -179,6 +187,19 @@ export const HERO_CLASSES = [
       mult: 1.0,
       mpGain: 6,
       desc: 'Golpe confiavel sem custo de mana que recupera 6 MP. Usa o tipo da Arma.',
+    },
+    baseDefenseSkill: {
+      id: 'w_def0',
+      name: 'Levantar Escudo',
+      mp: 4,
+      type: 'starter_defend',
+      category: 'defense',
+      attackType: 'earth',
+      targetMode: 'self',
+      shieldBase: 16,
+      guardPct: 0.30,
+      isStarterDefense: true,
+      desc: 'Defesa inicial: +16 Barreira e reduz 30% do dano recebido neste turno.',
     },
     branches: {
       A: {
@@ -385,6 +406,20 @@ export const HERO_CLASSES = [
       mpGain: 10,
       desc: 'Disparo basico que restaura 10 MP. Usa o tipo do Cajado equipado.',
     },
+    baseDefenseSkill: {
+      id: 'mg_def0',
+      name: 'Barreira Arcana',
+      mp: 5,
+      type: 'starter_defend',
+      category: 'defense',
+      attackType: 'water',
+      targetMode: 'self',
+      shieldBase: 14,
+      guardPct: 0.25,
+      mpGain: 6,
+      isStarterDefense: true,
+      desc: 'Defesa inicial: +14 Barreira, +6 MP e reduz 25% do dano recebido neste turno.',
+    },
     branches: {
       A: {
         id: 'A',
@@ -552,6 +587,19 @@ export const HERO_CLASSES = [
       mult: 1.0,
       bonusCrit: 0.1,
       desc: 'Corte agil com bonus de critico. Usa o tipo da Adaga equipada.',
+    },
+    baseDefenseSkill: {
+      id: 'rg_def0',
+      name: 'Passo Sombrio',
+      mp: 4,
+      type: 'starter_evade',
+      category: 'defense',
+      attackType: 'neutral',
+      targetMode: 'self',
+      dodgeBonus: 0.45,
+      shieldBase: 6,
+      isStarterDefense: true,
+      desc: 'Evasao inicial: +45% Esquiva neste turno e +6 Barreira contra ataques pesados.',
     },
     branches: {
       A: {

@@ -21,6 +21,11 @@ export const EXTRA_HERO_CLASSES = [
       attackType: 'weapon', targetMode: 'single', mult: 0.90, mpGain: 6,
       desc: 'Disparo oculto que restaura 6 MP. Usa o tipo da Arma equipada.',
     },
+    baseDefenseSkill: {
+      id: 'bx_def0', name: 'Manto Oculto', mp: 5, type: 'starter_defend', category: 'defense',
+      attackType: 'cursed', targetMode: 'self', shieldBase: 14, guardPct: 0.30, isStarterDefense: true,
+      desc: 'Defesa inicial: +14 Barreira e reduz 30% do dano recebido neste turno.',
+    },
     branches: {
       A: {
         id: 'A', name: 'Evocacao (Familiar)', tag: 'Aliados Sombrios',
@@ -173,6 +178,11 @@ export const EXTRA_HERO_CLASSES = [
       id: 'rn_base', name: 'Disparo Preciso', mp: 0, type: 'attack', category: 'physical',
       attackType: 'weapon', targetMode: 'single', mult: 1.0, bonusCrit: 0.08,
       desc: 'Flecha certeira sem custo de mana. Usa o tipo da Arma (ou Municao ativa).',
+    },
+    baseDefenseSkill: {
+      id: 'rn_def0', name: 'Rolamento Agil', mp: 4, type: 'starter_evade', category: 'defense',
+      attackType: 'neutral', targetMode: 'self', dodgeBonus: 0.45, shieldBase: 6, isStarterDefense: true,
+      desc: 'Evasao inicial: +45% Esquiva neste turno e +6 Barreira contra ataques pesados.',
     },
     branches: {
       A: {
@@ -329,6 +339,11 @@ export const EXTRA_HERO_CLASSES = [
       attackType: 'weapon', targetMode: 'single', mult: 0.96,
       desc: 'Golpe natural sem custo de mana. Usa o tipo do Cajado equipado.',
     },
+    baseDefenseSkill: {
+      id: 'dr_def0', name: 'Casca de Carvalho', mp: 4, type: 'starter_defend', category: 'defense',
+      attackType: 'earth', targetMode: 'self', shieldBase: 15, healBase: 6, guardPct: 0.25, isStarterDefense: true,
+      desc: 'Defesa inicial: +15 Barreira, +6 HP e reduz 25% do dano recebido neste turno.',
+    },
     branches: {
       A: {
         id: 'A', name: 'Magia da Natureza', tag: 'Terra e Cura',
@@ -482,6 +497,11 @@ export const EXTRA_HERO_CLASSES = [
       attackType: 'weapon', targetMode: 'single', mult: 0.96,
       desc: 'Impacto firme sem custo de mana. Usa o tipo da Arma equipada.',
     },
+    baseDefenseSkill: {
+      id: 'cl_def0', name: 'Escudo de Fe', mp: 4, type: 'starter_defend', category: 'defense',
+      attackType: 'holy', targetMode: 'self', shieldBase: 16, healBase: 5, cleanse: true, isStarterDefense: true,
+      desc: 'Defesa inicial: +16 Barreira, +5 HP e purifica penalidades.',
+    },
     branches: {
       A: {
         id: 'A', name: 'Exorcista', tag: 'Bonus vs Maldito e Protecao',
@@ -634,6 +654,11 @@ export const EXTRA_HERO_CLASSES = [
       id: 'ps_base', name: 'Golpe de Forcado', mp: 0, type: 'attack', category: 'physical',
       attackType: 'weapon', targetMode: 'single', mult: 0.92,
       desc: 'Estocada humilde de forcado sem custo de mana. Usa o tipo da Arma.',
+    },
+    baseDefenseSkill: {
+      id: 'ps_def0', name: 'Abaixar e Cobrir', mp: 0, type: 'starter_evade', category: 'defense',
+      attackType: 'neutral', targetMode: 'self', dodgeBonus: 0.35, shieldBase: 10, guardPct: 0.25, isStarterDefense: true,
+      desc: 'Evasao inicial (0 MP): +35% Esquiva, +10 Barreira e -25% dano neste turno.',
     },
     branches: {},
     prestiges: {},

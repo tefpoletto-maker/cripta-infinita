@@ -6,6 +6,11 @@ export class SoundEngine {
     this.ctx = null;
     this.enabled = true;
     this.noiseBuffer = null;
+    this.bgmGain = null;
+    this.bgmFilter = null;
+    this.bgmTimer = null;
+    this.bgmStep = 0;
+    this.bgmRunning = false;
   }
 
   init() {
@@ -14,9 +19,118 @@ export class SoundEngine {
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         this._buildNoise();
+        this._setupBgmBus();
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.enabled && !this.bgmRunning) {
+      this.startMusic();
+    }
+  }
+
+  _setupBgmBus() {
+    if (!this.ctx || this.bgmGain) return;
+    this.bgmFilter = this.ctx.createBiquadFilter();
+    this.bgmFilter.type = 'lowpass';
+    this.bgmFilter.frequency.setValueAtTime(1150, this.ctx.currentTime);
+    this.bgmFilter.Q.setValueAtTime(0.6, this.ctx.currentTime);
+
+    this.bgmGain = this.ctx.createGain();
+    this.bgmGain.gain.setValueAtTime(this.enabled ? 0.52 : 0.0001, this.ctx.currentTime);
+
+    this.bgmFilter.connect(this.bgmGain);
+    this.bgmGain.connect(this.ctx.destination);
+  }
+
+  _playBgmNote(freq, duration, type = 'triangle', volume = 0.04, attack = 0.03) {
+    if (!this.ctx || !this.bgmFilter || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(volume, now + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(g);
+    g.connect(this.bgmFilter);
+    osc.start(now);
+    osc.stop(now + duration + 0.05);
+  }
+
+  startMusic() {
+    if (!this.enabled) return;
+    if (!this.ctx) return;
+    this._setupBgmBus();
+    if (this.bgmRunning) return;
+    this.bgmRunning = true;
+
+    const now = this.ctx.currentTime;
+    this.bgmGain.gain.cancelScheduledValues(now);
+    this.bgmGain.gain.setTargetAtTime(0.52, now, 0.25);
+
+    // Progressao medieval tranquila em Re Dorico / Menor (Dm9 -> Bbmaj7 -> Csus2 -> Am7)
+    const chords = [
+      { pad: [146.83, 220.00, 329.63], arp: [293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 329.63, 440.00], mel: [587.33, null, null, 659.25, 587.33, null, 523.25, null] },
+      { pad: [116.54, 174.61, 293.66], arp: [233.08, 293.66, 349.23, 440.00, 349.23, 293.66, 349.23, 440.00], mel: [523.25, null, 440.00, null, 587.33, null, null, null] },
+      { pad: [130.81, 196.00, 293.66], arp: [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 293.66, 392.00], mel: [659.25, null, 587.33, null, 523.25, null, 392.00, null] },
+      { pad: [110.00, 164.81, 261.63], arp: [220.00, 261.63, 329.63, 392.00, 329.63, 261.63, 329.63, 440.00], mel: [440.00, null, null, 523.25, 440.00, null, 329.63, null] },
+    ];
+
+    const tick = () => {
+      if (!this.bgmRunning || !this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      const bar = Math.floor(this.bgmStep / 8) % chords.length;
+      const phrase = Math.floor(this.bgmStep / 32) % 2;
+      const beat = this.bgmStep % 8;
+      const ch = chords[bar];
+
+      // Pad quente e suave no inicio de cada compasso
+      if (beat === 0) {
+        ch.pad.forEach((f, idx) => {
+          this._playBgmNote(f, 4.4, idx === 0 ? 'sine' : 'triangle', idx === 0 ? 0.042 : 0.022, 0.55);
+        });
+      }
+
+      // Arpejo tranquilo de alaúde/harpa
+      const arpFreq = ch.arp[beat];
+      if (arpFreq) {
+        this._playBgmNote(arpFreq, 0.95, 'triangle', 0.032, 0.02);
+      }
+
+      // Melodia suave de flauta/sineta (alterna entre frases para nao cansar)
+      const melFreq = ch.mel[beat];
+      if (melFreq && (phrase === 0 || beat % 4 === 0)) {
+        const noteF = phrase === 1 ? melFreq * 0.5 : melFreq;
+        this._playBgmNote(noteF, 1.45, 'sine', 0.026, 0.08);
+      }
+
+      this.bgmStep += 1;
+    };
+
+    tick();
+    this.bgmTimer = setInterval(tick, 540);
+  }
+
+  stopMusic() {
+    this.bgmRunning = false;
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+    if (this.ctx && this.bgmGain) {
+      const now = this.ctx.currentTime;
+      this.bgmGain.gain.cancelScheduledValues(now);
+      this.bgmGain.gain.setTargetAtTime(0.0001, now, 0.12);
+    }
+  }
+
+  setBackgroundPaused(paused) {
+    if (!this.ctx) return;
+    if (paused) {
+      this.ctx.suspend().catch(() => {});
+    } else if (this.enabled) {
       this.ctx.resume().catch(() => {});
     }
   }
@@ -32,6 +146,12 @@ export class SoundEngine {
 
   toggle() {
     this.enabled = !this.enabled;
+    if (this.enabled) {
+      this.init();
+      this.startMusic();
+    } else {
+      this.stopMusic();
+    }
     return this.enabled;
   }
 

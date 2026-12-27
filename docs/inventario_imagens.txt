@@ -1,0 +1,196 @@
+========================================================================
+CRIPTA INFINITA (BETA v0.8.5) : INVENTARIO COMPLETO DE IMAGENS E SPRITES
+========================================================================
+Pasta de origem dos assets: www/assets/
+Catalogo visual gerado em:  docs/catalogo_imagens_usadas.png
+Total de arquivos PNG usados no jogo: 100 imagens
+  * 69 sprites 64x64 (www/assets/sprites/)
+  * 25 icones de itens/pocoes/pergaminhos/cristais (www/assets/items/)
+  * 4 fundos de bioma (www/assets/biomes/)
+  * 2 icones de aplicativo PWA 192x192 e 512x512 (www/assets/)
+
+
+========================================================================
+PARTE 1 : O QUE JA TEM IMAGEM PROPRIA DE ALTA QUALIDADE (ARTE DEDICADA)
+========================================================================
+
+[A] CLASSES BASE (7 de 8 com arte 64x64 detalhada)
+  1. Guerreiro           : www/assets/sprites/warrior.png
+  2. Mago                : www/assets/sprites/mage.png
+  3. Ladino              : www/assets/sprites/rogue.png
+  4. Bruxo               : www/assets/sprites/warlock_base.png
+  5. Explorador          : www/assets/sprites/ranger.png
+  6. Druida              : www/assets/sprites/druid.png
+  7. Clerigo             : www/assets/sprites/cleric.png
+  8. Forma de Fera (Xama): www/assets/sprites/beast_form.png
+
+[B] CLASSES DE PRESTIGIO (todas as 14 com sprite proprio)
+  1. Paladino            : www/assets/sprites/paladin.png
+  2. Mercenario          : www/assets/sprites/mercenary.png
+  3. Arquimago           : www/assets/sprites/archmage.png
+  4. Evocador            : www/assets/sprites/evoker.png
+  5. Assassino           : www/assets/sprites/assassin.png
+  6. Trapaceiro Arcano   : www/assets/sprites/trickster.png
+  7. Necromante          : www/assets/sprites/necromancer.png
+  8. Warlock             : www/assets/sprites/warlock.png
+  9. Cacador             : www/assets/sprites/hunter.png
+ 10. Patrulheiro         : www/assets/sprites/warden.png
+ 11. Xama                : www/assets/sprites/shaman.png
+ 12. Guardiao Espiritual : www/assets/sprites/spirit_guardian.png
+ 13. Sacerdote           : www/assets/sprites/priest.png
+ 14. Inquisidor          : www/assets/sprites/inquisitor.png
+
+[C] EVOCACOES COM ARTE DEDICADA (5 de 8)
+  1. Elemental de Fogo   : www/assets/sprites/elem_fire.png
+  2. Elemental de Gelo   : www/assets/sprites/elem_ice.png
+  3. Golem de Terra      : www/assets/sprites/elem_earth.png
+  4. Avatar Elemental    : www/assets/sprites/elem_avatar.png
+  5. Espirito Guardiao   : www/assets/sprites/pet_spirit.png
+
+[D] MONSTROS COMUNS E ELITES (21 sprites proprios)
+  1. Rato Gigante        : www/assets/sprites/rat.png
+  2. Morcego Eletrico    : www/assets/sprites/bat.png
+  3. Aranha Gigante      : www/assets/sprites/spider.png
+  4. Slime Acido         : www/assets/sprites/slime_acid.png
+  5. Slime Glacial       : www/assets/sprites/slime_frost.png
+  6. Slime de Magma      : www/assets/sprites/slime_magma.png
+  7. Goblin Saqueador    : www/assets/sprites/goblin_raider.png
+  8. Goblin Xama         : www/assets/sprites/goblin_shaman.png
+  9. Goblin Blindado     : www/assets/sprites/goblin_berserker.png
+ 10. Esqueleto Guerreiro : www/assets/sprites/skeleton_warrior.png
+ 11. Esqueleto Arqueiro  : www/assets/sprites/skeleton_cursed.png
+ 12. Mumia Antiga        : www/assets/sprites/mummy.png
+ 13. Kobold Brutamontes  : www/assets/sprites/orc_brute.png
+ 14. Sentinela / Orc     : www/assets/sprites/orc_armored.png
+ 15. Cultista Sombrio    : www/assets/sprites/cultist_shadow.png
+ 16. Cultista de Sangue  : www/assets/sprites/cultist_blood.png
+ 17. Mimico Voraz        : www/assets/sprites/mimic.png
+ 18. Demonio Menor       : www/assets/sprites/demon_imp.png
+ 19. Demonio Abissal     : www/assets/sprites/demon_abyss.png
+ 20. Cavaleiro Osseo     : www/assets/sprites/knight_dark.png
+ 21. Espectro            : www/assets/sprites/knight_spectral.png
+
+[E] CHEFES DE ANDAR (todos os 6 com sprite proprio)
+  1. Rei Goblin          : www/assets/sprites/boss_goblin.png
+  2. Lich Antigo         : www/assets/sprites/boss_lich.png
+  3. Minotauro Rei       : www/assets/sprites/boss_minotaur.png
+  4. Golem de Magma      : www/assets/sprites/boss_golem.png
+  5. Dragao de Cinzas    : www/assets/sprites/boss_dragon.png
+  6. Olho do Abismo      : www/assets/sprites/boss_abyss.png
+
+[F] OBJETOS DE SALA E DECORACAO DE CENARIO (12 sprites proprios)
+  1. Bau do Tesouro      : www/assets/sprites/chest.png
+  2. Fogueira            : www/assets/sprites/campfire.png
+  3. Armadilha           : www/assets/sprites/trap.png
+  4. Estatua do Enigma   : www/assets/sprites/riddle.png
+  5. Altar Sombrio       : www/assets/sprites/altar.png
+  6. Mercador Errante    : www/assets/sprites/merchant.png
+  7. Fonte Arcana        : www/assets/sprites/fountain.png
+  8. Portal do Andar     : www/assets/sprites/portal.png
+  9. Tocha de Parede     : www/assets/sprites/torch.png
+ 10. Bandeira Rubra      : www/assets/sprites/banner_red.png
+ 11. Bandeira Azul       : www/assets/sprites/banner_blue.png
+ 12. Bandeira Roxa       : www/assets/sprites/banner_purple.png
+
+[G] ICONES DE EQUIPAMENTOS, CRISTAIS E CONSUMIVEIS BASE (16 icones detalhados)
+  1. Espadas             : www/assets/items/item_sword.png
+  2. Macas / Martelos    : www/assets/items/item_mace.png
+  3. Cajados             : www/assets/items/item_staff.png
+  4. Adagas / Arcos      : www/assets/items/item_dagger.png
+  5. Capacetes           : www/assets/items/item_helm.png
+  6. Capuzes             : www/assets/items/item_hood.png
+  7. Armaduras           : www/assets/items/item_armor.png
+  8. Mantos / Tunicas    : www/assets/items/item_robe.png
+  9. Amuletos / Colares  : www/assets/items/item_amulet.png
+ 10. Colar Osseo         : www/assets/items/item_skull_neck.png
+ 11. Pedra Ofensiva      : www/assets/items/crystal_red.png
+ 12. Pedra Defensiva     : www/assets/items/crystal_blue.png
+ 13. Pedra Arcana        : www/assets/items/crystal_arcane.png
+ 14. Pocao de Vida (35%) : www/assets/items/item_pot_hp.png
+ 15. Pocao de Mana (50%) : www/assets/items/item_pot_mp.png
+ 16. Bomba de Fogo       : www/assets/items/item_bomb.png
+
+[H] FUNDOS DE BIOMA E ICONE DO APP (6 imagens)
+  1. Catacumbas de Pedra : www/assets/biomes/biome_stone.png
+  2. Tumba do Deserto    : www/assets/biomes/biome_desert.png
+  3. Ruinas da Selva     : www/assets/biomes/biome_jungle.png
+  4. Forja Vulcanica     : www/assets/biomes/biome_lava.png
+  5. Icone App 192x192   : www/assets/icon-192.png
+  6. Icone App 512x512   : www/assets/icon-512.png
+
+
+========================================================================
+PARTE 2 : IMAGENS PROVISORIAS / SIMPLIFICADAS (MARCADAS [SIMP] NO PNG)
+========================================================================
+Estes 13 arquivos ja existem e funcionam no jogo, mas sao pixel art
+simplificada 16x16 escalada para 64x64 (gerados via script) e valem um
+upgrade artistico para ficarem no mesmo nivel detalhado dos demais:
+
+  1. Campones (classe)      : www/assets/sprites/peasant.png
+  2. Lobo Aliado (pet)      : www/assets/sprites/pet_wolf.png
+  3. Cao Caramelo (pet)     : www/assets/sprites/pet_dog.png
+  4. Gato Laranja (pet)     : www/assets/sprites/pet_cat.png
+  5. Pocao de Vida Maior    : www/assets/items/item_pot_hp_major.png
+  6. Elixir Supremo         : www/assets/items/item_pot_elixir.png
+  7. Pocao de Armadura      : www/assets/items/item_pot_armor.png
+  8. Pocao de Fogo          : www/assets/items/item_pot_fire.png
+  9. Pocao de Agua/Gelo     : www/assets/items/item_pot_water.png
+ 10. Pocao de Veneno        : www/assets/items/item_pot_poison.png
+ 11. Pocao Maldita          : www/assets/items/item_pot_cursed.png
+ 12. Pergaminho de Magia    : www/assets/items/item_scroll_spell.png
+ 13. Pergaminho de Criatura : www/assets/items/item_scroll_creature.png
+
+Observacao: as novas classes V8 (Bruxo, Explorador, Druida, Clerigo e
+seus 8 Prestigios) tambem usam sprites compostos/editados localmente e
+podem receber artes autorais sob medida se voce quiser uniformizar 100%
+o estilo visual da equipe.
+
+
+========================================================================
+PARTE 3 : O QUE AINDA FALTA CRIAR (REUTILIZADOS OU INEXISTENTES)
+========================================================================
+
+[1] NPCS E CRIATURAS QUE HOJE REUTILIZAM OUTRO SPRITE
+  * Ferreiro (NPC de sala)       : hoje reutiliza campfire.png (falta NPC ferreiro com bigorna e martelo).
+  * Encantador Arcano (NPC)      : hoje reutiliza altar.png (falta NPC mago encantador com mesa runica).
+  * Zumbi (evocacao Necromante)  : hoje reutiliza mummy.png (falta sprite proprio de Zumbi).
+  * Diabrete (evocacao Warlock)  : hoje reutiliza demon_imp.png (mesmo sprite do monstro Demonio Menor).
+  * Esqueleto (evocacao Bruxo)   : hoje reutiliza skeleton_warrior.png (mesmo sprite do inimigo).
+  * Elemental de Raio            : hoje reutiliza elem_avatar.png (falta sprite proprio distinto do Avatar).
+  * Minotauro Executor (Elite)   : hoje reutiliza boss_minotaur.png (mesmo sprite do Chefe Minotauro Rei).
+  * Campeao Goblin (Elite)       : hoje reutiliza goblin_berserker.png (falta sprite proprio de Elite).
+  * Espectro Sombrio (Elite)     : hoje reutiliza knight_spectral.png (falta sprite proprio de Elite).
+  * Lorde Demonio (Elite)        : hoje reutiliza demon_abyss.png (falta sprite proprio de Elite).
+  * Golem de Pedra (monstro)     : hoje reutiliza boss_golem.png / elem_earth.png (falta sprite proprio).
+  * Pergaminho Elemental (icone) : hoje reutiliza crystal_arcane.png (falta icone de pergaminho elemental).
+
+[2] EQUIPAMENTOS INDIVIDUAIS (HOJE AGRUPADOS EM 10 ICONES GENERICOS)
+  * 15 familias de Armas tem apenas 4 icones (espada, maca, cajado, adaga).
+    Faltam icones dedicados para:
+      * Arco / Besta (Explorador usa item_dagger.png hoje)
+      * Cajados elementais distintos (Fogo, Gelo, Raio, Terra, Arcano)
+      * Adagas distintas (Veneno, Critico, Esquiva, Sombria)
+      * Espadas / Martelos distintos (Sagrado, Perfurante, Atordoante, Sangramento)
+      * Forcado / Ferramentas do Campones
+  * 7 Conjuntos de Armadura (Gargula, Esqueleto, Fenix, Geada, Sombras, Serafim, Arcano)
+    compartilham apenas 6 icones genericos (capacete, capuz, armadura, manto, amuleto, colar osseo).
+    Faltam ate 21 icones tematicos (3 pecas x 7 conjuntos) se quiser cada set com visual unico.
+
+[3] FRAMES DE ANIMACAO DEDICADOS (SPRITE SHEETS)
+  * Hoje as animacoes de idle, ataque, conjuracao, esquiva e dano usam
+    transformacoes de 1 unico sprite (recuo, avanco, flash branco, pos imagem e particulas VFX).
+  * Para nivel comercial premium, faltam sprite sheets com frames reais
+    (ex.: 2 frames idle + 2 frames ataque + 1 frame dano + 1 frame esquiva)
+    pelo menos para os 8 herois base e os 6 Chefes de Andar.
+
+[4] VARIACOES VISUAIS DE INIMIGOS
+  * Variantes "Vet.", "Blind." e "Somb." hoje sao geradas por filtro de
+    paleta + escudo desenhado em codigo sobre o sprite base. Opcional criar
+    sprites proprios para variantes mais raras.
+
+[5] ARTES DE LOJA / PLAY STORE E TELAS EXTRAS
+  * Capa / Arte de fundo exclusiva da Tela Inicial (Menu / Taverna).
+  * Banner Feature Graphic da Play Store (1024x500 PNG).
+  * Icone final de alta resolucao da Play Store (512x512 ilustrado, substituindo o provisorio).
+  * Novos biomas alem dos 4 atuais (ex.: Cripta Gelada, Catedral Sombria, Abismo Estelar).
+  * Icones de habilidade proprios para cada skill nos botoes de combate (opcional).
