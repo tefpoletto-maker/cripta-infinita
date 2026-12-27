@@ -44,7 +44,7 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.9.1 Beta';
+const GAME_VERSION = 'v0.9.2 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -417,13 +417,13 @@ function getActiveArmorSets(equipment) {
   return counts;
 }
 
-// Tipos defensivos do jogador definidos por Capacete + Armadura (1 ou 2 tipos; ou Neutro se nenhum)
+// Tipos defensivos do jogador definidos por Capacete + Armadura (maioria Neutro; so itens tipados ou imbuidos alteram!)
 function getPlayerDefensiveTypes(equipment) {
   const types = [];
   ['helmet', 'armor'].forEach((slot) => {
     const it = equipment[slot];
     if (!it) return;
-    const t = it.elementType || (it.setId && ARMOR_SETS[it.setId] ? ARMOR_SETS[it.setId].elementType : null);
+    const t = it.elementType || 'neutral';
     if (t && t !== 'neutral' && !types.includes(t)) types.push(t);
   });
   return types.length > 0 ? types : ['neutral'];
@@ -1464,7 +1464,7 @@ function getEquipTypeTagHtml(item) {
   if (!item) return '';
   if (item.slot === 'weapon') return `Atq: ${renderTypeBadge(item.attackType || 'neutral')}`;
   if (item.slot === 'helmet' || item.slot === 'armor') {
-    const t = item.elementType || (item.setId && ARMOR_SETS[item.setId] ? ARMOR_SETS[item.setId].elementType : 'neutral');
+    const t = item.elementType || 'neutral';
     return `Def: ${renderTypeBadge(t)}`;
   }
   return '';
@@ -1769,15 +1769,25 @@ function openEnchanterModal(afterClose = null, feeOverride = 24) {
       onClick: () => {
         r.gold -= fee;
         if (!Array.isArray(item.enchants)) item.enchants = getItemEnchants(item);
-        item.enchants.push({ name: c.it.name, tag: c.it.tag, bonus: c.it.bonus, effect: c.it.effect });
+        item.enchants.push({ name: c.it.name, tag: c.it.tag, bonus: c.it.bonus, effect: c.it.effect, setType: c.it.setType || null });
+        let typeNote = '';
+        if (c.it.setType) {
+          if (item.slot === 'weapon') {
+            item.attackType = c.it.setType;
+            typeNote = ` Tipo da Arma alterado para ${COMBAT_TYPES[c.it.setType].name}!`;
+          } else if (item.slot === 'helmet' || item.slot === 'armor') {
+            item.elementType = c.it.setType;
+            typeNote = ` Tipo defensivo alterado para ${COMBAT_TYPES[c.it.setType].name}!`;
+          }
+        }
         r.backpack.splice(c.idx, 1);
         syncHeroCaps(r);
         sfx.holy();
         const hPt = getHeroPoint();
         vfx.spawnEffect('summon', hPt.x, hPt.y, hPt.x, hPt.y);
         updateGameUI();
-        setLog(`${item.name} recebeu [${c.it.tag}] (${item.enchants.length}/${maxSlots})!`);
-        openEnchanterModal(afterClose);
+        setLog(`${item.name} recebeu [${c.it.tag}] (${item.enchants.length}/${maxSlots})!${typeNote}`);
+        openEnchanterModal(afterClose, feeOverride);
       },
     };
   }).filter(Boolean);

@@ -921,19 +921,19 @@ export const STARTER_GEAR = {
   warrior: {
     weapon: { id: 'st_w', slot: 'weapon', name: 'Espada Enferrujada', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Arma inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_wa', slot: 'armor', name: 'Couraca Gasta', rarity: 0, setId: 'gargoyle', elementType: 'earth', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
+    armor: { id: 'st_wa', slot: 'armor', name: 'Couraca Gasta', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
     accessory: null,
   },
   mage: {
     weapon: { id: 'st_m', slot: 'weapon', name: 'Cajado Rachado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxMp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_ma', slot: 'armor', name: 'Tunica Puida', rarity: 0, setId: 'arcane', elementType: 'lightning', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    armor: { id: 'st_ma', slot: 'armor', name: 'Tunica Puida', rarity: 0, setId: 'arcane', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
     accessory: null,
   },
   rogue: {
     weapon: { id: 'st_r', slot: 'weapon', name: 'Adaga Cega', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Adaga inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, crit: 0.02 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_ra', slot: 'armor', name: 'Veste Remendada', rarity: 0, setId: 'shadow', elementType: 'poison', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
+    armor: { id: 'st_ra', slot: 'armor', name: 'Veste Remendada', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
     accessory: null,
   },
   ...EXTRA_STARTER_GEAR,
@@ -955,18 +955,25 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
   const rInfo = EQUIP_RARITIES[rarity];
   const power = (1 + (floor - 1) * 0.4) * rInfo.mult;
 
+  // Maioria das armas e armaduras nasce NEUTRA; poucos itens raros trazem tipagem elemental/oculta!
+  const typedChance = [0.15, 0.24, 0.34, 0.48][rarity] || 0.15;
+
   if (slot === 'weapon') {
     const pool = WEAPON_TEMPLATES[classId] || WEAPON_TEMPLATES.warrior;
     const tpl = pool[Math.floor(Math.random() * pool.length)];
     const stats = tpl.build(power);
+    const keepType = tpl.attackType && tpl.attackType !== 'neutral' && Math.random() < typedChance;
+    const finalType = keepType ? tpl.attackType : 'neutral';
+    const rawDetail = (tpl.effectLabel || '').includes('|') ? tpl.effectLabel.split('|')[1].trim() : tpl.effectLabel;
+    const finalLabel = keepType ? tpl.effectLabel : `Neutro | ${rawDetail}`;
     return {
       id: `eq_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
       slot: 'weapon',
       name: tpl.name,
       rarity,
-      attackType: tpl.attackType || 'neutral',
+      attackType: finalType,
       weaponEffect: tpl.effect,
-      effectLabel: tpl.effectLabel,
+      effectLabel: finalLabel,
       upgradeLvl,
       spentGold: 0,
       enchants: [],
@@ -994,13 +1001,15 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
     if (setId === 'phoenix' || setId === 'seraph') stats.maxHp = Math.round(8 * power);
   }
 
+  const hasArmorType = (slot === 'helmet' || slot === 'armor') && Math.random() < typedChance;
+
   return {
     id: `eq_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
     slot,
     name: setObj.pieces[slot],
     rarity,
     setId,
-    elementType: setObj.elementType,
+    elementType: hasArmorType ? setObj.elementType : 'neutral',
     upgradeLvl,
     spentGold: 0,
     enchants: [],
@@ -1029,18 +1038,26 @@ export function formatEquipStats(stats) {
 }
 
 export const ENCHANT_CRYSTALS = [
-  { id: 'crys_fire', name: 'Pedra Ignea', kind: 'offensive', icon: 'crystal_red', desc: '+3 ATQ e aplica Queimadura nos ataques.', bonus: { atk: 3 }, tag: 'Igneo', effect: 'burn', sell: 32 },
-  { id: 'crys_venom', name: 'Pedra Toxica', kind: 'offensive', icon: 'crystal_arcane', desc: '+2 ATQ e aplica Veneno nos ataques.', bonus: { atk: 2 }, tag: 'Toxico', effect: 'poison', sell: 32 },
+  { id: 'crys_fury', name: 'Pedra da Furia', kind: 'offensive', icon: 'crystal_red', desc: '+3 ATQ (nao muda o tipo do item).', bonus: { atk: 3 }, tag: 'Furia', effect: null, sell: 32 },
   { id: 'crys_blood', name: 'Pedra Sanguinaria', kind: 'offensive', icon: 'crystal_red', desc: '+6% Critico e aplica Sangramento.', bonus: { crit: 0.06 }, tag: 'Sanguinario', effect: 'bleed', sell: 36 },
   { id: 'crys_arcane', name: 'Pedra Arcana', kind: 'offensive', icon: 'crystal_arcane', desc: '+14 MP Maximo e +12% dano em habilidades.', bonus: { maxMp: 14, skillDmgPct: 0.12 }, tag: 'Arcano', effect: null, sell: 36 },
   { id: 'crys_wall', name: 'Pedra da Muralha', kind: 'defensive', icon: 'crystal_blue', desc: '+3 DEF e +10 Barreira inicial.', bonus: { def: 3, startShield: 10 }, tag: 'Muralha', effect: null, sell: 32 },
   { id: 'crys_vital', name: 'Pedra Vital', kind: 'defensive', icon: 'crystal_blue', desc: '+22 HP Maximo e -6% dano recebido.', bonus: { maxHp: 22, dmgReduction: 0.06 }, tag: 'Vital', effect: null, sell: 36 },
   { id: 'crys_ghost', name: 'Pedra Espectral', kind: 'defensive', icon: 'crystal_arcane', desc: '+8% Esquiva.', bonus: { dodge: 0.08 }, tag: 'Espectral', effect: null, sell: 32 },
-  { id: 'crys_holy', name: 'Pedra Sagrada', kind: 'defensive', icon: 'crystal_blue', desc: '+7% Roubo de Vida e +2 DEF.', bonus: { lifesteal: 0.07, def: 2 }, tag: 'Sagrado', effect: 'holy', sell: 40 },
+  { id: 'crys_vamp', name: 'Pedra da Graca', kind: 'defensive', icon: 'crystal_blue', desc: '+7% Roubo de Vida e +2 DEF.', bonus: { lifesteal: 0.07, def: 2 }, tag: 'Vampirico', effect: null, sell: 38 },
+];
+
+// Poucas Pedras Raras de Imbuicao (apenas ~22% dos drops de pedra) que realmente mudam o TIPO do item!
+export const TYPE_IMBUE_CRYSTALS = [
+  { id: 'crys_imbue_fire', name: 'Pedra Elemental: Fogo', kind: 'offensive', icon: 'crystal_red', desc: 'RARA: muda o tipo da Arma/Armadura para FOGO + +2 ATQ e Queimadura.', bonus: { atk: 2 }, tag: 'Tipo: Fogo', effect: 'burn', setType: 'fire', sell: 46 },
+  { id: 'crys_imbue_water', name: 'Pedra Elemental: Agua/Gelo', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para AGUA/GELO + +14 MP Max.', bonus: { maxMp: 14 }, tag: 'Tipo: Agua', effect: null, setType: 'water', sell: 46 },
+  { id: 'crys_imbue_holy', name: 'Pedra Oculta: Sagrado', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para SAGRADO + +6% Roubo de Vida.', bonus: { lifesteal: 0.06 }, tag: 'Tipo: Sagrado', effect: 'holy', setType: 'holy', sell: 48 },
+  { id: 'crys_imbue_poison', name: 'Pedra Oculta: Veneno', kind: 'offensive', icon: 'crystal_arcane', desc: 'RARA: muda o tipo da Arma/Armadura para VENENO + aplica Veneno.', bonus: { crit: 0.04 }, tag: 'Tipo: Veneno', effect: 'poison', setType: 'poison', sell: 46 },
 ];
 
 export function rollRandomCrystal() {
-  const base = ENCHANT_CRYSTALS[Math.floor(Math.random() * ENCHANT_CRYSTALS.length)];
+  const pool = Math.random() < 0.22 ? TYPE_IMBUE_CRYSTALS : ENCHANT_CRYSTALS;
+  const base = pool[Math.floor(Math.random() * pool.length)];
   return { ...base, uid: `cry_${Date.now()}_${Math.floor(Math.random() * 9999)}`, itemKind: 'crystal' };
 }
 

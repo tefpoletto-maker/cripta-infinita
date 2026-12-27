@@ -856,27 +856,27 @@ export const EXTRA_WEAPON_TEMPLATES = {
 
 export const EXTRA_STARTER_GEAR = {
   bruxo: {
-    weapon: { id: 'st_bx', slot: 'weapon', name: 'Grimorio Rasgado', rarity: 0, attackType: 'cursed', weaponEffect: null, effectLabel: 'Maldito | Grimorio inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxMp: 4 }, sell: 6 },
+    weapon: { id: 'st_bx', slot: 'weapon', name: 'Grimorio Rasgado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Grimorio inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxMp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_bxa', slot: 'armor', name: 'Manto Sombrio', rarity: 0, setId: 'skeleton', elementType: 'cursed', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    armor: { id: 'st_bxa', slot: 'armor', name: 'Manto Sombrio', rarity: 0, setId: 'skeleton', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
     accessory: null,
   },
   ranger: {
     weapon: { id: 'st_rn', slot: 'weapon', name: 'Arco de Madeira', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Arco inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, crit: 0.02 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_rna', slot: 'armor', name: 'Capa de Couro', rarity: 0, setId: 'shadow', elementType: 'poison', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
+    armor: { id: 'st_rna', slot: 'armor', name: 'Capa de Couro', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
     accessory: null,
   },
   druid: {
-    weapon: { id: 'st_dr', slot: 'weapon', name: 'Galho Simples', rarity: 0, attackType: 'earth', weaponEffect: null, effectLabel: 'Terra | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
+    weapon: { id: 'st_dr', slot: 'weapon', name: 'Galho Simples', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_dra', slot: 'armor', name: 'Tunica de Musgo', rarity: 0, setId: 'gargoyle', elementType: 'earth', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
+    armor: { id: 'st_dra', slot: 'armor', name: 'Tunica de Musgo', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
     accessory: null,
   },
   cleric: {
-    weapon: { id: 'st_cl', slot: 'weapon', name: 'Maca Simples', rarity: 0, attackType: 'holy', weaponEffect: null, effectLabel: 'Sagrado | Maca inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
+    weapon: { id: 'st_cl', slot: 'weapon', name: 'Maca Simples', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Maca inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_cla', slot: 'armor', name: 'Veste de Novico', rarity: 0, setId: 'seraph', elementType: 'holy', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    armor: { id: 'st_cla', slot: 'armor', name: 'Veste de Novico', rarity: 0, setId: 'seraph', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
     accessory: null,
   },
   peasant: {
