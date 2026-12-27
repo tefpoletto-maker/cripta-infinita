@@ -45,7 +45,7 @@ import {
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v0.9.6 Beta';
+const GAME_VERSION = 'v0.9.7 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -857,7 +857,7 @@ function renderMenu() {
   const eq = $('equipped-preview');
   eq.innerHTML = '';
   if (state.meta.equippedRelics.length === 0) {
-    eq.innerHTML = '<span class="hint-text">Sem reliquias: a masmorra sera brutal! Junte Almas nas runs e forje melhorias.</span>';
+    eq.innerHTML = '<span class="hint-text">Nenhuma reliquia equipada.</span>';
   } else {
     state.meta.equippedRelics.forEach((id) => {
       const rel = PERMANENT_RELICS.find((r) => r.id === id);
@@ -1400,7 +1400,7 @@ function openReplaceSkillModal(newSkill, onDone) {
   }).filter(Boolean);
 
   actions.push({
-    label: `Manter atuais (nao aprender ${newSkill.name})`,
+    label: 'Manter Atuais',
     cls: 'btn-secondary',
     onClick: () => {
       sfx.click();
@@ -1732,7 +1732,7 @@ function openEquipModal() {
         <strong style="color:${s.color}">Conjunto ${s.name} (${count}/3 pecas)</strong> ${renderTypeBadge(s.elementType)}<br>
         [2p] ${s.bonus2}<br>[3p] ${s.bonus3}
       </div>`;
-    }).join('') || '<p>Combine Capacete + Armadura + Colar do mesmo tema para ativar Conjuntos!</p>';
+    }).join('') || '<p class="hint-text">Nenhum conjunto ativo.</p>';
 
   // Mochila em caixas e 2 colunas (10 slots visuais, estilo grade de inventario)
   const bpCards = [];
@@ -1799,10 +1799,9 @@ function openEquipModal() {
     <p><strong>Atributos:</strong> ATQ ${eff.atk} | DEF ${eff.def} | CRIT ${Math.round(eff.crit * 100)}% | ESQ ${Math.round(eff.dodge * 100)}% | Ouro: <strong>${r.gold}</strong></p>
     <p><strong>Seus Tipos:</strong> Defesa ${pTypes} | Ataque Basico ${renderTypeBadge(eff.weaponType)}</p>
     <div class="equip-grid">${slotsHtml}</div>
-    <p class="hint-text">Refino ate +3 no Ferreiro. Pedras de Encantamento (1 ate Raro, 2 em Lendario) no Encantador. Pocoes e pergaminhos acumulam ate ${MAX_CONSUMABLE_STACK} por espaco!</p>
     <div class="tree-divider">Mochila (${r.backpack.length}/${MAX_BACKPACK} espacos)</div>
     ${bpHtml}
-    <div class="tree-divider">Conjuntos de Armadura (Capacete + Armadura + Colar)</div>
+    <div class="tree-divider">Conjuntos de Armadura</div>
     ${setsHtml}
   `;
 
@@ -1896,7 +1895,7 @@ function openMerchantSellModal(afterClose = null) {
 
   openModal(
     `Vender ao Mercador (Ouro: ${r.gold}g)`,
-    `<p>Venda itens guardados na sua mochila por Ouro:</p>${rows}`,
+    rows,
     [{ label: 'Voltar a Loja', cls: 'btn-primary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
   );
 
@@ -1942,8 +1941,8 @@ function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discou
   const multPct = Math.round(getFloorRefineMult() * 100);
   openModal(
     `Ferreiro (Ouro: ${r.gold}g)`,
-    `<p>Refina seus equipamentos equipados (+25% stats por nivel, limite +${maxCap}${discountPct > 0 ? `, -${Math.round(discountPct * 100)}% ouro` : ''}).</p>
-     <div class="choice-mod"><strong>Refinos no Andar ${r.floor}:</strong> ${usedRefines} | <strong>Tabela atual:</strong> ${multPct}% (sobe +60% a cada refino e reseta ao mudar de andar)</div>
+    `<p>Refina equipamentos equipados (+25% por nivel, ate +${maxCap}${discountPct > 0 ? `, -${Math.round(discountPct * 100)}% ouro` : ''}).</p>
+     <div class="choice-mod"><strong>Refinos no Andar ${r.floor}:</strong> ${usedRefines} | <strong>Preco:</strong> ${multPct}%</div>
      <div class="backpack-list">${rows}</div>`,
     [{ label: 'Concluir', cls: 'btn-primary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
   );
@@ -1975,8 +1974,7 @@ function openEnchanterModal(afterClose = null, feeOverride = 24) {
   if (crystals.length === 0) {
     openModal(
       `Encantador Arcano (Ouro: ${r.gold}g)`,
-      `<p>Voce nao possui <strong>Pedras de Encantamento</strong> na mochila.</p>
-       <p>Pedras de Encantamento sao raras: podem cair em Elites, Baus, combates de sorte ou aparecer raramente no Mercador. Equipamentos ate Raro aceitam <strong>1 encantamento</strong>; Lendarios aceitam <strong>2</strong>!</p>`,
+      '<p>Sem <strong>Pedras de Encantamento</strong> na mochila.</p>',
       [{ label: 'Voltar', cls: 'btn-secondary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
     );
     return;
@@ -2034,7 +2032,7 @@ function openEnchanterModal(afterClose = null, feeOverride = 24) {
          </div>
        </div>
      </div>
-     <p>Comum/Incomum/Raro aceitam <strong>1 encantamento</strong>; <strong>Lendarios</strong> aceitam <strong>2</strong> (taxa de ${fee}g):</p>`,
+     <p>Escolha um equipamento (taxa: ${fee}g):</p>`,
     slotBtns
   );
 }
@@ -2067,7 +2065,7 @@ function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
 
   openModal(
     `Mochila Cheia (${r.backpack.length}/${MAX_BACKPACK})`,
-    `<p>${reasonLabel}: escolha <strong>qual item da mochila descartar</strong> para guardar o item abaixo:</p>
+    `<p>${reasonLabel}: escolha qual item substituir:</p>
      <div class="bp-row" style="border-color:${incColor}">
        <div class="bp-info">
          ${itemIconImg(incIcon)}
@@ -2077,11 +2075,11 @@ function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
          </div>
        </div>
      </div>
-     <div class="tree-divider">Escolha um item da mochila para descartar</div>
+     <div class="tree-divider">Mochila Atual</div>
      <div class="backpack-list">${rows}</div>`,
     [
       {
-        label: `Descartar ${incomingItem.name} (manter mochila atual)`,
+        label: `Descartar ${incomingItem.name}`,
         cls: 'btn-secondary',
         onClick: () => {
           sfx.click();
@@ -2153,11 +2151,7 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
       ${newItem.effectLabel ? `<span class="equip-slot-lbl" style="color:#ffd085">${newItem.effectLabel}</span>` : ''}
     </div>`;
 
-  const equipBtnLabel = !curr
-    ? 'Equipar Agora'
-    : (bagHasRoom
-      ? `Equipar Novo (Atual vai p/ Mochila ${r.backpack.length + 1}/${MAX_BACKPACK})`
-      : 'Equipar Novo (Trocar item da Mochila cheia)');
+  const equipBtnLabel = 'Equipar';
 
   const actions = [
     {
@@ -2191,8 +2185,8 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
     },
     {
       label: bagHasRoom
-        ? `Guardar na Mochila (${r.backpack.length}/${MAX_BACKPACK}) p/ vender no Mercador`
-        : `Guardar na Mochila (Trocar item: ${r.backpack.length}/${MAX_BACKPACK})`,
+        ? `Guardar na Mochila (${r.backpack.length}/${MAX_BACKPACK})`
+        : 'Guardar na Mochila (Cheia)',
       cls: 'btn-primary',
       onClick: () => {
         const asBag = { ...newItem, itemKind: 'equip' };
@@ -2209,7 +2203,7 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
       },
     },
     {
-      label: 'Descartar Novo Item (sem ganho)',
+      label: 'Descartar',
       cls: 'btn-secondary',
       onClick: () => {
         sfx.click();
@@ -3916,12 +3910,11 @@ function openBossChestModal(bossSouls) {
   const bonusSouls = Math.max(8, Math.round(bossSouls * 0.35));
   openModal(
     `Recompensa do Chefe (Andar ${r.floor})`,
-    `<p>O guardiao do andar caiu! Escolha sua recompensa antes de atravessar o portal:</p>
-     <div class="choice-card"><strong>Bau do Chefe (Gratis)</strong><p>1 Equipamento Incomum ou Raro aleatorio.</p></div>
-     <div class="choice-card" style="border-color:#ffae2b"><strong>MEGA BAU (Propaganda)</strong><p>Troca por 1 Equipamento Raro/Lendario (alta chance Lendario) + +${bonusSouls} Almas extras.</p></div>`,
+    `<div class="choice-card"><strong>Bau do Chefe</strong><p>1 Equipamento Incomum ou Raro.</p></div>
+     <div class="choice-card" style="border-color:#ffae2b"><strong>Mega Bau (Ad)</strong><p>1 Equipamento Raro/Lendario + +${bonusSouls} Almas.</p></div>`,
     [
       {
-        label: 'Trocar por MEGA BAU (Propaganda)',
+        label: 'Mega Bau (Ad)',
         cls: 'btn-gold',
         onClick: async () => {
           closeModal();
@@ -3939,7 +3932,7 @@ function openBossChestModal(bossSouls) {
         },
       },
       {
-        label: 'Abrir Bau Normal (Gratis)',
+        label: 'Bau Normal',
         cls: 'btn-primary',
         onClick: () => {
           closeModal();
@@ -4011,12 +4004,12 @@ function triggerRestEvent(room) {
   const dirNames = { N: 'Norte (▲)', S: 'Sul (▼)', E: 'Leste (▶)', W: 'Oeste (◀)' };
   const title = room.isBossAntechamber ? 'Fogueira Especial (Antecamara do Chefe)' : 'Fogueira Unica do Andar';
   const desc = room.isBossAntechamber
-    ? `AVISO: a porta rubra ao ${dirNames[room.bossDir] || 'lado'} leva a luta contra o CHEFE! Prepare-se aqui: descanso limitado ou treino leve gratis, ou ambos completos via propaganda.`
-    : 'Sem propaganda, escolha descanso limitado OU treino leve. Com propaganda, libere ambos completos!';
+    ? `Porta rubra ao ${dirNames[room.bossDir] || 'lado'} leva ao CHEFE! Escolha uma acao na fogueira:`
+    : 'Escolha uma acao na fogueira:';
 
   setEventUI('campfire', title, desc, [
     {
-      label: `Descanso Limitado (+${lightHp} HP e +${lightMp} MP)`,
+      label: `Descanso (+${lightHp} HP, +${lightMp} MP)`,
       cls: 'btn-hp',
       onClick: () => {
         r.hp = Math.min(r.maxHp, r.hp + lightHp); r.mp = Math.min(r.maxMp, r.mp + lightMp);
@@ -4027,7 +4020,7 @@ function triggerRestEvent(room) {
       },
     },
     {
-      label: `Treino Leve (+1 ATQ, +1 DEF e +${lightXp} XP)`,
+      label: `Treino (+1 ATQ, +1 DEF, +${lightXp} XP)`,
       cls: 'btn-primary',
       onClick: () => {
         r.baseAtk += 1; r.baseDef += 1; sfx.levelUp();
@@ -4036,7 +4029,7 @@ function triggerRestEvent(room) {
       },
     },
     {
-      label: `Descanso + Treino COMPLETOS (Propaganda)`,
+      label: 'Descanso + Treino Completos (Ad)',
       cls: 'btn-gold',
       onClick: async () => {
         const ok = await ads.showRewarded(`Fogueira Completa: +${fullHp} HP, +${fullMp} MP, +2 ATQ, +1 DEF e +${fullXp} XP`);
@@ -4052,7 +4045,7 @@ function triggerRestEvent(room) {
       },
     },
     {
-      label: 'Ferreiro de Campanha (Melhorar Equipamento)',
+      label: 'Ferreiro de Campanha',
       cls: 'btn-secondary',
       onClick: () => openBlacksmithModal(() => triggerRestEvent(room)),
     },
@@ -4369,15 +4362,15 @@ function openLongRestModal() {
 
   openModal(
     `Descanso Longo #${restCount + 1} (${roomName})`,
-    `<p>Voce pode acampar nesta sala ja visitada para restaurar <strong>100% da Vida (${r.maxHp} HP)</strong> e <strong>100% da Mana (${r.maxMp} MP)</strong>.</p>
+    `<p>Restaura <strong>100% HP (${r.maxHp})</strong> e <strong>100% MP (${r.maxMp})</strong>.</p>
      <div class="choice-card" style="border-color:#f06e82">
-       <strong>Risco de Emboscada: ${pct}% (sobe +25% a cada descanso no andar)</strong>
-       <p>Inimigos de emboscada <strong>nao concedem XP, Ouro, Almas ou Itens</strong>. (Fogueiras oferecem descanso 100% seguro.)</p>
+       <strong>Risco de Emboscada: ${pct}%</strong>
+       <p>Emboscadas nao dao XP, Ouro ou Itens.</p>
        ${dangerWarn}
      </div>`,
     [
       {
-        label: `Descansar (100% HP/MP | ${pct}% Emboscada)`,
+        label: `Descansar (${pct}% Emboscada)`,
         cls: restCount >= 1 ? 'btn-primary' : 'btn-hp',
         onClick: () => executeLongRest(currRoom, chance),
       },
@@ -4625,7 +4618,7 @@ function handleHeroDeath() {
   const actions = [];
   if (!r.adReviveUsedThisFloor) {
     actions.push({
-      label: 'Reviver com 1/3 da Vida (Propaganda Normal)',
+      label: 'Reviver 1/3 HP (Ad)',
       cls: 'btn-primary',
       onClick: async () => {
         closeModal();
@@ -4642,7 +4635,7 @@ function handleHeroDeath() {
       },
     });
     actions.push({
-      label: 'Reviver com 2/3 da Vida + Purifica (Mega Propaganda)',
+      label: 'Reviver 2/3 HP + Purifica (Mega Ad)',
       cls: 'btn-gold',
       onClick: async () => {
         closeModal();
@@ -4661,7 +4654,7 @@ function handleHeroDeath() {
     });
   }
   actions.push({
-    label: `Dobrar Almas (+${r.soulsEarned * 2}) com Propaganda`,
+    label: `Dobrar Almas (+${r.soulsEarned * 2}) (Ad)`,
     cls: 'btn-secondary',
     onClick: async () => {
       closeModal();
@@ -4993,8 +4986,8 @@ function updateGameUI() {
     if (hintEl) {
       hintEl.classList.toggle('used', r.usedItemThisTurn);
       hintEl.textContent = r.usedItemThisTurn
-        ? 'Limite de 1 item neste turno atingido! Volte e use LUTAR.'
-        : 'Acao livre: use ate 1 item por turno sem perder seu ataque!';
+        ? 'Item ja usado neste turno.'
+        : '1 item por turno (acao livre)';
     }
 
     if (r.pkmnSubmenu === 'bag') {
@@ -5577,9 +5570,9 @@ $('minimap').addEventListener('click', (ev) => {
 });
 
 $('btn-menu-exit').addEventListener('click', () => {
-  openModal('Pausar ou Abandonar Run?', '<p>Voce pode <strong>Salvar e Voltar ao Menu</strong> para retomar depois, ou abandonar a run salvando suas Almas Eternas coletadas.</p>', [
+  openModal('Pausar Partida', '<p>O que deseja fazer?</p>', [
     {
-      label: 'Salvar e Voltar ao Menu (Retomar depois)',
+      label: 'Salvar e Voltar ao Menu',
       cls: 'btn-gold',
       onClick: () => {
         saveActiveRun();
@@ -5589,8 +5582,8 @@ $('btn-menu-exit').addEventListener('click', () => {
         renderMenu();
       },
     },
-    { label: 'Abandonar Run (Salvar Almas)', cls: 'btn-hp', onClick: () => { closeModal(); finishRun(state.run.soulsEarned); } },
-    { label: 'Continuar Jogando', cls: 'btn-secondary', onClick: closeModal },
+    { label: 'Abandonar Partida', cls: 'btn-hp', onClick: () => { closeModal(); finishRun(state.run.soulsEarned); } },
+    { label: 'Continuar', cls: 'btn-secondary', onClick: closeModal },
   ]);
 });
 
