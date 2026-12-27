@@ -16,6 +16,7 @@ export const EXTRA_HERO_CLASSES = [
     unlock: { mode: 'paid_or_souls', soulsCost: 450, priceLabel: 'R$ 6,90' },
     role: 'Pactos sombrios, familiares e maldicoes (tecnica)',
     stats: { hp: 46, mp: 46, atk: 8, def: 1, crit: 0.09, dodge: 0.05 },
+    levelGrowth: { maxHp: 3, maxMp: 4, atk: 1 },
     baseSkill: {
       id: 'bx_base', name: 'Seta Sombria', mp: 0, type: 'attack_regen', category: 'magic',
       attackType: 'weapon', targetMode: 'single', mult: 0.90, mpGain: 6,
@@ -174,6 +175,7 @@ export const EXTRA_HERO_CLASSES = [
     unlock: { mode: 'paid_or_souls', soulsCost: 450, priceLabel: 'R$ 6,90' },
     role: 'Armadilhas taticas, tiros multiplos e companheiro animal',
     stats: { hp: 56, mp: 42, atk: 9, def: 2, crit: 0.14, dodge: 0.11 },
+    levelGrowth: { maxHp: 4, maxMp: 3, atk: 1, dodge: 0.01 },
     baseSkill: {
       id: 'rn_base', name: 'Disparo Preciso', mp: 0, type: 'attack', category: 'physical',
       attackType: 'weapon', targetMode: 'single', mult: 1.0, bonusCrit: 0.08,
@@ -334,6 +336,7 @@ export const EXTRA_HERO_CLASSES = [
     unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
     role: 'Magia da natureza (Terra e cura) ou evocacao de animais',
     stats: { hp: 58, mp: 48, atk: 8, def: 2, crit: 0.09, dodge: 0.07 },
+    levelGrowth: { maxHp: 5, maxMp: 4, atk: 1 },
     baseSkill: {
       id: 'dr_base', name: 'Chicote de Vinha', mp: 0, type: 'attack', category: 'magic',
       attackType: 'weapon', targetMode: 'single', mult: 0.96,
@@ -492,6 +495,7 @@ export const EXTRA_HERO_CLASSES = [
     unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
     role: 'Exorcismo sagrado contra Malditos ou curas e bencaos',
     stats: { hp: 60, mp: 50, atk: 8, def: 3, crit: 0.08, dodge: 0.05 },
+    levelGrowth: { maxHp: 5, maxMp: 4, def: 1 },
     baseSkill: {
       id: 'cl_base', name: 'Golpe Abencoado', mp: 0, type: 'attack', category: 'physical',
       attackType: 'weapon', targetMode: 'single', mult: 0.96,
@@ -650,6 +654,7 @@ export const EXTRA_HERO_CLASSES = [
     unlock: { mode: 'challenge', desc: 'Desbloqueado APENAS ao concluir o 5o Andar com TODAS as outras 7 classes do jogo!' },
     role: 'Desafio sem prestigio: 5 Oficios em escada livre ate Nv.20',
     stats: { hp: 44, mp: 28, atk: 6, def: 1, crit: 0.06, dodge: 0.06 },
+    levelGrowth: { maxHp: 3, maxMp: 2 },
     baseSkill: {
       id: 'ps_base', name: 'Golpe de Forcado', mp: 0, type: 'attack', category: 'physical',
       attackType: 'weapon', targetMode: 'single', mult: 0.92,

@@ -44,7 +44,7 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.8.6 Beta';
+const GAME_VERSION = 'v0.8.7 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -1007,6 +1007,18 @@ function applyPrestigeModifications(prestige) {
   });
 }
 
+function formatGrowthText(g) {
+  if (!g) return '+3 HP, +2 MP';
+  const parts = [];
+  if (g.maxHp) parts.push(`+${g.maxHp} HP Max`);
+  if (g.maxMp) parts.push(`+${g.maxMp} MP Max`);
+  if (g.atk) parts.push(`+${g.atk} ATQ`);
+  if (g.def) parts.push(`+${g.def} DEF`);
+  if (g.crit) parts.push(`+${Math.round(g.crit * 100)}% CRIT`);
+  if (g.dodge) parts.push(`+${Math.round(g.dodge * 100)}% ESQ`);
+  return parts.join(', ');
+}
+
 function gainXp(amount, afterCallback = null) {
   const r = state.run;
   r.xp += amount;
@@ -1014,11 +1026,10 @@ function gainXp(amount, afterCallback = null) {
     r.xp -= r.xpNext;
     r.level += 1;
     r.xpNext = xpRequiredForLevel(r.level);
-    r.baseMaxHp += 3;
-    r.baseMaxMp += 2;
-    syncHeroCaps(r);
-    r.hp = Math.min(r.maxHp, r.hp + 4);
-    r.mp = Math.min(r.maxMp, r.mp + 4);
+    const growth = r.cls.levelGrowth || { maxHp: 3, maxMp: 2 };
+    applyPassiveBonus(growth);
+    r.hp = Math.min(r.maxHp, r.hp + 5);
+    r.mp = Math.min(r.maxMp, r.mp + 5);
     r.levelQueue.push(r.level);
   }
   r.postLevelCallback = afterCallback;
@@ -1026,39 +1037,19 @@ function gainXp(amount, afterCallback = null) {
 }
 
 function openAttributeLevelModal(lvl) {
-  const rollRandomAttr = () => {
-    const pool = [
-      { key: 'maxHp', val: 12, label: '+12 HP Max' },
-      { key: 'maxMp', val: 10, label: '+10 MP Max' },
-      { key: 'atk', val: 2, label: '+2 ATQ' },
-      { key: 'def', val: 1, label: '+1 DEF' },
-      { key: 'crit', val: 0.04, label: '+4% CRIT' },
-      { key: 'dodge', val: 0.03, label: '+3% ESQ' },
-    ];
-    const picked = [];
-    const totalBonus = {};
-    for (let i = 0; i < 3; i++) {
-      const p = pool[Math.floor(Math.random() * pool.length)];
-      picked.push(p.label);
-      totalBonus[p.key] = Number(((totalBonus[p.key] || 0) + p.val).toFixed(2));
-    }
-    applyPassiveBonus(totalBonus);
-    sfx.levelUp();
-    closeModal();
-    setLog(`Nv.${lvl} Distribuicao Aleatoria: ${picked.join(', ')}!`);
-    processNextLevelUp();
-  };
-
+  const r = state.run;
+  const gText = formatGrowthText(r.cls.levelGrowth);
   openModal(
-    `Nivel ${lvl}: Bonus de Atributos`,
-    `<p>Escolha <strong>Focar em 1 Atributo</strong> ou arriscar na <strong>Distribuicao Aleatoria</strong> (3 rolagens aleatorias!):</p>`,
+    `Nivel ${lvl}: Evolucao de Atributos`,
+    `<div class="choice-mod"><strong>Crescimento padrao (${r.cls.name}):</strong> ${gText}</div>
+     <p>Alem dos pontos padrao da sua classe, escolha <strong>+1 Ponto Extra</strong> para investir:</p>`,
     [
-      { label: 'Distribuicao Aleatoria (3 Bonus Sorteados!)', cls: 'btn-gold', onClick: rollRandomAttr },
-      { label: 'Foco: +20 Vida Maxima', cls: 'btn-hp', onClick: () => pickAttrBuff({ maxHp: 20 }, '+20 HP Max') },
-      { label: 'Foco: +16 Mana Maxima', cls: 'btn-mp', onClick: () => pickAttrBuff({ maxMp: 16 }, '+16 MP Max') },
-      { label: 'Foco: +3 Ataque', cls: 'btn-primary', onClick: () => pickAttrBuff({ atk: 3 }, '+3 ATQ') },
-      { label: 'Foco: +2 Defesa', cls: 'btn-secondary', onClick: () => pickAttrBuff({ def: 2 }, '+2 DEF') },
-      { label: 'Foco: +6% Critico e +4% Esquiva', cls: 'btn-secondary', onClick: () => pickAttrBuff({ crit: 0.06, dodge: 0.04 }, '+6% CRIT / +4% ESQ') },
+      { label: '+1 Ponto em Vida (+16 HP Max)', cls: 'btn-hp', onClick: () => pickAttrBuff({ maxHp: 16 }, '+16 HP Max') },
+      { label: '+1 Ponto em Mana (+12 MP Max)', cls: 'btn-mp', onClick: () => pickAttrBuff({ maxMp: 12 }, '+12 MP Max') },
+      { label: '+1 Ponto em Ataque (+2 ATQ)', cls: 'btn-primary', onClick: () => pickAttrBuff({ atk: 2 }, '+2 ATQ') },
+      { label: '+1 Ponto em Defesa (+2 DEF)', cls: 'btn-secondary', onClick: () => pickAttrBuff({ def: 2 }, '+2 DEF') },
+      { label: '+1 Ponto em Critico (+5% CRIT)', cls: 'btn-gold', onClick: () => pickAttrBuff({ crit: 0.05 }, '+5% CRIT') },
+      { label: '+1 Ponto em Esquiva (+4% ESQ)', cls: 'btn-secondary', onClick: () => pickAttrBuff({ dodge: 0.04 }, '+4% ESQ') },
     ]
   );
 }
@@ -1099,9 +1090,11 @@ function openPeasantCraftLevelModal(lvl) {
     };
   }).filter(Boolean);
 
+  const gText = formatGrowthText(r.cls.levelGrowth);
   openModal(
     `Campones Nv.${lvl}/20: Escolha um Oficio`,
-    `<p>Misture os 5 oficios livremente sem pular degraus (exige Nv.N-1 do mesmo oficio):</p>${cardsHtml}`,
+    `<div class="choice-mod"><strong>Crescimento padrao (Campones):</strong> ${gText}</div>
+     <p>Misture os 5 oficios livremente sem pular degraus (exige Nv.N-1 do mesmo oficio):</p>${cardsHtml}`,
     actions
   );
 }
@@ -1115,8 +1108,10 @@ function openFreeBranchStepModal(lvl) {
   const nB = bB.nodes[lvl];
   const star = lvl === 9 ? ' ★' : '';
 
+  const gText = formatGrowthText(r.cls.levelGrowth);
   const html = `
-    <p>No <strong>Nivel ${lvl}${star}</strong>, voce pode escolher livremente a habilidade do <strong>Ramo A</strong> OU do <strong>Ramo B</strong> deste degrau (1 escolha por nivel):</p>
+    <div class="choice-mod"><strong>Crescimento padrao (${r.cls.name}):</strong> ${gText}</div>
+    <p>No <strong>Nivel ${lvl}${star}</strong>, escolha livremente a habilidade do <strong>Ramo A</strong> OU do <strong>Ramo B</strong> deste degrau:</p>
     <div class="choice-card">
       <strong>Ramo A (${bA.name}): ${nA.name}</strong>
       <p>${nA.summary}</p>

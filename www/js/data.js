@@ -176,6 +176,7 @@ export const HERO_CLASSES = [
     unlock: { mode: 'free' },
     role: 'Combate corpo a corpo versatil',
     stats: { hp: 74, mp: 40, atk: 9, def: 3, crit: 0.09, dodge: 0.06 },
+    levelGrowth: { maxHp: 6, maxMp: 2, atk: 1 },
     baseSkill: {
       id: 'w_base',
       name: 'Corte Firme',
@@ -394,6 +395,7 @@ export const HERO_CLASSES = [
     unlock: { mode: 'free' },
     role: 'Magias destrutivas ou controle elemental',
     stats: { hp: 54, mp: 60, atk: 10, def: 2, crit: 0.11, dodge: 0.06 },
+    levelGrowth: { maxHp: 3, maxMp: 5, atk: 1 },
     baseSkill: {
       id: 'mg_base',
       name: 'Centelha Arcana',
@@ -576,6 +578,7 @@ export const HERO_CLASSES = [
     unlock: { mode: 'free' },
     role: 'Venenos letais ou criticos precisos',
     stats: { hp: 60, mp: 42, atk: 10, def: 2, crit: 0.17, dodge: 0.13 },
+    levelGrowth: { maxHp: 4, maxMp: 3, atk: 1, crit: 0.01 },
     baseSkill: {
       id: 'rg_base',
       name: 'Corte Furtivo',
