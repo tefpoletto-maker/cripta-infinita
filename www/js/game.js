@@ -44,7 +44,7 @@ import {
 } from './dungeon.js';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
-const GAME_VERSION = 'v0.8.9 Beta';
+const GAME_VERSION = 'v0.9.0 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -843,6 +843,7 @@ function startRun(bonusAdItem = null) {
     adReviveUsedThisFloor: false,
     floor: 1,
     floorLongRests: 0,
+    floorRefines: 0,
     lastRoomKey: null,
     floorRevealMap: false,
     merchantStock: [],
@@ -877,6 +878,7 @@ function loadFloor(floorNum) {
   const r = state.run;
   r.floor = floorNum;
   r.floorLongRests = 0;
+  r.floorRefines = 0;
   r.floorRevealMap = false;
   r.skeletonReviveUsed = false;
   r.adReviveUsedThisFloor = false;
@@ -1435,8 +1437,14 @@ function openTreeModal() {
 // ==========================================
 // EQUIPAMENTOS, MOCHILA (SEM RECICLAGEM INSTANTANEA), FERREIRO, ENCANTADOR E VENDA NO MERCADOR
 // ==========================================
+function getFloorRefineMult() {
+  const used = (state.run && state.run.floorRefines) || 0;
+  return Number((1 + used * 0.6).toFixed(2));
+}
+
 function getUpgradeCost(item) {
-  return Math.round((22 + (item.rarity || 0) * 14) * ((item.upgradeLvl || 0) + 1));
+  const base = (22 + (item.rarity || 0) * 14) * ((item.upgradeLvl || 0) + 1);
+  return Math.round(base * getFloorRefineMult());
 }
 
 function getItemScaledStats(item) {
@@ -1699,9 +1707,13 @@ function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discou
     </div>`;
   }).join('');
 
+  const usedRefines = r.floorRefines || 0;
+  const multPct = Math.round(getFloorRefineMult() * 100);
   openModal(
     `Ferreiro (Ouro: ${r.gold}g)`,
-    `<p>Refina seus equipamentos equipados (+25% stats por nivel, limite +${maxCap}${discountPct > 0 ? `, -${Math.round(discountPct * 100)}% ouro` : ''}):</p><div class="backpack-list">${rows}</div>`,
+    `<p>Refina seus equipamentos equipados (+25% stats por nivel, limite +${maxCap}${discountPct > 0 ? `, -${Math.round(discountPct * 100)}% ouro` : ''}).</p>
+     <div class="choice-mod"><strong>Refinos no Andar ${r.floor}:</strong> ${usedRefines} | <strong>Tabela atual:</strong> ${multPct}% (sobe +60% a cada refino e reseta ao mudar de andar)</div>
+     <div class="backpack-list">${rows}</div>`,
     [{ label: 'Concluir', cls: 'btn-primary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
   );
 
@@ -1711,6 +1723,7 @@ function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discou
       const cost = Math.max(5, Math.round(getUpgradeCost(item) * (1 - discountPct)));
       if (!item || r.gold < cost || (item.upgradeLvl || 0) >= maxCap) return;
       r.gold -= cost;
+      r.floorRefines = (r.floorRefines || 0) + 1;
       item.upgradeLvl = (item.upgradeLvl || 0) + 1;
       item.spentGold = (item.spentGold || 0) + cost;
       syncHeroCaps(r);
