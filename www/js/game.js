@@ -36,7 +36,7 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=103';
+} from './data.js?v=105';
 import {
   ROOM_TYPES,
   ROOM_META,
@@ -2463,7 +2463,8 @@ function computeEnemyIntent(e) {
   let type = pattern[e.turnCount % pattern.length];
   if (type === 'summon_minion') {
     const livingCnt = state.run && state.run.enemies ? state.run.enemies.filter((x) => x && x.hp > 0).length : 1;
-    if (livingCnt >= 3) type = 'defend';
+    const capReached = (e.summonsUsed || 0) >= (e.maxSummons ?? 99);
+    if (livingCnt >= 3 || capReached) type = 'attack';
   }
 
   const style = getEnemyMoveStyle(e, type);
@@ -2577,6 +2578,8 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
     furyCount: 0,
     bossScaleStacks: 0,
     chargeStage: 0,
+    summonsUsed: 0,
+    maxSummons: (isBoss && floor <= 2) ? 3 : 99,
     xp: Math.round((isBoss ? 88 : base.xp) * xpScale * rewardGrp * (fMod.xpMult || 1)),
     gold: Math.round((isBoss ? 48 : base.gold) * goldScale * rewardGrp * (fMod.goldMult || 1)),
     souls: isBoss
@@ -2623,8 +2626,8 @@ function startCombat(room, tier) {
 
   if (tier === 'boss') {
     const bossBase = BOSSES[(r.floor - 1) % BOSSES.length];
-    if (r.floor >= 2) {
-      // Boss acompanhado de 1 lacaio a partir do Andar 2!
+    if (r.floor >= 3) {
+      // Boss acompanhado de 1 lacaio inicial a partir do Andar 3 (Andares 1 e 2 comecam solo e invocam no max 3!)
       enemies.push(makeEnemyInstance(bossBase, r.floor, 'boss', 1));
       const minion = makeEnemyInstance(pickNormal(), r.floor, 'normal', 2);
       enemies.push(minion);
@@ -2846,8 +2849,10 @@ function checkBossPhaseTransitions() {
 function spawnBossMinion(boss) {
   const r = state.run;
   if (!r || !r.enemies) return null;
+  if ((boss.summonsUsed || 0) >= (boss.maxSummons ?? 99)) return null;
   const alive = r.enemies.filter((x) => x && x.hp > 0).length;
   if (alive >= 3) return null;
+  boss.summonsUsed = (boss.summonsUsed || 0) + 1;
   const poolNames = boss.minionPool || [];
   let base = MONSTERS.find((m) => poolNames.includes(m.name));
   if (poolNames.length > 0) {
@@ -6369,7 +6374,7 @@ document.querySelectorAll('[data-open-settings]').forEach((btn) => {
 
 if ($('btn-sound-menu')) $('btn-sound-menu').addEventListener('click', () => { sfx.toggle(); renderMenu(); });
 if ($('btn-sound-game')) $('btn-sound-game').addEventListener('click', () => { sfx.toggle(); updateGameUI(); });
-$('btn-open-tree').addEventListener('click', () => { sfx.click(); openTreeModal(); });
+if ($('btn-open-tree')) $('btn-open-tree').addEventListener('click', () => { sfx.click(); openTreeModal(); });
 if ($('hud-portrait-box')) {
   $('hud-portrait-box').addEventListener('click', () => { sfx.click(); openTreeModal(); });
   $('hud-portrait-box').addEventListener('keydown', (ev) => {
