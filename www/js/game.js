@@ -3148,6 +3148,33 @@ function summonElementalFor(element, forceAvatar = false) {
   return sm;
 }
 
+const CUSTOM_SUMMON_SPRITES = {
+  imp: 'summon_imp',
+  skeleton: 'summon_skeleton',
+  zombie: 'summon_zombie',
+  wolf: 'pet_wolf',
+  spirit: 'pet_spirit',
+  dog: 'pet_dog',
+  cat: 'pet_cat',
+  steam_bot: 'pet_steam_bot',
+};
+
+function findAliveCustomSummon(r, kind) {
+  if (!r || !kind) return null;
+  const spriteKey = CUSTOM_SUMMON_SPRITES[kind];
+  return (r.summons || []).find((s) => s && s.hp > 0 && (s.kind === kind || (spriteKey && s.sprite === spriteKey))) || null;
+}
+
+function getSummonLockReason(r, skill) {
+  if (!r || !skill || r.prestigeId === 'evoker') return null;
+  if (skill.type === 'summon_custom') {
+    const kind = skill.summonKind || 'wolf';
+    const alive = findAliveCustomSummon(r, kind);
+    if (alive) return `${alive.name} ja esta em campo!`;
+  }
+  return null;
+}
+
 // Evocacoes tematicas (Diabrete, Esqueleto, Zumbi, Lobo, Espirito, Cao Caramelo, Gato, Robo de Vapor)
 function summonCustomCreature(kind) {
   const r = state.run;
@@ -3170,6 +3197,7 @@ function summonCustomCreature(kind) {
   const mHp = Math.round((sp.hpBase + r.floor * sp.hpFloor) * hpMult);
   const sm = {
     id: `sm_${Date.now()}_${Math.random()}`,
+    kind,
     name: sp.name,
     sprite: sp.sprite,
     element: sp.element,
@@ -3305,6 +3333,16 @@ function executeSkill(skill, isUltimate = false) {
   }
   if (isUltimate && (r.ultCharge || 0) < MAX_ULT_CHARGE) return;
   if (!isUltimate && getSkillCd(skill) > 0) return;
+
+  // Trava anti-spam de invocacoes: falha se a mesma invocacao ja estiver viva em campo (exceto Evocador!)
+  const summonLock = getSummonLockReason(r, skill);
+  if (summonLock) {
+    const hPtFail = getHeroPoint();
+    sfx.defeat();
+    addFloaterAt('JA EM CAMPO!', '#ff7d95', hPtFail.x, hPtFail.y - 10, false);
+    setLog(`Invocacao falhou: ${summonLock} (apenas o Evocador pode renovar/acumular evocacoes).`);
+    return;
+  }
 
   const targetMode = skill.targetMode || 'single';
   const targets = targetMode === 'self' ? [] : getTargetEnemyIndices(targetMode);
@@ -5241,6 +5279,14 @@ function useConsumableByIndex(idx, inCombat = false) {
   if ((k === 'potion_hp' || k === 'potion_hp_major') && r.hp >= r.maxHp) return;
   if (k === 'potion_mp' && r.mp >= r.maxMp) return;
   if (k === 'potion_elixir' && r.hp >= r.maxHp && r.mp >= r.maxMp && !Object.values(r.heroDebuffs).some((v) => v > 0)) return;
+  if (k === 'creature_scroll' && r.prestigeId !== 'evoker') {
+    const alive = findAliveCustomSummon(r, item.creatureKind || 'wolf');
+    if (alive) {
+      sfx.defeat();
+      setLog(`Pergaminho falhou: ${alive.name} ja esta em campo!`);
+      return;
+    }
+  }
 
   const eff = getEffectiveStats(r);
   const isPotionKind = k.startsWith('potion_') || k === 'bomb';
@@ -5902,7 +5948,8 @@ function updateGameUI() {
           const k = item.itemKind;
           const uselessNow = ((k === 'potion_hp' || k === 'potion_hp_major') && r.hp >= r.maxHp)
             || (k === 'potion_mp' && r.mp >= r.maxMp)
-            || (k === 'potion_elixir' && r.hp >= r.maxHp && r.mp >= r.maxMp && !Object.values(r.heroDebuffs).some((v) => v > 0));
+            || (k === 'potion_elixir' && r.hp >= r.maxHp && r.mp >= r.maxMp && !Object.values(r.heroDebuffs).some((v) => v > 0))
+            || (k === 'creature_scroll' && r.prestigeId !== 'evoker' && Boolean(findAliveCustomSummon(r, item.creatureKind || 'wolf')));
           const btn = document.createElement('button');
           btn.className = `btn bag-item-btn ${btnClsMap[k] || 'btn-secondary'}`;
           btn.disabled = itemBlocked || uselessNow;
@@ -5929,6 +5976,7 @@ function updateGameUI() {
       r.skills.forEach((sk) => {
         const cost = getEffectiveMpCost(sk);
         const cdRem = getSkillCd(sk);
+        const summonLock = getSummonLockReason(r, sk);
         const skType = getSkillAttackType(sk, eff);
         const tMode = sk.targetMode || 'single';
         const isAoe = tMode === 'multi2' || tMode === 'all';
@@ -5940,16 +5988,18 @@ function updateGameUI() {
         const dmgBadge = est
           ? `<span class="skill-dmg-tag ${est.relation !== 'neutral' ? est.relation : ''}">Dano ${est.label}${formatTypeRelTag(est)}</span>`
           : '';
-        const cdBadge = cdRem > 0
-          ? `<span class="skill-cd-tag active">Recarga ${cdRem}t</span>`
-          : (sk.cd ? `<span class="skill-cd-tag">CD ${sk.cd}t</span>` : '');
+        const cdBadge = summonLock
+          ? '<span class="skill-cd-tag active">EM CAMPO</span>'
+          : (cdRem > 0
+            ? `<span class="skill-cd-tag active">Recarga ${cdRem}t</span>`
+            : (sk.cd ? `<span class="skill-cd-tag">CD ${sk.cd}t</span>` : ''));
         const btn = document.createElement('button');
         btn.className = 'skill-btn';
-        btn.disabled = r.turnLock || r.mp < cost || cdRem > 0;
+        btn.disabled = r.turnLock || r.mp < cost || cdRem > 0 || Boolean(summonLock);
         btn.innerHTML = `
           <div class="skill-head">
             <span>${sk.name}</span>
-            <span class="skill-mp">${cdRem > 0 ? `CD ${cdRem}t` : (cost > 0 ? `${cost} MP` : '0 MP')}</span>
+            <span class="skill-mp">${summonLock ? 'EM CAMPO' : (cdRem > 0 ? `CD ${cdRem}t` : (cost > 0 ? `${cost} MP` : '0 MP'))}</span>
           </div>
           <div class="skill-tags-row">
             ${styleBadge}
