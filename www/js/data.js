@@ -1,5 +1,5 @@
 // Dados completos V7:
-// - Sistema de 2 conjuntos de tipos (Elemental: Agua/Gelo > Fogo > Terra > Raio > Agua/Gelo | Oculto: Veneno > Sagrado > Maldito > Veneno) + Neutro
+// - Sistema de 2 conjuntos de tipos (Elemental: Agua > Fogo > Terra > Raio > Agua | Oculto: Veneno > Sagrado > Maldito > Veneno) + Neutro
 // - Tipagem dupla (1 ou 2 tipos) para monstros e para o jogador (Capacete + Armadura), e tipo do ataque basico pela Arma
 // - Habilidades com modo de alvo: single (1 alvo), multi2 (ate 2 alvos), all (todos), self (proprio/evocacao)
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
@@ -35,16 +35,16 @@ export const COMBAT_TYPES = {
     beats: null, losesTo: null,
     desc: 'Tipo Neutro: causa 1x em todos os tipos e recebe 1x de todos os tipos.',
   },
-  // Conjunto 1: Ciclo Elemental (Agua/Gelo -> Fogo -> Terra -> Raio -> Agua/Gelo)
+  // Conjunto 1: Ciclo Elemental (Agua -> Fogo -> Terra -> Raio -> Agua)
   water: {
-    id: 'water', name: 'Agua/Gelo', short: 'AGU', color: '#8ae8ff', bg: '#165a7d',
+    id: 'water', name: 'Agua', short: 'AGU', color: '#8ae8ff', bg: '#165a7d',
     beats: 'fire', losesTo: 'lightning',
     desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Fogo. Fraco contra Raio.',
   },
   fire: {
     id: 'fire', name: 'Fogo', short: 'FOG', color: '#ffb26b', bg: '#8a2b13',
     beats: 'earth', losesTo: 'water',
-    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Terra. Fraco contra Agua/Gelo.',
+    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Terra. Fraco contra Agua.',
   },
   earth: {
     id: 'earth', name: 'Terra', short: 'TER', color: '#deb887', bg: '#5c4024',
@@ -54,7 +54,7 @@ export const COMBAT_TYPES = {
   lightning: {
     id: 'lightning', name: 'Raio', short: 'RAI', color: '#fff078', bg: '#70580b',
     beats: 'water', losesTo: 'earth',
-    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Agua/Gelo. Fraco contra Terra.',
+    desc: 'Ciclo Elemental: causa 1,25x e resiste (0,75x) a Agua. Fraco contra Terra.',
   },
   // Conjunto 2: Triangulo Oculto (Veneno -> Sagrado -> Maldito -> Veneno)
   poison: {
@@ -487,20 +487,20 @@ export const HERO_CLASSES = [
         id: 'B',
         name: 'Gelo e Terra',
         tag: 'Controle e Protecao',
-        desc: 'Magias de Agua/Gelo e Terra para congelamento, atordoamento e protecao.',
+        desc: 'Magias de Agua e Terra para congelamento, atordoamento e protecao.',
         nodes: {
           1: {
             name: 'Lanca de Gelo',
             kind: 'active_passive',
-            summary: 'Ativa Lanca de Gelo (Agua/Gelo, 1 Alvo + Congela) + Passiva (+18 HP, +3 DEF).',
+            summary: 'Ativa Lanca de Gelo (Agua, 1 Alvo + Congela) + Passiva (+18 HP, +3 DEF).',
             passiveBonus: { maxHp: 18, def: 3 },
             skill: {
               id: 'mg_b1', name: 'Lanca de Gelo', mp: 11, type: 'chill', category: 'magic',
               element: 'water', attackType: 'water', targetMode: 'single',
-              mult: 1.34, desc: 'Dano de Agua/Gelo que reduz o ataque do alvo por 2 turnos.',
+              mult: 1.34, desc: 'Dano de Agua que reduz o ataque do alvo por 2 turnos.',
             },
           },
-          3: { name: 'Armadura de Rocha', kind: 'passive', summary: 'Ganha +12 Barreira sempre que lancar magia de Agua/Gelo ou Terra.', flag: 'mg_rock_shield' },
+          3: { name: 'Armadura de Rocha', kind: 'passive', summary: 'Ganha +12 Barreira sempre que lancar magia de Agua ou Terra.', flag: 'mg_rock_shield' },
           5: {
             name: 'Prisao de Pedra',
             kind: 'active',
@@ -743,7 +743,7 @@ export const HERO_CLASSES = [
         name: 'Trapaceiro Arcano',
         sprite: 'trickster',
         tag: 'Esquiva Ilusoria e Dano Elemental',
-        desc: 'Cria clones ilusorios que anulam ataques e imbui armas com Fogo, Agua/Gelo e Raio.',
+        desc: 'Cria clones ilusorios que anulam ataques e imbui armas com Fogo, Agua e Raio.',
         modSummary: 'Golpes previos ganham [Elemental] (+35% dano elemental perfurante + efeito elemental).',
         passiveName: 'Lamina Ilusoria',
         passiveDesc: '+12% Esquiva e ataques adicionam +22% dano Elemental que ignora armadura fisica.',
@@ -932,7 +932,7 @@ export const WEAPON_TEMPLATES = {
   ],
   mage: [
     { name: 'Cajado de Fogo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(3, Math.round(2.9 * p)), maxMp: Math.round(5 * p) }) },
-    { name: 'Cajado de Gelo', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Aplica Congelamento', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
+    { name: 'Cajado de Gelo', attackType: 'water', effect: 'chill', effectLabel: 'Agua | Aplica Congelamento', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
     { name: 'Cajado de Raio', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ mag: Math.max(2, Math.round(2.7 * p)), crit: 0.09 }) },
     { name: 'Cajado de Terra', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ mag: Math.max(2, Math.round(2.2 * p)), def: Math.max(1, Math.round(1.2 * p)), mdef: Math.max(1, Math.round(1.2 * p)), maxHp: Math.round(7 * p) }) },
     { name: 'Cajado Arcano Geral', attackType: 'neutral', effect: 'arcane', effectLabel: 'Neutro | +MP e +3 MP/turno', build: (p) => ({ mag: Math.max(2, Math.round(2.1 * p)), maxMp: Math.round(12 * p) }) },
@@ -1088,7 +1088,7 @@ export const ENCHANT_CRYSTALS = [
 // Poucas Pedras Raras de Imbuicao (apenas ~22% dos drops de pedra) que realmente mudam o TIPO do item!
 export const TYPE_IMBUE_CRYSTALS = [
   { id: 'crys_imbue_fire', name: 'Pedra Elemental: Fogo', kind: 'offensive', icon: 'crystal_red', desc: 'RARA: muda o tipo da Arma/Armadura para FOGO + +2 ATQ/MAG e Queimadura.', bonus: { atk: 2, mag: 2 }, tag: 'Tipo: Fogo', effect: 'burn', setType: 'fire', sell: 46 },
-  { id: 'crys_imbue_water', name: 'Pedra Elemental: Agua/Gelo', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para AGUA/GELO + +14 MP Max e +2 DEFM.', bonus: { maxMp: 14, mdef: 2 }, tag: 'Tipo: Agua', effect: null, setType: 'water', sell: 46 },
+  { id: 'crys_imbue_water', name: 'Pedra Elemental: Agua', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para AGUA + +14 MP Max e +2 DEFM.', bonus: { maxMp: 14, mdef: 2 }, tag: 'Tipo: Agua', effect: null, setType: 'water', sell: 46 },
   { id: 'crys_imbue_holy', name: 'Pedra Oculta: Sagrado', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para SAGRADO + +6% Roubo de Vida.', bonus: { lifesteal: 0.06 }, tag: 'Tipo: Sagrado', effect: 'holy', setType: 'holy', sell: 48 },
   { id: 'crys_imbue_poison', name: 'Pedra Oculta: Veneno', kind: 'offensive', icon: 'crystal_arcane', desc: 'RARA: muda o tipo da Arma/Armadura para VENENO + aplica Veneno.', bonus: { crit: 0.04 }, tag: 'Tipo: Veneno', effect: 'poison', setType: 'poison', sell: 46 },
 ];

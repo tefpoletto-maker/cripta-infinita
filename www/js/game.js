@@ -464,7 +464,7 @@ function hideTooltip() {
 // ==========================================
 const SCROLL_SPELL_POOL = [
   { id: 'sp_fireball', name: 'Bola de Fogo', className: 'Mago', attackType: 'fire', targetMode: 'multi2', mult: 1.42, burn: 3, desc: 'Fogo em 2 Alvos + Queimadura (3t)' },
-  { id: 'sp_icelance', name: 'Lanca de Gelo', className: 'Mago', attackType: 'water', targetMode: 'single', mult: 1.55, chill: 2, desc: 'Agua/Gelo em 1 Alvo + Congela (2t)' },
+  { id: 'sp_icelance', name: 'Lanca de Gelo', className: 'Mago', attackType: 'water', targetMode: 'single', mult: 1.55, chill: 2, desc: 'Agua em 1 Alvo + Congela (2t)' },
   { id: 'sp_lightning', name: 'Relampago', className: 'Mago', attackType: 'lightning', targetMode: 'all', mult: 1.38, fullPierce: true, desc: 'Raio perfurante em TODOS os inimigos' },
   { id: 'sp_stoneprison', name: 'Prisao de Pedra', className: 'Mago', attackType: 'earth', targetMode: 'multi2', mult: 1.35, stunChance: 0.72, desc: 'Terra em 2 Alvos + chance alta de Stun' },
   { id: 'sp_holymartelo', name: 'Martelo Purificador', className: 'Paladino', attackType: 'holy', targetMode: 'multi2', mult: 1.45, healPct: 0.20, cleanse: true, desc: 'Sagrado em 2 Alvos + cura 20% HP + Purifica' },
@@ -481,7 +481,7 @@ const CREATURE_SCROLL_POOL = [
   { kind: 'wolf', name: 'Lobo Aliado', element: 'earth', desc: 'Invoca Lobo de Terra (HP proprio + ataque/turno)' },
   { kind: 'skeleton', name: 'Esqueleto', element: 'cursed', desc: 'Invoca Esqueleto Maldito tanque (+Barreira)' },
   { kind: 'imp', name: 'Diabrete', element: 'fire', desc: 'Invoca Diabrete de Fogo ofensivo' },
-  { kind: 'spirit', name: 'Espirito Guardiao', element: 'water', desc: 'Invoca Espirito de Agua/Gelo (+Barreira)' },
+  { kind: 'spirit', name: 'Espirito Guardiao', element: 'water', desc: 'Invoca Espirito de Agua (+Barreira)' },
   { kind: 'dog', name: 'Cao Caramelo', element: 'earth', desc: 'Invoca Cao Caramelo leal (alta chance de proteger)' },
   { kind: 'cat', name: 'Gato Laranja', element: 'lightning', desc: 'Invoca Gato Laranja eletrico veloz' },
 ];
@@ -530,7 +530,7 @@ function makeConsumable(kind, opts = {}) {
     potion_mp: { itemKind: 'potion_mp', name: 'Pocao de Mana', icon: 'item_pot_mp', desc: 'Recupera 50% de Mana', sell: 10, price: 24 },
     potion_armor: { itemKind: 'potion_armor', name: 'Pocao de Armadura', icon: 'item_pot_armor', desc: 'Barreira forte + DEF extra na luta', sell: 14, price: 32 },
     potion_fire: { itemKind: 'potion_fire', name: 'Pocao de Fogo', icon: 'item_pot_fire', attackType: 'fire', desc: 'Fogo em 2 Alvos + Queimadura (3t)', sell: 14, price: 34 },
-    potion_water: { itemKind: 'potion_water', name: 'Pocao de Agua/Gelo', icon: 'item_pot_water', attackType: 'water', desc: 'Agua/Gelo em 2 Alvos + Congela (2t)', sell: 14, price: 34 },
+    potion_water: { itemKind: 'potion_water', name: 'Pocao de Agua', icon: 'item_pot_water', attackType: 'water', desc: 'Agua em 2 Alvos + Congela (2t)', sell: 14, price: 34 },
     potion_poison: { itemKind: 'potion_poison', name: 'Pocao de Veneno', icon: 'item_pot_poison', attackType: 'poison', desc: 'Veneno em TODOS + Veneno (3t)', sell: 14, price: 34 },
     potion_cursed: { itemKind: 'potion_cursed', name: 'Pocao Maldita', icon: 'item_pot_cursed', attackType: 'cursed', desc: 'Maldito em 2 Alvos + Ven/Sang/Gelo', sell: 16, price: 38 },
     bomb: { itemKind: 'bomb', name: 'Bomba de Fogo', icon: 'item_bomb', attackType: 'fire', desc: 'Dano de Fogo em TODOS + Queimadura', sell: 14, price: 32 },
@@ -1272,7 +1272,7 @@ function openTypeChartModal() {
     </div>` : ''}
     <div class="choice-card">
       <strong>Conjunto 1: Ciclo Elemental (1,25x dano / 0,75x recebido)</strong>
-      <p>${renderTypeBadge('water')} Agua/Gelo <strong>&gt;</strong> ${renderTypeBadge('fire')} Fogo <strong>&gt;</strong> ${renderTypeBadge('earth')} Terra <strong>&gt;</strong> ${renderTypeBadge('lightning')} Raio <strong>&gt;</strong> ${renderTypeBadge('water')} Agua/Gelo</p>
+      <p>${renderTypeBadge('water')} Agua <strong>&gt;</strong> ${renderTypeBadge('fire')} Fogo <strong>&gt;</strong> ${renderTypeBadge('earth')} Terra <strong>&gt;</strong> ${renderTypeBadge('lightning')} Raio <strong>&gt;</strong> ${renderTypeBadge('water')} Agua</p>
     </div>
     <div class="choice-card">
       <strong>Conjunto 2: Triangulo Oculto (1,25x dano / 0,75x recebido)</strong>
@@ -3301,7 +3301,7 @@ function executeSkill(skill, isUltimate = false) {
       vfx.spawnEffect('ice', hPt.x, hPt.y, ePt.x, ePt.y);
     });
     sfx.ice();
-    notes.push(`${skill.name} (${totalDmgAll} Agua/Gelo) + Congelamento`);
+    notes.push(`${skill.name} (${totalDmgAll} Agua) + Congelamento`);
   } else if (skill.type === 'heavy_stun') {
     let stunned = 0;
     targets.forEach((tIdx) => {
@@ -5054,7 +5054,7 @@ function useConsumableByIndex(idx, inCombat = false) {
     return;
   }
 
-  // 3. Pocoes Ofensivas (Fogo, Agua/Gelo, Veneno, Maldito, Bomba)
+  // 3. Pocoes Ofensivas (Fogo, Agua, Veneno, Maldito, Bomba)
   if (['potion_fire', 'potion_water', 'potion_poison', 'potion_cursed', 'bomb'].includes(k)) {
     const cfgMap = {
       potion_fire: { atkType: 'fire', targetMode: 'multi2', base: Math.round((24 + r.floor * 11) * potMult), vfx: 'fire', sfx: () => sfx.fire(), deb: (e) => { e.burn = Math.max(e.burn, 3); }, tag: 'Queimadura' },

@@ -258,7 +258,7 @@ export const EXTRA_HERO_CLASSES = [
         nodes: {
           11: {
             name: 'Trocar Municao', kind: 'active',
-            summary: 'Ativa (0 MP): alterna o tipo dos disparos entre Fogo, Agua/Gelo, Raio e Veneno + dispara!',
+            summary: 'Ativa (0 MP): alterna o tipo dos disparos entre Fogo, Agua, Raio e Veneno + dispara!',
             skill: {
               id: 'ht_11', name: 'Flecha Elemental', mp: 6, type: 'hunter_cycle_ammo', category: 'physical',
               attackType: 'fire', targetMode: 'single', mult: 1.35,
@@ -393,11 +393,11 @@ export const EXTRA_HERO_CLASSES = [
           3: { name: 'Uivo da Selva', kind: 'passive', summary: 'Evocacoes ganham +35% ATQ e +15% HP Maximo.', passiveBonus: { summonPower: 0.35, summonHpPct: 0.15 } },
           5: {
             name: 'Invocar Espirito Guardiao', kind: 'active',
-            summary: 'Ativa (Evoca Espirito de Agua/Gelo que ataca e gera Barreira).',
+            summary: 'Ativa (Evoca Espirito de Agua que ataca e gera Barreira).',
             skill: {
               id: 'dr_b5', name: 'Espirito da Mata', mp: 15, type: 'summon_custom', category: 'magic',
               attackType: 'water', targetMode: 'self', summonKind: 'spirit', shieldBase: 14,
-              desc: 'Evoca Espirito Guardiao de Agua/Gelo que protege o grupo.',
+              desc: 'Evoca Espirito Guardiao de Agua que protege o grupo.',
             },
           },
           7: { name: 'Comunhao Animal', kind: 'passive', summary: 'Enquanto houver evocacao viva, voce sofre 22% menos dano.', flag: 'ev_symbiotic' },
@@ -473,7 +473,7 @@ export const EXTRA_HERO_CLASSES = [
           19: { name: 'Guardiao Supremo', kind: 'passive', summary: '+24 HP Maximo e +30% ATQ das evocacoes.', passiveBonus: { maxHp: 24, summonPower: 0.30 } },
           20: {
             name: 'Despertar da Floresta', kind: 'ultimate',
-            summary: 'ULTIMATE (Agua/Gelo, TODOS): invoca 2 Espiritos Ancestrais + cura 50% HP + atinge TODOS!',
+            summary: 'ULTIMATE (Agua, TODOS): invoca 2 Espiritos Ancestrais + cura 50% HP + atinge TODOS!',
             ultimate: {
               id: 'sg_ult', name: 'Despertar da Floresta', mp: 40, cooldown: 10, type: 'spirit_ult', category: 'magic',
               attackType: 'water', targetMode: 'all', mult: 2.05,
@@ -976,12 +976,12 @@ export const EXTRA_HERO_CLASSES = [
           },
           4: { name: 'Didatica Arcana', summary: 'Passiva: -2 custo de MP, +22% dano de habilidades e encantamento proprio GRATIS (0 ouro)!', passiveBonus: { mpDiscount: 2, skillDmgPct: 0.22 }, flag: 'peasant_free_enchant' },
           5: {
-            name: 'Prova Final ★', summary: 'Estrela (Agua/Gelo, TODOS, Recarga 2t): magia suprema em TODOS + +24 MP Max!',
+            name: 'Prova Final ★', summary: 'Estrela (Agua, TODOS, Recarga 2t): magia suprema em TODOS + +24 MP Max!',
             passiveBonus: { maxMp: 24, turnMpRegen: 3 },
             skill: {
               id: 'tc_5', name: 'Prova Final', mp: 20, cd: 2, type: 'pierce', category: 'magic',
               attackType: 'water', targetMode: 'all', mult: 1.95,
-              desc: 'Magia perfurante de Agua/Gelo em TODOS. Recarga: 2t.',
+              desc: 'Magia perfurante de Agua em TODOS. Recarga: 2t.',
             },
           },
         },
@@ -1002,13 +1002,13 @@ export const EXTRA_WEAPON_TEMPLATES = {
     { name: 'Arco Longo de Aco', attackType: 'neutral', effect: 'crit', effectLabel: 'Neutro | Critico elevado', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: Number(Math.min(0.22, 0.07 + 0.03 * p).toFixed(2)) }) },
     { name: 'Arco Venenoso', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), crit: 0.05 }) },
     { name: 'Besta de Fogo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.8 * p)) }) },
-    { name: 'Arco Glacial', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congelamento', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), dodge: 0.06 }) },
+    { name: 'Arco Glacial', attackType: 'water', effect: 'chill', effectLabel: 'Agua | Congelamento', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), dodge: 0.06 }) },
     { name: 'Arco Serrilhado', attackType: 'earth', effect: 'bleed', effectLabel: 'Terra | Aplica Sangramento', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: 0.05 }) },
   ],
   druid: [
     { name: 'Cajado de Raizes', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ mag: Math.max(2, Math.round(2.3 * p)), def: Math.max(1, Math.round(1.2 * p)), mdef: Math.max(1, Math.round(1.2 * p)), maxHp: Math.round(7 * p) }) },
     { name: 'Totem da Tempestade', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ mag: Math.max(2, Math.round(2.6 * p)), crit: 0.08 }) },
-    { name: 'Cajado da Mare', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congela alvo', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
+    { name: 'Cajado da Mare', attackType: 'water', effect: 'chill', effectLabel: 'Agua | Congela alvo', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
     { name: 'Galho Incandescente', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(3, Math.round(2.8 * p)), maxMp: Math.round(5 * p) }) },
     { name: 'Cajado da Vida', attackType: 'earth', effect: 'vamp', effectLabel: 'Terra | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.1, maxHp: Math.round(6 * p) }) },
   ],
@@ -1024,14 +1024,14 @@ export const EXTRA_WEAPON_TEMPLATES = {
     { name: 'Alambique Volatil', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ mag: Math.max(2, Math.round(2.7 * p)), maxMp: Math.round(8 * p) }) },
     { name: 'Canhao de Bronze', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.8 * p)), crit: 0.06 }) },
     { name: 'Pistola de Bobina', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ atk: Math.max(2, Math.round(2.2 * p)), mag: Math.max(2, Math.round(2.2 * p)), crit: 0.07 }) },
-    { name: 'Frasco Criogenico', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congela alvo', build: (p) => ({ mag: Math.max(2, Math.round(2.5 * p)), mdef: Math.max(1, Math.round(1.2 * p)), maxMp: Math.round(6 * p) }) },
+    { name: 'Frasco Criogenico', attackType: 'water', effect: 'chill', effectLabel: 'Agua | Congela alvo', build: (p) => ({ mag: Math.max(2, Math.round(2.5 * p)), mdef: Math.max(1, Math.round(1.2 * p)), maxMp: Math.round(6 * p) }) },
   ],
   peasant: [
     { name: 'Forcado Reforcado', attackType: 'neutral', effect: 'heavy', effectLabel: 'Neutro | Impacto rural', build: (p) => ({ atk: Math.max(2, Math.round(2.7 * p)) }) },
     { name: 'Frigideira Quente', attackType: 'fire', effect: 'stun', effectLabel: 'Fogo | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), def: Math.max(1, Math.round(0.9 * p)) }) },
     { name: 'Martelo de Obra', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxHp: Math.round(6 * p) }) },
     { name: 'Chave Inglesa', attackType: 'lightning', effect: 'pierce', effectLabel: 'Raio | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), crit: 0.07 }) },
-    { name: 'Regua Encantada', attackType: 'water', effect: 'arcane', effectLabel: 'Agua/Gelo | +MP e +3 MP/turno', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(10 * p) }) },
+    { name: 'Regua Encantada', attackType: 'water', effect: 'arcane', effectLabel: 'Agua | +MP e +3 MP/turno', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(10 * p) }) },
   ],
 };
 
