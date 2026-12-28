@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=100';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -813,7 +813,7 @@ export const MONSTERS = [
   { name: 'Slime Acido', sprite: 'slime_acid', types: ['poison', 'water'], attackType: 'poison', atkStyle: 'magic', hp: 44, atk: 7, mag: 11, def: 2, mdef: 4, xp: 18, gold: 8, minFloor: 1, trait: 'poison', pattern: ['attack', 'debuff', 'heavy'] },
   { name: 'Slime de Magma', sprite: 'slime_magma', types: ['fire', 'earth'], attackType: 'fire', atkStyle: 'hybrid', hp: 52, atk: 12, mag: 13, def: 4, mdef: 3, xp: 23, gold: 10, minFloor: 1, trait: 'burn', pattern: ['debuff', 'heavy', 'attack'] },
   { name: 'Slime Glacial', sprite: 'slime_frost', types: ['water'], attackType: 'water', atkStyle: 'magic', hp: 66, atk: 7, mag: 10, def: 3, mdef: 8, xp: 24, gold: 10, minFloor: 1, trait: 'chill', pattern: ['defend', 'drain_mp', 'debuff', 'attack'] },
-  { name: 'Armadura Animada', sprite: 'knight_dark', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 82, atk: 10, mag: 5, def: 9, mdef: 3, xp: 26, gold: 12, minFloor: 1, pattern: ['defend', 'drain_mp', 'attack', 'defend'] },
+  { name: 'Armadura Animada', sprite: 'monster_animated_armor', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 82, atk: 10, mag: 5, def: 9, mdef: 3, xp: 26, gold: 12, minFloor: 1, pattern: ['defend', 'drain_mp', 'attack', 'defend'] },
   { name: 'Goblin Saqueador', sprite: 'goblin_raider', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 46, atk: 12, mag: 5, def: 3, mdef: 1, xp: 21, gold: 11, minFloor: 1, pattern: ['attack', 'multi', 'defend'] },
   { name: 'Goblin Xama', sprite: 'goblin_shaman', types: ['lightning', 'poison'], attackType: 'lightning', atkStyle: 'magic', hp: 46, atk: 6, mag: 14, def: 1, mdef: 6, xp: 24, gold: 12, minFloor: 1, trait: 'poison', pattern: ['debuff', 'drain_mp', 'fury', 'heavy'] },
   { name: 'Goblin Blindado', sprite: 'goblin_berserker', types: ['earth', 'fire'], attackType: 'fire', atkStyle: 'physical', hp: 60, atk: 16, mag: 7, def: 5, mdef: 2, xp: 30, gold: 15, minFloor: 2, trait: 'bleed', pattern: ['fury', 'multi', 'heavy'] },
@@ -822,9 +822,9 @@ export const MONSTERS = [
   { name: 'Mumia Antiga', sprite: 'mummy', types: ['cursed', 'earth'], attackType: 'cursed', atkStyle: 'hybrid', hp: 72, atk: 14, mag: 14, def: 5, mdef: 6, xp: 32, gold: 16, minFloor: 2, evil: true, trait: 'poison', pattern: ['defend', 'drain_mp', 'debuff', 'heavy'] },
   { name: 'Aranha Gigante', sprite: 'spider', types: ['poison'], attackType: 'poison', atkStyle: 'physical', hp: 60, atk: 16, mag: 8, def: 3, mdef: 2, xp: 33, gold: 16, minFloor: 1, trait: 'poison', pattern: ['debuff', 'multi', 'heavy'] },
   { name: 'Kobold Brutamontes', sprite: 'orc_brute', types: ['fire', 'earth'], attackType: 'earth', atkStyle: 'physical', hp: 76, atk: 18, mag: 7, def: 6, mdef: 2, xp: 36, gold: 17, minFloor: 2, pattern: ['fury', 'heavy', 'attack'] },
-  { name: 'Golem de Pedra', sprite: 'orc_armored', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 108, atk: 14, mag: 6, def: 11, mdef: 4, xp: 44, gold: 20, minFloor: 2, pattern: ['defend', 'drain_mp', 'heavy', 'defend'] },
-  { name: 'Espectro Sifao', sprite: 'cultist_shadow', types: ['cursed', 'water'], attackType: 'water', atkStyle: 'magic', hp: 92, atk: 7, mag: 13, def: 3, mdef: 11, xp: 42, gold: 19, minFloor: 2, evil: true, trait: 'chill', pattern: ['drain_mp', 'defend', 'debuff', 'attack'] },
-  { name: 'Sentinela Radiante', sprite: 'knight_dark', types: ['holy', 'earth'], attackType: 'holy', atkStyle: 'hybrid', hp: 82, atk: 16, mag: 17, def: 6, mdef: 7, xp: 40, gold: 20, minFloor: 2, pattern: ['defend', 'attack', 'heavy'] },
+  { name: 'Golem de Pedra', sprite: 'monster_stone_golem', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 108, atk: 14, mag: 6, def: 11, mdef: 4, xp: 44, gold: 20, minFloor: 2, pattern: ['defend', 'drain_mp', 'heavy', 'defend'] },
+  { name: 'Espectro Sifao', sprite: 'monster_siphon_wraith', types: ['cursed', 'water'], attackType: 'water', atkStyle: 'magic', hp: 92, atk: 7, mag: 13, def: 3, mdef: 11, xp: 42, gold: 19, minFloor: 2, evil: true, trait: 'chill', pattern: ['drain_mp', 'defend', 'debuff', 'attack'] },
+  { name: 'Sentinela Radiante', sprite: 'monster_radiant_sentinel', types: ['holy', 'earth'], attackType: 'holy', atkStyle: 'hybrid', hp: 82, atk: 16, mag: 17, def: 6, mdef: 7, xp: 40, gold: 20, minFloor: 2, pattern: ['defend', 'attack', 'heavy'] },
   { name: 'Cultista Sombrio', sprite: 'cultist_shadow', types: ['cursed', 'fire'], attackType: 'fire', atkStyle: 'magic', hp: 62, atk: 8, mag: 18, def: 2, mdef: 7, xp: 38, gold: 18, minFloor: 2, evil: true, trait: 'burn', pattern: ['fury', 'debuff', 'heavy'] },
   { name: 'Cultista de Sangue', sprite: 'cultist_blood', types: ['cursed'], attackType: 'cursed', atkStyle: 'magic', hp: 74, atk: 9, mag: 19, def: 3, mdef: 8, xp: 44, gold: 21, minFloor: 3, evil: true, trait: 'bleed', pattern: ['debuff', 'drain_mp', 'multi', 'heavy'] },
   { name: 'Mimico Voraz', sprite: 'mimic', types: ['neutral'], attackType: 'neutral', atkStyle: 'physical', hp: 88, atk: 18, mag: 9, def: 7, mdef: 4, xp: 46, gold: 30, minFloor: 2, pattern: ['defend', 'heavy', 'multi'] },
@@ -835,10 +835,10 @@ export const MONSTERS = [
 ];
 
 export const ELITES = [
-  { name: 'Minotauro Executor', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', atkStyle: 'physical', hp: 118, atk: 18, mag: 9, def: 7, mdef: 3, xp: 54, gold: 28, souls: 20, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'heavy', 'defend', 'multi'] },
-  { name: 'Campeao Goblin', sprite: 'goblin_berserker', types: ['earth', 'poison'], attackType: 'poison', atkStyle: 'physical', hp: 102, atk: 17, mag: 8, def: 6, mdef: 3, xp: 48, gold: 26, souls: 18, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'multi', 'heavy', 'defend'] },
-  { name: 'Espectro Sombrio', sprite: 'knight_spectral', types: ['water', 'cursed'], attackType: 'water', atkStyle: 'magic', hp: 114, atk: 10, mag: 18, def: 4, mdef: 9, xp: 52, gold: 28, souls: 20, minFloor: 2, trait: 'chill', evil: true, pattern: ['defend', 'drain_mp', 'debuff', 'heavy', 'multi'] },
-  { name: 'Lorde Demonio', sprite: 'demon_abyss', types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'hybrid', hp: 162, atk: 24, mag: 25, def: 7, mdef: 8, xp: 76, gold: 40, souls: 28, minFloor: 3, trait: 'burn', evil: true, pattern: ['debuff', 'fury', 'multi', 'heavy'] },
+  { name: 'Minotauro Executor', sprite: 'elite_minotaur', types: ['earth', 'fire'], attackType: 'earth', atkStyle: 'physical', hp: 118, atk: 18, mag: 9, def: 7, mdef: 3, xp: 54, gold: 28, souls: 20, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'heavy', 'defend', 'multi'] },
+  { name: 'Campeao Goblin', sprite: 'elite_goblin_champ', types: ['earth', 'poison'], attackType: 'poison', atkStyle: 'physical', hp: 102, atk: 17, mag: 8, def: 6, mdef: 3, xp: 48, gold: 26, souls: 18, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'multi', 'heavy', 'defend'] },
+  { name: 'Espectro Sombrio', sprite: 'elite_shadow_wraith', types: ['water', 'cursed'], attackType: 'water', atkStyle: 'magic', hp: 114, atk: 10, mag: 18, def: 4, mdef: 9, xp: 52, gold: 28, souls: 20, minFloor: 2, trait: 'chill', evil: true, pattern: ['defend', 'drain_mp', 'debuff', 'heavy', 'multi'] },
+  { name: 'Lorde Demonio', sprite: 'elite_demon_lord', types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'hybrid', hp: 162, atk: 24, mag: 25, def: 7, mdef: 8, xp: 76, gold: 40, souls: 28, minFloor: 3, trait: 'burn', evil: true, pattern: ['debuff', 'fury', 'multi', 'heavy'] },
 ];
 
 export const BOSSES = [

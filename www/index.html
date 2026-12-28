@@ -8,13 +8,14 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=100">
 </head>
 <body>
   <div id="app" class="phone-shell">
     <!-- TELA INICIAL / TAVERNA -->
     <section id="screen-menu" class="screen active">
       <header class="menu-header">
+        <button class="gear-btn menu-gear" data-open-settings="1" title="Configuracoes" aria-label="Configuracoes">⚙</button>
         <div class="title-badge">VERSAO BETA v1.0.0</div>
         <h1>CRIPTA INFINITA</h1>
         <p class="subtitle">Explore a masmorra infinita e desafie os chefes</p>
@@ -23,7 +24,6 @@
       <div class="meta-bar">
         <div class="meta-pill">Almas: <strong id="meta-souls">0</strong></div>
         <div class="meta-pill">Recorde: <strong>Andar <span id="meta-best">1</span></strong></div>
-        <button id="btn-sound-menu" class="icon-btn" title="Som">SOM: ON</button>
       </div>
 
       <div class="section-label">Escolha sua Classe</div>
@@ -52,7 +52,10 @@
       <header class="top-bar">
         <button id="btn-forge-back" class="btn btn-sm">Voltar</button>
         <h2>Forja Eterna</h2>
-        <div class="meta-pill">Almas: <strong id="forge-souls">0</strong></div>
+        <div class="top-bar-right">
+          <div class="meta-pill">Almas: <strong id="forge-souls">0</strong></div>
+          <button class="gear-btn" data-open-settings="1" title="Configuracoes" aria-label="Configuracoes">⚙</button>
+        </div>
       </header>
       <p class="hint-text">Reliquias permanentes (equipe ate 3).</p>
       <div id="relic-list" class="relic-list"></div>
@@ -90,14 +93,16 @@
           </div>
         </div>
         <div class="hud-tools">
-          <div class="gold-pill">$<span id="hud-gold">0</span></div>
+          <div class="hud-top-row">
+            <div class="gold-pill">$<span id="hud-gold">0</span></div>
+            <button class="gear-btn hud-gear" data-open-settings="1" title="Configuracoes" aria-label="Configuracoes">⚙</button>
+          </div>
           <div class="hud-mini-btns">
             <button id="btn-open-tree" class="icon-btn gold-btn">ARV</button>
             <button id="btn-open-equip" class="icon-btn equip-btn">EQP</button>
           </div>
           <div class="hud-mini-btns">
             <button id="btn-open-types" class="icon-btn">TIPOS</button>
-            <button id="btn-sound-game" class="icon-btn">SOM</button>
             <button id="btn-menu-exit" class="icon-btn">SAIR</button>
           </div>
         </div>
@@ -208,6 +213,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js"></script>
+  <script type="module" src="js/game.js?v=100"></script>
 </body>
 </html>

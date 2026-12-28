@@ -76,12 +76,93 @@ html, body {
 
 /* === MENU INICIAL (ESTETICA 16-BIT MEDIEVAL SOMBRIA) === */
 .menu-header {
+  position: relative;
   text-align: center;
   padding: 8px 6px 6px;
   background: linear-gradient(180deg, #252940 0%, #161826 100%);
   border: 2px solid var(--bronze);
   box-shadow: inset 0 0 0 1px #0c0d14;
 }
+
+.gear-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--gold);
+  background: linear-gradient(180deg, #323752 0%, #1d2033 100%);
+  border: 2px solid var(--bronze);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 2px 0 #090a10;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+.gear-btn:hover { border-color: var(--gold); color: #fff6c2; }
+.gear-btn:active { transform: translateY(1px); box-shadow: none; }
+.gear-btn.menu-gear {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.gear-btn.hud-gear {
+  width: 22px;
+  height: 20px;
+  font-size: 13px;
+  border-width: 1px;
+}
+.top-bar-right { display: flex; align-items: center; gap: 6px; }
+.hud-top-row { display: flex; align-items: center; gap: 3px; }
+.hud-top-row .gold-pill { flex: 1; }
+
+.settings-group {
+  background: #121521;
+  border: 1px solid var(--border);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-group-title {
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--gold);
+  border-bottom: 1px solid #2b3048;
+  padding-bottom: 3px;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.settings-toggle {
+  min-width: 78px;
+  padding: 4px 8px;
+  font-size: 10px;
+}
+.lang-pills { display: flex; gap: 5px; flex-wrap: wrap; }
+.lang-pill {
+  font-size: 9.5px;
+  font-weight: bold;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  background: #1a1e2e;
+  color: var(--muted);
+}
+.lang-pill.active {
+  border-color: var(--border-gold);
+  background: #2f2512;
+  color: var(--gold);
+}
+.lang-pill.soon { opacity: 0.5; border-style: dashed; }
+.legal-meta { font-size: 9.5px; color: var(--muted); line-height: 1.35; }
 
 .title-badge {
   display: inline-block;

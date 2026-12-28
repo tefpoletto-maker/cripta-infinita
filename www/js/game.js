@@ -1,6 +1,6 @@
-import { SoundEngine } from './audio.js';
-import { AdMobBridge } from './admob.js';
-import { VfxEngine } from './vfx.js';
+import { SoundEngine } from './audio.js?v=100';
+import { AdMobBridge } from './admob.js?v=100';
+import { VfxEngine } from './vfx.js?v=100';
 import {
   preloadAllSprites,
   getSpriteCanvas,
@@ -8,7 +8,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js';
+} from './sprites.js?v=100';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -35,14 +35,14 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js';
+} from './data.js?v=100';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js';
+} from './dungeon.js?v=100';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -887,7 +887,7 @@ function openClassUnlockModal(cls) {
 function renderMenu() {
   $('meta-souls').textContent = state.meta.souls;
   $('meta-best').textContent = state.meta.bestFloor;
-  $('btn-sound-menu').textContent = `SOM: ${sfx.enabled ? 'ON' : 'OFF'}`;
+  if ($('btn-sound-menu')) $('btn-sound-menu').textContent = `SOM: ${sfx.enabled ? 'ON' : 'OFF'}`;
 
   const curSel = HERO_CLASSES.find((c) => c.id === state.meta.selectedClassId);
   if (!curSel || !isClassUnlocked(curSel)) state.meta.selectedClassId = 'warrior';
@@ -2934,7 +2934,7 @@ function summonElementalFor(element, forceAvatar = false) {
     sm = {
       id: `sm_${Date.now()}_${Math.random()}`,
       name: 'Elemental Raio',
-      sprite: 'elem_avatar',
+      sprite: 'elem_lightning',
       element: 'lightning',
       dmgStyle: 'magic',
       hp: mHp,
@@ -2980,9 +2980,9 @@ function summonCustomCreature(kind) {
   const earlyAtkMult = r.floor === 1 ? 0.80 : (r.floor === 2 ? 0.90 : 1.0);
   const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult;
   const specs = {
-    imp: { name: 'Diabrete', sprite: 'demon_imp', element: 'fire', dmgStyle: 'magic', hpBase: 10, hpFloor: 8, atkMult: 0.56, taunt: 0.26, sh: 0 },
-    skeleton: { name: 'Esqueleto', sprite: 'skeleton_warrior', element: 'cursed', dmgStyle: 'physical', hpBase: 14, hpFloor: 11, atkMult: 0.52, taunt: 0.44, sh: 3 },
-    zombie: { name: 'Zumbi', sprite: 'mummy', element: 'cursed', dmgStyle: 'physical', hpBase: 18, hpFloor: 12, atkMult: 0.48, taunt: 0.50, sh: 4 },
+    imp: { name: 'Diabrete', sprite: 'summon_imp', element: 'fire', dmgStyle: 'magic', hpBase: 10, hpFloor: 8, atkMult: 0.56, taunt: 0.26, sh: 0 },
+    skeleton: { name: 'Esqueleto', sprite: 'summon_skeleton', element: 'cursed', dmgStyle: 'physical', hpBase: 14, hpFloor: 11, atkMult: 0.52, taunt: 0.44, sh: 3 },
+    zombie: { name: 'Zumbi', sprite: 'summon_zombie', element: 'cursed', dmgStyle: 'physical', hpBase: 18, hpFloor: 12, atkMult: 0.48, taunt: 0.50, sh: 4 },
     wolf: { name: 'Lobo Aliado', sprite: 'pet_wolf', element: 'earth', dmgStyle: 'physical', hpBase: 14, hpFloor: 10, atkMult: 0.50, taunt: 0.30, sh: 2 },
     spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', dmgStyle: 'magic', hpBase: 16, hpFloor: 11, atkMult: 0.54, taunt: 0.34, sh: 6 },
     dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', dmgStyle: 'physical', hpBase: 18, hpFloor: 11, atkMult: 0.50, taunt: 0.52, sh: 4 },
@@ -5426,7 +5426,7 @@ function updateGameUI() {
   $('hud-lvl').textContent = `Nv.${r.level}`;
   $('hud-floor').textContent = `Andar ${r.floor}`;
   $('hud-gold').textContent = r.gold;
-  $('btn-sound-game').textContent = sfx.enabled ? 'SOM' : 'MUDO';
+  if ($('btn-sound-game')) $('btn-sound-game').textContent = sfx.enabled ? 'SOM' : 'MUDO';
   if ($('cnt-bag-main')) $('cnt-bag-main').textContent = `${r.backpack.length}/${MAX_BACKPACK}`;
 
   $('bar-hp').style.width = `${Math.max(0, (r.hp / r.maxHp) * 100)}%`;
@@ -6194,8 +6194,111 @@ $('btn-ad-chest').addEventListener('click', async () => {
   }
 });
 
-$('btn-sound-menu').addEventListener('click', () => { sfx.toggle(); renderMenu(); });
-$('btn-sound-game').addEventListener('click', () => { sfx.toggle(); updateGameUI(); });
+function openLegalModal(tab = 'privacy') {
+  if (tab === 'terms') {
+    openModal(
+      'Termos de Uso e Aviso Legal',
+      `<div class="settings-group">
+         <div class="settings-group-title">Sobre esta versao (${GAME_VERSION})</div>
+         <p class="legal-meta"><strong>Cripta Infinita</strong> esta em fase Beta de testes. Balanceamento, classes, mecanicas e salvamentos podem sofrer ajustes entre atualizacoes.</p>
+         <div class="settings-group-title">Armazenamento e Progresso</div>
+         <p class="legal-meta">Todo o progresso (Reliquias Eternas, classes desbloqueadas, recordes e partida atual) fica salvo localmente no seu navegador/dispositivo via LocalStorage.</p>
+         <div class="settings-group-title">Anuncios e Compras</div>
+         <p class="legal-meta">Na versao Web Beta, anuncios premiados e compras de classes sao simulados apenas para testes de fluxo. Na versao Google Play, anuncios serao veiculados via Google AdMob.</p>
+         <div class="settings-group-title">Propriedade Intelectual</div>
+         <p class="legal-meta">© 2026 Cripta Infinita. Todos os direitos reservados.</p>
+       </div>`,
+      [{ label: 'Voltar para Configuracoes', cls: 'btn-primary', onClick: () => openSettingsModal() }]
+    );
+    return;
+  }
+  openModal(
+    'Politica de Privacidade',
+    `<div class="settings-group">
+       <div class="settings-group-title">1. Dados Locais</div>
+       <p class="legal-meta">O progresso do jogo (Almas, Reliquias, recordes, preferencias de audio e partida em andamento) fica salvo exclusivamente no dispositivo do jogador. Nenhum dado pessoal e coletado pelo jogo.</p>
+       <div class="settings-group-title">2. Anuncios (Google AdMob)</div>
+       <p class="legal-meta">Na versao publicada na Google Play Store, o SDK Google AdMob pode tratar identificadores de publicidade e dados tecnicos conforme a politica do Google, LGPD e GDPR.</p>
+       <div class="settings-group-title">3. Contato</div>
+       <p class="legal-meta">Duvidas sobre privacidade ou suporte: <strong>${FEEDBACK_EMAIL}</strong>.</p>
+     </div>`,
+    [
+      { label: 'Abrir Documento Completo', cls: 'btn-secondary', onClick: () => window.open('privacy.html', '_blank', 'noopener') },
+      { label: 'Voltar para Configuracoes', cls: 'btn-primary', onClick: () => openSettingsModal() },
+    ]
+  );
+}
+
+function openSettingsModal() {
+  const bodyHtml = `
+    <div class="settings-group">
+      <div class="settings-group-title">Audio</div>
+      <div class="settings-row">
+        <span>Som Geral</span>
+        <button id="set-audio-master" class="btn btn-sm settings-toggle ${sfx.enabled ? 'btn-hp' : 'btn-secondary'}">${sfx.enabled ? 'LIGADO' : 'MUDO'}</button>
+      </div>
+      <div class="settings-row">
+        <span>Musica Ambiente</span>
+        <button id="set-audio-bgm" class="btn btn-sm settings-toggle ${sfx.enabled && sfx.musicEnabled ? 'btn-hp' : 'btn-secondary'}" ${sfx.enabled ? '' : 'disabled'}>${sfx.musicEnabled ? 'LIGADA' : 'DESLIG.'}</button>
+      </div>
+      <div class="settings-row">
+        <span>Efeitos Sonoros</span>
+        <button id="set-audio-sfx" class="btn btn-sm settings-toggle ${sfx.enabled && sfx.sfxEnabled ? 'btn-hp' : 'btn-secondary'}" ${sfx.enabled ? '' : 'disabled'}>${sfx.sfxEnabled ? 'LIGADOS' : 'DESLIG.'}</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">Idioma (Em breve mais opcoes)</div>
+      <div class="lang-pills">
+        <span class="lang-pill active">Portugues (BR)</span>
+        <span class="lang-pill soon">English (Em breve)</span>
+        <span class="lang-pill soon">Espanol (Em breve)</span>
+        <span class="lang-pill soon">日本語 (Em breve)</span>
+        <span class="lang-pill soon">中文 (Em breve)</span>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">Informacoes Legais e Suporte</div>
+      <div class="legal-meta">Cripta Infinita <strong>${GAME_VERSION}</strong> | Progresso salvo localmente neste dispositivo.</div>
+      <div class="menu-row">
+        <button id="set-open-privacy" class="btn btn-sm btn-secondary">Privacidade</button>
+        <button id="set-open-terms" class="btn btn-sm btn-secondary">Termos / Legal</button>
+      </div>
+      <button id="set-open-feedback" class="btn btn-sm btn-gold">Enviar Feedback</button>
+    </div>
+  `;
+
+  openModal('Configuracoes', bodyHtml, [
+    { label: 'Fechar', cls: 'btn-primary', onClick: closeModal },
+  ]);
+
+  $('set-audio-master').addEventListener('click', () => {
+    sfx.toggle();
+    if (sfx.enabled) sfx.click();
+    openSettingsModal();
+  });
+  $('set-audio-bgm').addEventListener('click', () => {
+    sfx.setMusicEnabled(!sfx.musicEnabled);
+    sfx.click();
+    openSettingsModal();
+  });
+  $('set-audio-sfx').addEventListener('click', () => {
+    sfx.setSfxEnabled(!sfx.sfxEnabled);
+    if (sfx.sfxEnabled) sfx.click();
+    openSettingsModal();
+  });
+  $('set-open-privacy').addEventListener('click', () => { sfx.click(); openLegalModal('privacy'); });
+  $('set-open-terms').addEventListener('click', () => { sfx.click(); openLegalModal('terms'); });
+  $('set-open-feedback').addEventListener('click', () => { sfx.click(); openFeedbackModal(); });
+}
+
+document.querySelectorAll('[data-open-settings]').forEach((btn) => {
+  btn.addEventListener('click', () => { sfx.click(); openSettingsModal(); });
+});
+
+if ($('btn-sound-menu')) $('btn-sound-menu').addEventListener('click', () => { sfx.toggle(); renderMenu(); });
+if ($('btn-sound-game')) $('btn-sound-game').addEventListener('click', () => { sfx.toggle(); updateGameUI(); });
 $('btn-open-tree').addEventListener('click', () => { sfx.click(); openTreeModal(); });
 $('btn-open-equip').addEventListener('click', () => { sfx.click(); openEquipModal(); });
 $('btn-open-types').addEventListener('click', () => { sfx.click(); openTypeChartModal(); });

@@ -1,16 +1,42 @@
 // Motor sonoro procedural 8-bit/16-bit (Web Audio API) com efeitos exclusivos
 // para cada tipo de golpe, magia, esquiva, status, equipamento e evento.
 
+const AUDIO_PREF_KEY = 'cripta_infinita_audio_v1';
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
     this.enabled = true;
+    this.musicEnabled = true;
+    this.sfxEnabled = true;
     this.noiseBuffer = null;
     this.bgmGain = null;
     this.bgmFilter = null;
     this.bgmTimer = null;
     this.bgmStep = 0;
     this.bgmRunning = false;
+    this._loadPrefs();
+  }
+
+  _loadPrefs() {
+    try {
+      const raw = localStorage.getItem(AUDIO_PREF_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (typeof p.enabled === 'boolean') this.enabled = p.enabled;
+      if (typeof p.musicEnabled === 'boolean') this.musicEnabled = p.musicEnabled;
+      if (typeof p.sfxEnabled === 'boolean') this.sfxEnabled = p.sfxEnabled;
+    } catch (_) {}
+  }
+
+  _savePrefs() {
+    try {
+      localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify({
+        enabled: this.enabled,
+        musicEnabled: this.musicEnabled,
+        sfxEnabled: this.sfxEnabled,
+      }));
+    } catch (_) {}
   }
 
   init() {
@@ -25,7 +51,7 @@ export class SoundEngine {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    if (this.enabled && !this.bgmRunning) {
+    if (this.enabled && this.musicEnabled && !this.bgmRunning) {
       this.startMusic();
     }
   }
@@ -45,7 +71,7 @@ export class SoundEngine {
   }
 
   _playBgmNote(freq, duration, type = 'triangle', volume = 0.04, attack = 0.03) {
-    if (!this.ctx || !this.bgmFilter || !this.enabled) return;
+    if (!this.ctx || !this.bgmFilter || !this.enabled || !this.musicEnabled) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -61,7 +87,7 @@ export class SoundEngine {
   }
 
   startMusic() {
-    if (!this.enabled) return;
+    if (!this.enabled || !this.musicEnabled) return;
     if (!this.ctx) return;
     this._setupBgmBus();
     if (this.bgmRunning) return;
@@ -80,7 +106,7 @@ export class SoundEngine {
     ];
 
     const tick = () => {
-      if (!this.bgmRunning || !this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      if (!this.bgmRunning || !this.enabled || !this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
       const bar = Math.floor(this.bgmStep / 8) % chords.length;
       const phrase = Math.floor(this.bgmStep / 32) % 2;
       const beat = this.bgmStep % 8;
@@ -144,9 +170,10 @@ export class SoundEngine {
     this.noiseBuffer = buf;
   }
 
-  toggle() {
-    this.enabled = !this.enabled;
-    if (this.enabled) {
+  setEnabled(val) {
+    this.enabled = Boolean(val);
+    this._savePrefs();
+    if (this.enabled && this.musicEnabled) {
       this.init();
       this.startMusic();
     } else {
@@ -155,8 +182,30 @@ export class SoundEngine {
     return this.enabled;
   }
 
+  setMusicEnabled(val) {
+    this.musicEnabled = Boolean(val);
+    this._savePrefs();
+    if (this.enabled && this.musicEnabled) {
+      this.init();
+      this.startMusic();
+    } else {
+      this.stopMusic();
+    }
+    return this.musicEnabled;
+  }
+
+  setSfxEnabled(val) {
+    this.sfxEnabled = Boolean(val);
+    this._savePrefs();
+    return this.sfxEnabled;
+  }
+
+  toggle() {
+    return this.setEnabled(!this.enabled);
+  }
+
   playTone(freq, duration = 0.08, type = 'square', volume = 0.11, slideTo = null, delay = 0) {
-    if (!this.enabled) return;
+    if (!this.enabled || !this.sfxEnabled) return;
     this.init();
     if (!this.ctx) return;
     const now = this.ctx.currentTime + delay;
@@ -176,7 +225,7 @@ export class SoundEngine {
   }
 
   playNoise(duration = 0.12, volume = 0.12, filterFreq = 1200, filterType = 'bandpass', delay = 0) {
-    if (!this.enabled) return;
+    if (!this.enabled || !this.sfxEnabled) return;
     this.init();
     if (!this.ctx || !this.noiseBuffer) return;
     const now = this.ctx.currentTime + delay;

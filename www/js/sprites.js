@@ -9,8 +9,9 @@ const SPRITE_KEYS = [
   'paladin', 'mercenary', 'archmage', 'evoker', 'assassin', 'trickster',
   'necromancer', 'warlock', 'hunter', 'warden', 'shaman', 'spirit_guardian', 'priest', 'inquisitor',
   'alchemist', 'mechanic',
-  'elem_fire', 'elem_ice', 'elem_earth', 'elem_avatar',
+  'elem_fire', 'elem_ice', 'elem_earth', 'elem_lightning', 'elem_avatar',
   'pet_dog', 'pet_cat', 'pet_wolf', 'pet_spirit', 'pet_steam_bot',
+  'summon_zombie', 'summon_imp', 'summon_skeleton',
   'slime_acid', 'slime_frost', 'slime_magma',
   'goblin_raider', 'goblin_shaman', 'goblin_berserker',
   'skeleton_warrior', 'skeleton_cursed',
@@ -19,6 +20,8 @@ const SPRITE_KEYS = [
   'mimic', 'mummy', 'spider', 'rat', 'bat',
   'demon_imp', 'demon_abyss',
   'knight_dark', 'knight_spectral',
+  'monster_animated_armor', 'monster_siphon_wraith', 'monster_stone_golem', 'monster_radiant_sentinel',
+  'elite_minotaur', 'elite_goblin_champ', 'elite_shadow_wraith', 'elite_demon_lord',
   'boss_goblin', 'boss_lich', 'boss_minotaur', 'boss_golem', 'boss_dragon', 'boss_dragon_phase2', 'boss_abyss',
   'chest', 'campfire', 'trap', 'riddle', 'altar', 'merchant', 'fountain', 'portal',
   'torch', 'banner_red', 'banner_blue', 'banner_purple',
@@ -42,7 +45,7 @@ function loadImage(src) {
 
 export async function preloadAllSprites() {
   const spTasks = SPRITE_KEYS.map(async (k) => {
-    const img = await loadImage(`assets/sprites/${k}.png`);
+    const img = await loadImage(`assets/sprites/${k}.png?v=100`);
     if (img) rawImages.set(k, img);
   });
   const bmTasks = BIOME_KEYS.map(async (k) => {
