@@ -250,8 +250,18 @@ html, body {
   background: #292038;
   border: 1px solid var(--border-gold);
   font-size: 10px;
-  padding: 3px 7px;
+  padding: 2px 7px 2px 4px;
   color: #ffe9a8;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.relic-chip-icon {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .menu-actions { margin-top: auto; display: flex; flex-direction: column; gap: 7px; padding-top: 4px; }
@@ -371,6 +381,28 @@ html, body {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+}
+.relic-card-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+.relic-card-text { min-width: 0; flex: 1; }
+.relic-icon {
+  width: 46px;
+  height: 46px;
+  image-rendering: pixelated;
+  background: radial-gradient(circle, #303552 0%, #0e101a 100%);
+  border: 2px solid var(--bronze);
+  padding: 3px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.relic-card.equipped .relic-icon {
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(247, 213, 71, 0.35);
 }
 .relic-card.equipped { border-color: var(--border-gold); background: linear-gradient(180deg, #332a24 0%, #1f1916 100%); }
 .relic-card h4 { margin: 0 0 2px; font-size: 13px; color: #fff5d6; }
