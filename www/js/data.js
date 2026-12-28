@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=103';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=112';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -222,13 +222,13 @@ export const HERO_CLASSES = [
       attackType: 'weapon',
       targetMode: 'single',
       mult: 1.0,
-      mpGain: 6,
-      desc: 'Golpe confiavel sem custo de mana que recupera 6 MP. Usa o tipo da Arma.',
+      mpGain: 4,
+      desc: 'Golpe confiavel sem custo de mana que recupera 4 MP. Usa o tipo da Arma.',
     },
     baseDefenseSkill: {
       id: 'w_def0',
       name: 'Levantar Escudo',
-      mp: 4,
+      mp: 5,
       type: 'starter_defend',
       category: 'defense',
       attackType: 'earth',
@@ -251,7 +251,7 @@ export const HERO_CLASSES = [
             summary: 'Ativa Estocada Veloz (1 Alvo) + Passiva (+3 ATQ, +7% Esquiva).',
             passiveBonus: { atk: 3, dodge: 0.07 },
             skill: {
-              id: 'w_a1', name: 'Estocada Veloz', mp: 8, type: 'attack', category: 'physical',
+              id: 'w_a1', name: 'Estocada Veloz', mp: 10, type: 'attack', category: 'physical',
               attackType: 'weapon', targetMode: 'single',
               mult: 1.38, bonusCrit: 0.18, desc: 'Ataque rapido com alta chance de critico.',
             },
@@ -268,7 +268,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (2 Alvos): golpeia ate 2 oponentes com cortes velozes.',
             skill: {
-              id: 'w_a5', name: 'Danca das Laminas', mp: 15, cd: 1, type: 'multi', category: 'physical',
+              id: 'w_a5', name: 'Danca das Laminas', mp: 18, cd: 1, type: 'multi', category: 'physical',
               attackType: 'weapon', targetMode: 'multi2',
               hits: 2, mult: 0.92, desc: 'Acerta ate 2 inimigos (ou 2x no mesmo se houver so 1). Recarga: 1t.',
             },
@@ -300,7 +300,7 @@ export const HERO_CLASSES = [
             summary: 'Ativa Golpe de Escudo (Terra, 2 Alvos + Barreira) + Passiva (+24 HP, +3 DEF).',
             passiveBonus: { maxHp: 24, def: 3 },
             skill: {
-              id: 'w_b1', name: 'Golpe de Escudo', mp: 9, type: 'attack_shield', category: 'defense',
+              id: 'w_b1', name: 'Golpe de Escudo', mp: 11, type: 'attack_shield', category: 'defense',
               attackType: 'earth', targetMode: 'multi2',
               mult: 0.98, shieldBase: 16, desc: 'Onda de escudo de Terra em ate 2 alvos e gera Barreira.',
             },
@@ -316,7 +316,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Proprio): cria barreira forte e recupera Vida.',
             skill: {
-              id: 'w_b5', name: 'Postura Inabalavel', mp: 15, cd: 2, type: 'shield_heal', category: 'defense',
+              id: 'w_b5', name: 'Postura Inabalavel', mp: 18, cd: 2, type: 'shield_heal', category: 'defense',
               attackType: 'earth', targetMode: 'self',
               shieldBase: 24, healBase: 18, desc: 'Gera barreira e cura ferimentos. Recarga: 2t.',
             },
@@ -357,7 +357,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Sagrado, 2 Alvos, Recarga 1t): golpe sagrado que purifica penalidades e cura HP.',
             skill: {
-              id: 'p_11', name: 'Martelo Purificador', mp: 16, cd: 1, type: 'holy_cleanse', category: 'physical',
+              id: 'p_11', name: 'Martelo Purificador', mp: 20, cd: 1, type: 'holy_cleanse', category: 'physical',
               attackType: 'holy', targetMode: 'multi2',
               mult: 1.48, healBase: 20, holy: true, cleanse: true,
               desc: 'Onda Sagrada em ate 2 alvos, cura HP e purifica. Recarga: 1t.',
@@ -372,7 +372,7 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Sagrado, TODOS): pilar sagrado em todos os inimigos, purifica tudo e cura 38% HP.',
             ultimate: {
-              id: 'p_ult', name: 'Julgamento Celestial', mp: 38, cooldown: 10, type: 'paladin_ult', category: 'physical',
+              id: 'p_ult', name: 'Julgamento Celestial', mp: 44, cooldown: 10, type: 'paladin_ult', category: 'physical',
               attackType: 'holy', targetMode: 'all',
               mult: 2.30, holy: true, cleanse: true,
               desc: 'Dano Sagrado em TODOS os inimigos, purifica penalidades e cura 38% HP.',
@@ -397,7 +397,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (1 Alvo): ignora 100% da defesa, aplica Sangramento e dobra bonus se ja sangrar.',
             skill: {
-              id: 'm_11', name: 'Corte Perfurante', mp: 16, cd: 1, type: 'pierce_bleed', category: 'physical',
+              id: 'm_11', name: 'Corte Perfurante', mp: 20, cd: 1, type: 'pierce_bleed', category: 'physical',
               attackType: 'weapon', targetMode: 'single',
               mult: 1.68, applyBleed: 3, desc: 'Ignora armadura, causa Sangramento e bonus se sangrando. Recarga: 1t.',
             },
@@ -411,7 +411,7 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (TODOS): tempestade de cortes que detona Sangramento de todos os inimigos!',
             ultimate: {
-              id: 'm_ult', name: 'Execucao Sanguinaria', mp: 36, cooldown: 10, type: 'merc_ult', category: 'physical',
+              id: 'm_ult', name: 'Execucao Sanguinaria', mp: 41, cooldown: 10, type: 'merc_ult', category: 'physical',
               attackType: 'weapon', targetMode: 'all',
               hits: 2, mult: 1.20, desc: 'Ataques perfurantes em TODOS que explodem Sangramento acumulado.',
             },
@@ -441,22 +441,22 @@ export const HERO_CLASSES = [
       attackType: 'weapon',
       targetMode: 'single',
       mult: 0.9,
-      mpGain: 8,
-      desc: 'Disparo basico que restaura 8 MP. Usa o tipo do Cajado equipado.',
+      mpGain: 6,
+      desc: 'Disparo basico que restaura 6 MP. Usa o tipo do Cajado equipado.',
     },
     baseDefenseSkill: {
       id: 'mg_def0',
       name: 'Barreira Arcana',
-      mp: 5,
+      mp: 6,
       type: 'starter_defend',
       category: 'defense',
       attackType: 'water',
       targetMode: 'self',
       shieldBase: 14,
       guardPct: 0.25,
-      mpGain: 6,
+      mpGain: 4,
       isStarterDefense: true,
-      desc: 'Defesa inicial: +14 Barreira, +6 MP e reduz 25% do dano recebido neste turno.',
+      desc: 'Defesa inicial: +14 Barreira, +4 MP e reduz 25% do dano recebido neste turno.',
     },
     branches: {
       A: {
@@ -471,7 +471,7 @@ export const HERO_CLASSES = [
             summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+3 MAG).',
             passiveBonus: { mag: 3 },
             skill: {
-              id: 'mg_a1', name: 'Bola de Fogo', mp: 12, type: 'burn', category: 'magic',
+              id: 'mg_a1', name: 'Bola de Fogo', mp: 15, type: 'burn', category: 'magic',
               element: 'fire', attackType: 'fire', targetMode: 'multi2',
               mult: 1.38, desc: 'Explosao de Fogo em ate 2 inimigos com Queimadura por 3 turnos.',
             },
@@ -482,7 +482,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Raio, TODOS): cadeia eletrica perfurante em todos os oponentes.',
             skill: {
-              id: 'mg_a5', name: 'Relampago', mp: 18, cd: 1, type: 'pierce', category: 'magic',
+              id: 'mg_a5', name: 'Relampago', mp: 22, cd: 1, type: 'pierce', category: 'magic',
               element: 'lightning', attackType: 'lightning', targetMode: 'all',
               mult: 1.38, bonusCrit: 0.18, desc: 'Descarga de Raio em TODOS os inimigos. Recarga: 1t.',
             },
@@ -503,7 +503,7 @@ export const HERO_CLASSES = [
             summary: 'Ativa Lanca de Gelo (Agua, 1 Alvo + Congela) + Passiva (+18 HP, +3 DEF).',
             passiveBonus: { maxHp: 18, def: 3 },
             skill: {
-              id: 'mg_b1', name: 'Lanca de Gelo', mp: 11, type: 'chill', category: 'magic',
+              id: 'mg_b1', name: 'Lanca de Gelo', mp: 13, type: 'chill', category: 'magic',
               element: 'water', attackType: 'water', targetMode: 'single',
               mult: 1.34, desc: 'Dano de Agua que reduz o ataque do alvo por 2 turnos.',
             },
@@ -514,7 +514,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Terra, 2 Alvos): esmaga ate 2 inimigos com alta chance de Stun.',
             skill: {
-              id: 'mg_b5', name: 'Prisao de Pedra', mp: 17, cd: 2, type: 'heavy_stun', category: 'magic',
+              id: 'mg_b5', name: 'Prisao de Pedra', mp: 21, cd: 2, type: 'heavy_stun', category: 'magic',
               element: 'earth', attackType: 'earth', targetMode: 'multi2',
               mult: 1.28, stunChance: 0.55, desc: 'Rochas de Terra em ate 2 alvos com chance de Stun. Recarga: 2t.',
             },
@@ -542,7 +542,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Neutro, TODOS, Recarga 2t): magia arcana massiva que atravessa defesa.',
             skill: {
-              id: 'am_11', name: 'Explosao Estelar', mp: 22, cd: 2, type: 'pierce', category: 'magic',
+              id: 'am_11', name: 'Explosao Estelar', mp: 27, cd: 2, type: 'pierce', category: 'magic',
               attackType: 'neutral', targetMode: 'all',
               mult: 1.65, desc: 'Energia pura em TODOS ignorando defesa. Recarga: 2t.',
             },
@@ -556,7 +556,7 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Fogo, TODOS): chuva de meteoros em todos os inimigos com Queimadura.',
             ultimate: {
-              id: 'am_ult', name: 'Cataclismo Meteorico', mp: 42, cooldown: 10, type: 'archmage_ult', category: 'magic',
+              id: 'am_ult', name: 'Cataclismo Meteorico', mp: 48, cooldown: 10, type: 'archmage_ult', category: 'magic',
               attackType: 'fire', targetMode: 'all',
               mult: 2.65, desc: 'Dano de Fogo extremo em TODOS os inimigos, ignora DEFM e incendeia.',
             },
@@ -580,7 +580,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Terra, Evoca, Recarga 2t): invoca Golem tanque + Barreira.',
             skill: {
-              id: 'ev_11', name: 'Golem Elemental', mp: 18, cd: 2, type: 'summon_golem', category: 'magic',
+              id: 'ev_11', name: 'Golem Elemental', mp: 22, cd: 2, type: 'summon_golem', category: 'magic',
               element: 'earth', attackType: 'earth', targetMode: 'self',
               shieldBase: 20, desc: 'Invoca Golem de Terra resistente e gera Barreira. Recarga: 2t.',
             },
@@ -594,7 +594,7 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Raio, TODOS + Evoca): invoca Avatar Supremo de alta Vida e atinge todos!',
             ultimate: {
-              id: 'ev_ult', name: 'Avatar Elemental', mp: 40, cooldown: 10, type: 'evoker_ult', category: 'magic',
+              id: 'ev_ult', name: 'Avatar Elemental', mp: 46, cooldown: 10, type: 'evoker_ult', category: 'magic',
               attackType: 'lightning', targetMode: 'all',
               mult: 2.1, desc: 'Invoca o Avatar dos Elementos (alta Vida e Ataque) e eletrocuta TODOS.',
             },
@@ -624,14 +624,14 @@ export const HERO_CLASSES = [
       attackType: 'weapon',
       targetMode: 'single',
       mult: 1.0,
-      mpGain: 5,
+      mpGain: 3,
       bonusCrit: 0.06,
-      desc: 'Corte agil sem custo que restaura 5 MP. Usa o tipo da Adaga.',
+      desc: 'Corte agil sem custo que restaura 3 MP. Usa o tipo da Adaga.',
     },
     baseDefenseSkill: {
       id: 'rg_def0',
       name: 'Passo Sombrio',
-      mp: 4,
+      mp: 5,
       type: 'starter_evade',
       category: 'defense',
       attackType: 'neutral',
@@ -654,7 +654,7 @@ export const HERO_CLASSES = [
             summary: 'Ativa Lamina Toxica (Veneno, 1 Alvo) + Passiva (+20% dano de Veneno).',
             passiveBonus: { poisonPower: 0.2 },
             skill: {
-              id: 'rg_a1', name: 'Lamina Toxica', mp: 10, type: 'poison', category: 'physical',
+              id: 'rg_a1', name: 'Lamina Toxica', mp: 12, type: 'poison', category: 'physical',
               attackType: 'poison', targetMode: 'single',
               mult: 1.25, applyPoison: 3, desc: 'Corte de Veneno que intoxica o alvo por 3 turnos.',
             },
@@ -665,7 +665,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Veneno, TODOS, Recarga 1t): nuvem toxica que envenena e enfraquece todos.',
             skill: {
-              id: 'rg_a5', name: 'Frasco de Praga', mp: 15, cd: 1, type: 'poison_chill', category: 'physical',
+              id: 'rg_a5', name: 'Frasco de Praga', mp: 18, cd: 1, type: 'poison_chill', category: 'physical',
               attackType: 'poison', targetMode: 'all',
               mult: 1.08, applyPoison: 4, desc: 'Aplica Veneno e Gelo em TODOS. Recarga: 1t.',
             },
@@ -686,7 +686,7 @@ export const HERO_CLASSES = [
             summary: 'Ativa Golpe Preciso (1 Alvo, +28% Critico) + Passiva (+8% Critico).',
             passiveBonus: { crit: 0.08 },
             skill: {
-              id: 'rg_b1', name: 'Golpe Preciso', mp: 10, type: 'attack', category: 'physical',
+              id: 'rg_b1', name: 'Golpe Preciso', mp: 12, type: 'attack', category: 'physical',
               attackType: 'weapon', targetMode: 'single',
               mult: 1.25, bonusCrit: 0.28, desc: 'Ataque focado em pontos vitais com alta chance de critico.',
             },
@@ -697,7 +697,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Maldito, 2 Alvos, Recarga 2t): Critico garantido em ate 2 inimigos e +Esquiva.',
             skill: {
-              id: 'rg_b5', name: 'Emboscada', mp: 18, cd: 2, type: 'ambush', category: 'physical',
+              id: 'rg_b5', name: 'Emboscada', mp: 22, cd: 2, type: 'ambush', category: 'physical',
               attackType: 'cursed', targetMode: 'multi2',
               mult: 1.20, desc: 'Golpe critico garantido em ate 2 alvos + Esquiva. Recarga: 2t.',
             },
@@ -725,7 +725,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Veneno, 2 Alvos, Recarga 1t): encadeia Veneno > Stun > Sangra > Crit.',
             skill: {
-              id: 'as_11', name: 'Golpe do Gatilho', mp: 15, cd: 1, type: 'assassin_combo', category: 'physical',
+              id: 'as_11', name: 'Golpe do Gatilho', mp: 18, cd: 1, type: 'assassin_combo', category: 'physical',
               attackType: 'poison', targetMode: 'multi2',
               mult: 1.42, desc: 'Encadeia combos de status em ate 2 alvos. Recarga: 1t.',
             },
@@ -739,7 +739,7 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Maldito, TODOS): cadeia completa de Veneno, Stun, Sangramento e Critico em TODOS!',
             ultimate: {
-              id: 'as_ult', name: 'Sinfonia das Sombras', mp: 36, cooldown: 10, type: 'assassin_ult', category: 'physical',
+              id: 'as_ult', name: 'Sinfonia das Sombras', mp: 41, cooldown: 10, type: 'assassin_ult', category: 'physical',
               attackType: 'cursed', targetMode: 'all',
               mult: 0.90, desc: 'Executa Veneno -> Stun -> Sangramento -> Critico em TODOS os inimigos.',
             },
@@ -763,7 +763,7 @@ export const HERO_CLASSES = [
             kind: 'active',
             summary: 'Ativa (Proprio, Recarga 2t): cria 2 cargas de Esquiva Ilusoria.',
             skill: {
-              id: 'tr_11', name: 'Espelho das Sombras', mp: 16, cd: 2, type: 'illusion_mirror', category: 'magic',
+              id: 'tr_11', name: 'Espelho das Sombras', mp: 20, cd: 2, type: 'illusion_mirror', category: 'magic',
               attackType: 'lightning', targetMode: 'self',
               illusionGain: 2, desc: 'Gera 2 Ilusoes que anulam golpes e contra-atacam. Recarga: 2t.',
             },
@@ -777,7 +777,7 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Raio, TODOS): gera 2 Ilusoes e acerta TODOS os inimigos com Fogo, Gelo e Raio!',
             ultimate: {
-              id: 'tr_ult', name: 'Tempestade Fantasma', mp: 38, cooldown: 10, type: 'trickster_ult', category: 'magic',
+              id: 'tr_ult', name: 'Tempestade Fantasma', mp: 44, cooldown: 10, type: 'trickster_ult', category: 'magic',
               attackType: 'lightning', targetMode: 'all',
               mult: 2.2, desc: 'Cria 2 Ilusoes e desfere tempestade prismatica critica em TODOS.',
             },

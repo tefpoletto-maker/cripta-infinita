@@ -41,7 +41,7 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=110';
+} from './data.js?v=112';
 import {
   ROOM_TYPES,
   ROOM_META,

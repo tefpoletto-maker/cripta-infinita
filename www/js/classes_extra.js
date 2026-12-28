@@ -19,11 +19,11 @@ export const EXTRA_HERO_CLASSES = [
     levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'bx_base', name: 'Seta Sombria', mp: 0, type: 'attack_regen', category: 'magic',
-      attackType: 'weapon', targetMode: 'single', mult: 0.90, mpGain: 6,
-      desc: 'Disparo oculto que restaura 6 MP. Usa o tipo da Arma equipada.',
+      attackType: 'weapon', targetMode: 'single', mult: 0.90, mpGain: 4,
+      desc: 'Disparo oculto que restaura 4 MP. Usa o tipo da Arma equipada.',
     },
     baseDefenseSkill: {
-      id: 'bx_def0', name: 'Manto Oculto', mp: 5, type: 'starter_defend', category: 'defense',
+      id: 'bx_def0', name: 'Manto Oculto', mp: 6, type: 'starter_defend', category: 'defense',
       attackType: 'cursed', targetMode: 'self', shieldBase: 14, guardPct: 0.30, isStarterDefense: true,
       desc: 'Defesa inicial: +14 Barreira e reduz 30% do dano recebido neste turno.',
     },
@@ -37,7 +37,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Evoca Diabrete de Fogo) + Passiva (+15% HP em Evocacoes).',
             passiveBonus: { summonHpPct: 0.15 },
             skill: {
-              id: 'bx_a1', name: 'Invocar Diabrete', mp: 14, type: 'summon_custom', category: 'magic',
+              id: 'bx_a1', name: 'Invocar Diabrete', mp: 17, type: 'summon_custom', category: 'magic',
               attackType: 'fire', targetMode: 'self', summonKind: 'imp',
               desc: 'Invoca um Diabrete de Fogo com barra de vida que ataca todo turno.',
             },
@@ -47,7 +47,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Erguer Esqueleto', kind: 'active',
             summary: 'Ativa (Evoca Esqueleto Maldito resistente + +12 Barreira).',
             skill: {
-              id: 'bx_a5', name: 'Erguer Esqueleto', mp: 14, type: 'summon_custom', category: 'magic',
+              id: 'bx_a5', name: 'Erguer Esqueleto', mp: 17, type: 'summon_custom', category: 'magic',
               attackType: 'cursed', targetMode: 'self', summonKind: 'skeleton', shieldBase: 12,
               desc: 'Invoca Esqueleto Maldito tanque que atrai ataques inimigos.',
             },
@@ -65,7 +65,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Maldito, 2 Alvos + Veneno e Gelo) + Passiva (+25% dano de Veneno).',
             passiveBonus: { poisonPower: 0.25 },
             skill: {
-              id: 'bx_b1', name: 'Praga Maldita', mp: 11, type: 'curse_wave', category: 'magic',
+              id: 'bx_b1', name: 'Praga Maldita', mp: 13, type: 'curse_wave', category: 'magic',
               attackType: 'cursed', targetMode: 'multi2', mult: 1.12,
               desc: 'Amaldicoa ate 2 inimigos aplicando Veneno e Congelamento.',
             },
@@ -75,7 +75,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Detonar Maldicao', kind: 'active',
             summary: 'Ativa (Maldito, TODOS): causa dano extra para cada penalidade ativa nos alvos.',
             skill: {
-              id: 'bx_b5', name: 'Detonar Maldicao', mp: 16, type: 'curse_detonate', category: 'magic',
+              id: 'bx_b5', name: 'Detonar Maldicao', mp: 20, type: 'curse_detonate', category: 'magic',
               attackType: 'cursed', targetMode: 'all', mult: 1.05,
               desc: 'Atinge TODOS os inimigos com +40% dano por debuff ativo em cada um.',
             },
@@ -100,7 +100,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Sifao Necrotico', kind: 'active',
             summary: 'Ativa (Maldito, 2 Alvos): drena 35% do dano como Vida e evoca Zumbi resistente.',
             skill: {
-              id: 'nc_11', name: 'Sifao Necrotico', mp: 18, cd: 1, type: 'necro_siphon', category: 'magic',
+              id: 'nc_11', name: 'Sifao Necrotico', mp: 22, cd: 1, type: 'necro_siphon', category: 'magic',
               attackType: 'cursed', targetMode: 'multi2', mult: 1.28, summonKind: 'zombie',
               desc: 'Suga vida de ate 2 alvos e ergue um Zumbi. Recarga: 1t.',
             },
@@ -113,7 +113,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Exercito dos Mortos', kind: 'ultimate',
             summary: 'ULTIMATE (Maldito, TODOS): ergue 2 Mortos-Vivos e drena vida de TODOS os inimigos!',
             ultimate: {
-              id: 'nc_ult', name: 'Exercito dos Mortos', mp: 38, cooldown: 10, type: 'necro_ult', category: 'magic',
+              id: 'nc_ult', name: 'Exercito dos Mortos', mp: 44, cooldown: 10, type: 'necro_ult', category: 'magic',
               attackType: 'cursed', targetMode: 'all', mult: 2.25,
               desc: 'Invoca Esqueleto + Zumbi e drena vida de TODOS os oponentes.',
             },
@@ -134,7 +134,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Sacrificio Infernal', kind: 'active',
             summary: 'Ativa (Fogo, TODOS, Recarga 1t): explode 1 evocacao viva causando dano massivo em TODOS.',
             skill: {
-              id: 'wl_11', name: 'Sacrificio Infernal', mp: 16, cd: 1, type: 'warlock_explode', category: 'magic',
+              id: 'wl_11', name: 'Sacrificio Infernal', mp: 20, cd: 1, type: 'warlock_explode', category: 'magic',
               attackType: 'fire', targetMode: 'all', mult: 2.0,
               desc: 'Sacrifica 1 evocacao para explodir TODOS com Fogo. Recarga: 1t.',
             },
@@ -143,7 +143,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Devorar Familiar', kind: 'active',
             summary: 'Ativa (Proprio): sacrifica 1 evocacao para curar 45% HP + +20 MP e ganhar Furia.',
             skill: {
-              id: 'wl_13', name: 'Devorar Familiar', mp: 8, type: 'warlock_consume', category: 'magic',
+              id: 'wl_13', name: 'Devorar Familiar', mp: 10, type: 'warlock_consume', category: 'magic',
               attackType: 'cursed', targetMode: 'self',
               desc: 'Consome 1 evocacao viva para recuperar 45% HP, +20 MP e +30% ATQ no proximo golpe.',
             },
@@ -155,7 +155,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Apocalipse de Sangue', kind: 'ultimate',
             summary: 'ULTIMATE (Fogo, TODOS): sacrifica 20% HP e todas evocacoes em explosao cataclismica!',
             ultimate: {
-              id: 'wl_ult', name: 'Apocalipse de Sangue', mp: 36, cooldown: 10, type: 'warlock_ult', category: 'magic',
+              id: 'wl_ult', name: 'Apocalipse de Sangue', mp: 41, cooldown: 10, type: 'warlock_ult', category: 'magic',
               attackType: 'fire', targetMode: 'all', mult: 3.2,
               desc: 'Paga sangue (e explode evocacoes extras) causando dano colossal em TODOS!',
             },
@@ -178,11 +178,11 @@ export const EXTRA_HERO_CLASSES = [
     levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1, dodge: 0.01 },
     baseSkill: {
       id: 'rn_base', name: 'Disparo Preciso', mp: 0, type: 'attack_regen', category: 'physical',
-      attackType: 'weapon', targetMode: 'single', mult: 1.0, mpGain: 5, bonusCrit: 0.08,
-      desc: 'Flecha certeira sem custo que restaura 5 MP. Usa o tipo da Arma.',
+      attackType: 'weapon', targetMode: 'single', mult: 1.0, mpGain: 3, bonusCrit: 0.08,
+      desc: 'Flecha certeira sem custo que restaura 3 MP. Usa o tipo da Arma.',
     },
     baseDefenseSkill: {
-      id: 'rn_def0', name: 'Rolamento Agil', mp: 4, type: 'starter_evade', category: 'defense',
+      id: 'rn_def0', name: 'Rolamento Agil', mp: 5, type: 'starter_evade', category: 'defense',
       attackType: 'neutral', targetMode: 'self', dodgeBonus: 0.45, shieldBase: 6, isStarterDefense: true,
       desc: 'Evasao inicial: +45% Esquiva neste turno e +6 Barreira contra ataques pesados.',
     },
@@ -196,7 +196,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Terra, 2 Alvos + Stun/Sangra) + Passiva (+2 DEF, +10 MP Max).',
             passiveBonus: { def: 2, maxMp: 10 },
             skill: {
-              id: 'rn_a1', name: 'Armadilha de Espinhos', mp: 11, cd: 1, type: 'heavy_stun', category: 'physical',
+              id: 'rn_a1', name: 'Armadilha de Espinhos', mp: 13, cd: 1, type: 'heavy_stun', category: 'physical',
               attackType: 'earth', targetMode: 'multi2', mult: 1.10, stunChance: 0.35, applyBleed: 2,
               desc: 'Prende ate 2 inimigos com chance de Stun e Sangramento. Recarga: 1t.',
             },
@@ -206,7 +206,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Mina Elemental', kind: 'active',
             summary: 'Ativa (Fogo, TODOS, Recarga 1t): detona armadilha ignea queimando TODOS.',
             skill: {
-              id: 'rn_a5', name: 'Mina Elemental', mp: 16, cd: 1, type: 'burn', category: 'physical',
+              id: 'rn_a5', name: 'Mina Elemental', mp: 20, cd: 1, type: 'burn', category: 'physical',
               attackType: 'fire', targetMode: 'all', mult: 1.18,
               desc: 'Explode armadilha de Fogo em TODOS + Queimadura. Recarga: 1t.',
             },
@@ -224,7 +224,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (2 Flechas + Sangramento) + Passiva (+8% Critico).',
             passiveBonus: { crit: 0.08 },
             skill: {
-              id: 'rn_b1', name: 'Rajada Dupla', mp: 10, type: 'multi', category: 'physical',
+              id: 'rn_b1', name: 'Rajada Dupla', mp: 12, type: 'multi', category: 'physical',
               attackType: 'weapon', targetMode: 'multi2', hits: 2, mult: 0.85, applyBleed: 2,
               desc: 'Dispara 2 flechas velozes que aplicam Sangramento.',
             },
@@ -234,7 +234,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Chuva de Flechas', kind: 'active',
             summary: 'Ativa (TODOS): 2 saraivadas de flechas atingindo todos os inimigos.',
             skill: {
-              id: 'rn_b5', name: 'Chuva de Flechas', mp: 17, cd: 1, type: 'multi', category: 'physical',
+              id: 'rn_b5', name: 'Chuva de Flechas', mp: 21, cd: 1, type: 'multi', category: 'physical',
               attackType: 'weapon', targetMode: 'all', hits: 2, mult: 0.65, bonusCrit: 0.12,
               desc: 'Saraivada critica que acerta TODOS os inimigos. Recarga: 1t.',
             },
@@ -260,7 +260,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Trocar Municao', kind: 'active',
             summary: 'Ativa (0 MP): alterna o tipo dos disparos entre Fogo, Agua, Raio e Veneno + dispara!',
             skill: {
-              id: 'ht_11', name: 'Flecha Elemental', mp: 6, type: 'hunter_cycle_ammo', category: 'physical',
+              id: 'ht_11', name: 'Flecha Elemental', mp: 7, type: 'hunter_cycle_ammo', category: 'physical',
               attackType: 'fire', targetMode: 'single', mult: 1.35,
               desc: 'Gira sua municao (Fogo > Agua > Raio > Veneno) e atira no alvo selecionado!',
             },
@@ -270,7 +270,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Rede de Armadilhas', kind: 'active',
             summary: 'Ativa (Terra, TODOS, Recarga 2t): atordoa, sangra e enfraquece TODOS.',
             skill: {
-              id: 'ht_15', name: 'Rede de Armadilhas', mp: 18, cd: 2, type: 'heavy_stun', category: 'physical',
+              id: 'ht_15', name: 'Rede de Armadilhas', mp: 22, cd: 2, type: 'heavy_stun', category: 'physical',
               attackType: 'earth', targetMode: 'all', mult: 1.15, stunChance: 0.35, applyBleed: 3,
               desc: 'Armadilhas em TODOS com chance de Stun e Sangramento. Recarga: 2t.',
             },
@@ -281,7 +281,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Cacada Elemental', kind: 'ultimate',
             summary: 'ULTIMATE (TODOS): dispara flechas de Fogo, Agua, Raio e Veneno em TODOS os inimigos!',
             ultimate: {
-              id: 'ht_ult', name: 'Cacada Elemental', mp: 36, cooldown: 10, type: 'hunter_ult', category: 'physical',
+              id: 'ht_ult', name: 'Cacada Elemental', mp: 41, cooldown: 10, type: 'hunter_ult', category: 'physical',
               attackType: 'lightning', targetMode: 'all', mult: 2.4,
               desc: 'Saraivada multielemental que aplica Queimadura, Gelo e Veneno em TODOS.',
             },
@@ -303,7 +303,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Chamado da Matilha', kind: 'active',
             summary: 'Ativa (Evoca Lobo Alfa, Recarga 2t): invoca Lobo + Barreira.',
             skill: {
-              id: 'wd_11', name: 'Chamado da Matilha', mp: 16, cd: 2, type: 'summon_custom', category: 'physical',
+              id: 'wd_11', name: 'Chamado da Matilha', mp: 20, cd: 2, type: 'summon_custom', category: 'physical',
               attackType: 'earth', targetMode: 'self', summonKind: 'wolf', shieldBase: 14,
               desc: 'Evoca Lobo Alfa resistente e concede Barreira. Recarga: 2t.',
             },
@@ -316,7 +316,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Furia da Matilha', kind: 'ultimate',
             summary: 'ULTIMATE (2 Alvos): invoca Lobo Alfa + 3 disparos criticos perfurantes!',
             ultimate: {
-              id: 'wd_ult', name: 'Furia da Matilha', mp: 36, cooldown: 10, type: 'warden_ult', category: 'physical',
+              id: 'wd_ult', name: 'Furia da Matilha', mp: 41, cooldown: 10, type: 'warden_ult', category: 'physical',
               attackType: 'weapon', targetMode: 'multi2', mult: 1.2,
               desc: 'Chama Lobo Alfa e desfere saraivada critica perfurante em ate 2 alvos.',
             },
@@ -339,11 +339,11 @@ export const EXTRA_HERO_CLASSES = [
     levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'dr_base', name: 'Chicote de Vinha', mp: 0, type: 'attack_regen', category: 'magic',
-      attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 5,
-      desc: 'Golpe natural sem custo que restaura 5 MP. Usa o tipo do Cajado.',
+      attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 3,
+      desc: 'Golpe natural sem custo que restaura 3 MP. Usa o tipo do Cajado.',
     },
     baseDefenseSkill: {
-      id: 'dr_def0', name: 'Casca de Carvalho', mp: 4, type: 'starter_defend', category: 'defense',
+      id: 'dr_def0', name: 'Casca de Carvalho', mp: 5, type: 'starter_defend', category: 'defense',
       attackType: 'earth', targetMode: 'self', shieldBase: 15, healBase: 6, guardPct: 0.25, isStarterDefense: true,
       desc: 'Defesa inicial: +15 Barreira, +6 HP e reduz 25% do dano recebido neste turno.',
     },
@@ -357,7 +357,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Terra, 2 Alvos + cura leve) + Passiva (+16 HP Max, +2 DEF).',
             passiveBonus: { maxHp: 16, def: 2 },
             skill: {
-              id: 'dr_a1', name: 'Raizes Esmagadoras', mp: 12, type: 'nature_strike', category: 'magic',
+              id: 'dr_a1', name: 'Raizes Esmagadoras', mp: 15, type: 'nature_strike', category: 'magic',
               attackType: 'earth', targetMode: 'multi2', mult: 1.24, healBase: 12,
               desc: 'Esmaga ate 2 inimigos com Terra e regenera sua Vida.',
             },
@@ -367,7 +367,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Terremoto Vivo', kind: 'active',
             summary: 'Ativa (Terra, TODOS, Recarga 2t): abala todos os inimigos com chance de Stun.',
             skill: {
-              id: 'dr_a5', name: 'Terremoto Vivo', mp: 17, cd: 2, type: 'heavy_stun', category: 'magic',
+              id: 'dr_a5', name: 'Terremoto Vivo', mp: 21, cd: 2, type: 'heavy_stun', category: 'magic',
               attackType: 'earth', targetMode: 'all', mult: 1.28, stunChance: 0.42,
               desc: 'Onda sismica de Terra em TODOS com chance de Stun. Recarga: 2t.',
             },
@@ -385,7 +385,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Evoca Lobo de Terra) + Passiva (+20% HP em Evocacoes).',
             passiveBonus: { summonHpPct: 0.20 },
             skill: {
-              id: 'dr_b1', name: 'Invocar Lobo', mp: 12, type: 'summon_custom', category: 'magic',
+              id: 'dr_b1', name: 'Invocar Lobo', mp: 15, type: 'summon_custom', category: 'magic',
               attackType: 'earth', targetMode: 'self', summonKind: 'wolf',
               desc: 'Evoca um Lobo da floresta com barra de vida que ataca todo turno.',
             },
@@ -395,7 +395,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Invocar Espirito Guardiao', kind: 'active',
             summary: 'Ativa (Evoca Espirito de Agua que ataca e gera Barreira).',
             skill: {
-              id: 'dr_b5', name: 'Espirito da Mata', mp: 15, type: 'summon_custom', category: 'magic',
+              id: 'dr_b5', name: 'Espirito da Mata', mp: 18, type: 'summon_custom', category: 'magic',
               attackType: 'water', targetMode: 'self', summonKind: 'spirit', shieldBase: 14,
               desc: 'Evoca Espirito Guardiao de Agua que protege o grupo.',
             },
@@ -420,7 +420,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Forma de Fera', kind: 'active',
             summary: 'Ativa (Terra, 1 Alvo + Transforma, Recarga 2t): vira Fera por 4t (+45% ATQ, +4 DEF, +24 ESC)!',
             skill: {
-              id: 'sh_11', name: 'Forma de Fera', mp: 16, cd: 2, type: 'shaman_beast', category: 'magic',
+              id: 'sh_11', name: 'Forma de Fera', mp: 20, cd: 2, type: 'shaman_beast', category: 'magic',
               attackType: 'earth', targetMode: 'single', mult: 1.25, shieldBase: 24,
               desc: 'Ataca com Terra e assume Forma Bestial (4t): +45% ATQ, +4 DEF e +24 ESC. Recarga: 2t.',
             },
@@ -429,7 +429,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Tempestade Elemental', kind: 'active',
             summary: 'Ativa (Raio, TODOS, Recarga 1t): choque elemental em todos os inimigos.',
             skill: {
-              id: 'sh_13', name: 'Tempestade Elemental', mp: 18, cd: 1, type: 'pierce', category: 'magic',
+              id: 'sh_13', name: 'Tempestade Elemental', mp: 22, cd: 1, type: 'pierce', category: 'magic',
               attackType: 'lightning', targetMode: 'all', mult: 1.55,
               desc: 'Descarga de Raio perfurante em TODOS. Recarga: 1t.',
             },
@@ -441,7 +441,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Cataclismo Primal', kind: 'ultimate',
             summary: 'ULTIMATE (Terra, TODOS): entra em Forma de Fera + esmaga TODOS com Terra e Raio!',
             ultimate: {
-              id: 'sh_ult', name: 'Cataclismo Primal', mp: 38, cooldown: 10, type: 'shaman_ult', category: 'magic',
+              id: 'sh_ult', name: 'Cataclismo Primal', mp: 44, cooldown: 10, type: 'shaman_ult', category: 'magic',
               attackType: 'earth', targetMode: 'all', mult: 2.55,
               desc: 'Ativa Forma Bestial (4t) e devasta TODOS os inimigos com forca primal.',
             },
@@ -462,7 +462,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Cura Ancestral', kind: 'active',
             summary: 'Ativa (Proprio): cura 35% do seu HP, cura TODAS evocacoes e gera +26 Barreira.',
             skill: {
-              id: 'sg_11', name: 'Cura Ancestral', mp: 15, type: 'spirit_heal_all', category: 'defense',
+              id: 'sg_11', name: 'Cura Ancestral', mp: 18, type: 'spirit_heal_all', category: 'defense',
               attackType: 'water', targetMode: 'self', shieldBase: 26,
               desc: 'Restaura voce e suas evocacoes, purifica debuffs e cria Barreira.',
             },
@@ -475,7 +475,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Despertar da Floresta', kind: 'ultimate',
             summary: 'ULTIMATE (Agua, TODOS): invoca 2 Espiritos Ancestrais + cura 50% HP + atinge TODOS!',
             ultimate: {
-              id: 'sg_ult', name: 'Despertar da Floresta', mp: 40, cooldown: 10, type: 'spirit_ult', category: 'magic',
+              id: 'sg_ult', name: 'Despertar da Floresta', mp: 46, cooldown: 10, type: 'spirit_ult', category: 'magic',
               attackType: 'water', targetMode: 'all', mult: 2.05,
               desc: 'Enche o campo de Espiritos Guardioes, cura 50% HP e ataca TODOS.',
             },
@@ -498,11 +498,11 @@ export const EXTRA_HERO_CLASSES = [
     levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'cl_base', name: 'Golpe Abencoado', mp: 0, type: 'attack_regen', category: 'physical',
-      attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 5,
-      desc: 'Impacto firme sem custo que restaura 5 MP. Usa o tipo da Arma.',
+      attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 3,
+      desc: 'Impacto firme sem custo que restaura 3 MP. Usa o tipo da Arma.',
     },
     baseDefenseSkill: {
-      id: 'cl_def0', name: 'Escudo de Fe', mp: 4, type: 'starter_defend', category: 'defense',
+      id: 'cl_def0', name: 'Escudo de Fe', mp: 5, type: 'starter_defend', category: 'defense',
       attackType: 'holy', targetMode: 'self', shieldBase: 16, healBase: 5, cleanse: true, isStarterDefense: true,
       desc: 'Defesa inicial: +16 Barreira, +5 HP e purifica penalidades.',
     },
@@ -516,7 +516,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Sagrado, 2 Alvos + Barreira) + Passiva (+30% dano vs Malditos).',
             passiveBonus: { holyVsEvil: 0.30 },
             skill: {
-              id: 'cl_a1', name: 'Luz Exorcista', mp: 11, type: 'attack_shield', category: 'magic',
+              id: 'cl_a1', name: 'Luz Exorcista', mp: 13, type: 'attack_shield', category: 'magic',
               attackType: 'holy', targetMode: 'multi2', mult: 1.25, shieldBase: 14, holy: true,
               desc: 'Luz Sagrada em ate 2 alvos (devastadora vs Malditos) + Barreira.',
             },
@@ -526,7 +526,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Selo de Banimento', kind: 'active',
             summary: 'Ativa (Sagrado, TODOS): atinge TODOS com dano Sagrado e chance de Stun.',
             skill: {
-              id: 'cl_a5', name: 'Selo de Banimento', mp: 17, cd: 2, type: 'heavy_stun', category: 'magic',
+              id: 'cl_a5', name: 'Selo de Banimento', mp: 21, cd: 2, type: 'heavy_stun', category: 'magic',
               attackType: 'holy', targetMode: 'all', mult: 1.22, stunChance: 0.38, holy: true,
               desc: 'Selo Sagrado em TODOS com chance de atordoar. Recarga: 2t.',
             },
@@ -544,7 +544,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Proprio: Cura + Barreira + Purifica) + Passiva (+20% poder de cura).',
             passiveBonus: { healPower: 0.20 },
             skill: {
-              id: 'cl_b1', name: 'Prece de Cura', mp: 10, type: 'shield_heal', category: 'defense',
+              id: 'cl_b1', name: 'Prece de Cura', mp: 12, type: 'shield_heal', category: 'defense',
               attackType: 'holy', targetMode: 'self', healBase: 24, shieldBase: 12, cleanse: true,
               desc: 'Restaura Vida, cria Barreira e remove todas as penalidades.',
             },
@@ -554,7 +554,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Bencao de Coragem', kind: 'active',
             summary: 'Ativa (Sagrado, 1 Alvo): cura, purifica, da +25% ATQ no proximo turno e ataca!',
             skill: {
-              id: 'cl_b5', name: 'Bencao de Coragem', mp: 13, type: 'cleric_bless', category: 'defense',
+              id: 'cl_b5', name: 'Bencao de Coragem', mp: 16, type: 'cleric_bless', category: 'defense',
               attackType: 'holy', targetMode: 'single', mult: 1.2, healBase: 20, cleanse: true, holy: true,
               desc: 'Cura HP, purifica debuffs, da +25% ATQ e golpeia com luz Sagrada.',
             },
@@ -583,7 +583,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Cupula Sagrada', kind: 'active',
             summary: 'Ativa (Sagrado, TODOS, Recarga 2t): +28 Barreira, cura 20 HP e onda Sagrada!',
             skill: {
-              id: 'pr_11', name: 'Cupula Sagrada', mp: 18, cd: 2, type: 'priest_dome', category: 'defense',
+              id: 'pr_11', name: 'Cupula Sagrada', mp: 22, cd: 2, type: 'priest_dome', category: 'defense',
               attackType: 'holy', targetMode: 'all', mult: 1.05, shieldBase: 28, healBase: 20, cleanse: true, holy: true,
               desc: 'Barreira divina, cura, purifica e dano Sagrado em TODOS. Recarga: 2t.',
             },
@@ -596,7 +596,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Milagre Solar', kind: 'ultimate',
             summary: 'ULTIMATE (Sagrado, TODOS): cura 50% HP, +40 Barreira e fulmina TODOS!',
             ultimate: {
-              id: 'pr_ult', name: 'Milagre Solar', mp: 40, cooldown: 10, type: 'priest_ult', category: 'magic',
+              id: 'pr_ult', name: 'Milagre Solar', mp: 46, cooldown: 10, type: 'priest_ult', category: 'magic',
               attackType: 'holy', targetMode: 'all', mult: 2.15, holy: true, cleanse: true,
               desc: 'Cura 50% HP, gera 40 Barreira, purifica e castiga TODOS os inimigos.',
             },
@@ -620,7 +620,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Sentenca Flamejante', kind: 'active',
             summary: 'Ativa (Sagrado, 2 Alvos, Recarga 1t): golpe perfurante com Queimadura.',
             skill: {
-              id: 'iq_11', name: 'Sentenca Flamejante', mp: 18, cd: 1, type: 'burn', category: 'physical',
+              id: 'iq_11', name: 'Sentenca Flamejante', mp: 22, cd: 1, type: 'burn', category: 'physical',
               attackType: 'holy', targetMode: 'multi2', mult: 1.40, holy: true, pierceBonus: 0.30,
               desc: 'Ataque Sagrado perfurante em ate 2 alvos + Queimadura. Recarga: 1t.',
             },
@@ -633,7 +633,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Cruzada Final', kind: 'ultimate',
             summary: 'ULTIMATE (Sagrado, TODOS): execucao sagrada critica perfurante em TODOS!',
             ultimate: {
-              id: 'iq_ult', name: 'Cruzada Final', mp: 38, cooldown: 10, type: 'paladin_ult', category: 'physical',
+              id: 'iq_ult', name: 'Cruzada Final', mp: 44, cooldown: 10, type: 'paladin_ult', category: 'physical',
               attackType: 'holy', targetMode: 'all', mult: 2.65, holy: true, cleanse: true,
               desc: 'Dano Sagrado critico perfurante extremo em TODOS + cura.',
             },
@@ -656,11 +656,11 @@ export const EXTRA_HERO_CLASSES = [
     levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'ar_base', name: 'Disparo de Chave', mp: 0, type: 'attack_regen', category: 'physical',
-      attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 6,
-      desc: 'Golpe preciso sem custo que restaura 6 MP. Usa o tipo da Arma.',
+      attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 4,
+      desc: 'Golpe preciso sem custo que restaura 4 MP. Usa o tipo da Arma.',
     },
     baseDefenseSkill: {
-      id: 'ar_def0', name: 'Escudo de Vapor', mp: 4, type: 'starter_defend', category: 'defense',
+      id: 'ar_def0', name: 'Escudo de Vapor', mp: 5, type: 'starter_defend', category: 'defense',
       attackType: 'water', targetMode: 'self', shieldBase: 15, guardPct: 0.28, isStarterDefense: true,
       desc: 'Defesa inicial: +15 Barreira e reduz 28% do dano recebido neste turno.',
     },
@@ -674,7 +674,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Veneno/MAG, 1 Alvo + Acido -30% DEF/DEFM) + Passiva (+25% efeito de pocoes).',
             passiveBonus: { potionPower: 0.25 },
             skill: {
-              id: 'ar_a1', name: 'Frasco de Acido', mp: 10, type: 'acid_splash', category: 'magic',
+              id: 'ar_a1', name: 'Frasco de Acido', mp: 12, type: 'acid_splash', category: 'magic',
               attackType: 'poison', targetMode: 'single', mult: 1.32, applyAcid: 3, applyPoison: 2,
               desc: 'Corroi 30% da DEF e DEFM do alvo por 3t e aplica Veneno.',
             },
@@ -684,7 +684,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Bomba Alquimica', kind: 'active',
             summary: 'Ativa (Fogo/MAG, 2 Alvos, Recarga 1t): explosao quimica com Queimadura e Veneno.',
             skill: {
-              id: 'ar_a5', name: 'Bomba Alquimica', mp: 16, cd: 1, type: 'alch_bomb', category: 'magic',
+              id: 'ar_a5', name: 'Bomba Alquimica', mp: 20, cd: 1, type: 'alch_bomb', category: 'magic',
               attackType: 'fire', targetMode: 'multi2', mult: 1.35, applyAcid: 2,
               desc: 'Explode reagentes em ate 2 alvos aplicando Queimadura, Veneno e Acido. Recarga: 1t.',
             },
@@ -702,7 +702,7 @@ export const EXTRA_HERO_CLASSES = [
             summary: 'Ativa (Evoca Robo de Vapor tanque) + Passiva (+18% HP em Evocacoes e +2 DEF).',
             passiveBonus: { summonHpPct: 0.18, def: 2 },
             skill: {
-              id: 'ar_b1', name: 'Robo de Vapor', mp: 13, type: 'summon_custom', category: 'physical',
+              id: 'ar_b1', name: 'Robo de Vapor', mp: 16, type: 'summon_custom', category: 'physical',
               attackType: 'earth', targetMode: 'self', summonKind: 'steam_bot', shieldBase: 8,
               desc: 'Evoca um Robo de Vapor com barra de vida propria que ataca e protege voce.',
             },
@@ -712,7 +712,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Granada de Estilhacos', kind: 'active',
             summary: 'Ativa (Terra/FIS, TODOS, Recarga 1t): explosao fisica com Sangramento e chance de Stun.',
             skill: {
-              id: 'ar_b5', name: 'Granada de Estilhacos', mp: 16, cd: 1, type: 'heavy_stun', category: 'physical',
+              id: 'ar_b5', name: 'Granada de Estilhacos', mp: 20, cd: 1, type: 'heavy_stun', category: 'physical',
               attackType: 'earth', targetMode: 'all', mult: 1.24, stunChance: 0.28, applyBleed: 2,
               desc: 'Estilhacos fisicos em TODOS com Sangramento e chance de Stun. Recarga: 1t.',
             },
@@ -740,7 +740,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Chuva Acida', kind: 'active',
             summary: 'Ativa (Veneno/MAG, TODOS, Recarga 1t): corroi TODOS com Acido, Veneno e Queimadura.',
             skill: {
-              id: 'al_11', name: 'Chuva Acida', mp: 18, cd: 1, type: 'alch_bomb', category: 'magic',
+              id: 'al_11', name: 'Chuva Acida', mp: 22, cd: 1, type: 'alch_bomb', category: 'magic',
               attackType: 'poison', targetMode: 'all', mult: 1.38, applyAcid: 3,
               desc: 'Nuvem acida em TODOS aplicando Acido (-30% DEF/DEFM), Veneno e Queimadura. Recarga: 1t.',
             },
@@ -750,7 +750,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Mina de Fosforo', kind: 'active',
             summary: 'Ativa (Fogo/MAG, 2 Alvos, Recarga 2t): detona Veneno/Queimadura/Acido causando dano explosivo!',
             skill: {
-              id: 'al_15', name: 'Mina de Fosforo', mp: 19, cd: 2, type: 'curse_detonate', category: 'magic',
+              id: 'al_15', name: 'Mina de Fosforo', mp: 23, cd: 2, type: 'curse_detonate', category: 'magic',
               attackType: 'fire', targetMode: 'multi2', mult: 1.35,
               desc: 'Explosao ignea em ate 2 alvos com +40% dano por debuff ativo em cada alvo. Recarga: 2t.',
             },
@@ -761,7 +761,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Grande Obra Alquimica', kind: 'ultimate',
             summary: 'ULTIMATE (Veneno/MAG, TODOS): explosao acida perfurante em TODOS + cura 35% HP e Purifica!',
             ultimate: {
-              id: 'al_ult', name: 'Grande Obra Alquimica', mp: 38, cooldown: 10, type: 'alchemist_ult', category: 'magic',
+              id: 'al_ult', name: 'Grande Obra Alquimica', mp: 44, cooldown: 10, type: 'alchemist_ult', category: 'magic',
               attackType: 'poison', targetMode: 'all', mult: 2.55, cleanse: true,
               desc: 'Derrete TODOS com Acido/Veneno/Queimadura ignorando DEFM, cura 35% HP e purifica.',
             },
@@ -786,7 +786,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Mega Bomba de Vapor', kind: 'active',
             summary: 'Ativa (Fogo/FIS, TODOS, Recarga 1t): detonacao pesada com chance de Stun e reparo de Robos.',
             skill: {
-              id: 'mc_11', name: 'Mega Bomba de Vapor', mp: 18, cd: 1, type: 'heavy_stun', category: 'physical',
+              id: 'mc_11', name: 'Mega Bomba de Vapor', mp: 22, cd: 1, type: 'heavy_stun', category: 'physical',
               attackType: 'fire', targetMode: 'all', mult: 1.48, stunChance: 0.35, healSummons: 15,
               desc: 'Explosao de vapor em TODOS com Stun e repara seus Robos. Recarga: 1t.',
             },
@@ -796,7 +796,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Canhao de Engrenagens', kind: 'active',
             summary: 'Ativa (Raio/FIS, 2 Alvos, Recarga 1t): 2 disparos perfurantes de alta potencia.',
             skill: {
-              id: 'mc_15', name: 'Canhao de Engrenagens', mp: 17, cd: 1, type: 'multi', category: 'physical',
+              id: 'mc_15', name: 'Canhao de Engrenagens', mp: 21, cd: 1, type: 'multi', category: 'physical',
               attackType: 'lightning', targetMode: 'multi2', hits: 2, mult: 1.05, pierceBonus: 0.35,
               desc: 'Dispara 2 engrenagens eletrificadas perfurantes. Recarga: 1t.',
             },
@@ -807,7 +807,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Protocolo Tita a Vapor', kind: 'ultimate',
             summary: 'ULTIMATE (Raio/FIS, TODOS): evoca 2 Robos de Vapor, +35 Barreira e bombardeia TODOS!',
             ultimate: {
-              id: 'mc_ult', name: 'Protocolo Tita a Vapor', mp: 38, cooldown: 10, type: 'mechanic_ult', category: 'physical',
+              id: 'mc_ult', name: 'Protocolo Tita a Vapor', mp: 44, cooldown: 10, type: 'mechanic_ult', category: 'physical',
               attackType: 'lightning', targetMode: 'all', mult: 2.35,
               desc: 'Invoca 2 Robos de Vapor, ergue +35 Barreira e dispara bombardeio perfurante em TODOS.',
             },
@@ -831,8 +831,8 @@ export const EXTRA_HERO_CLASSES = [
     levelGrowth: { maxHp: 2, maxMp: 1 },
     baseSkill: {
       id: 'ps_base', name: 'Golpe de Forcado', mp: 0, type: 'attack_regen', category: 'physical',
-      attackType: 'weapon', targetMode: 'single', mult: 0.94, mpGain: 5,
-      desc: 'Estocada de forcado sem custo que restaura 5 MP. Usa o tipo da Arma.',
+      attackType: 'weapon', targetMode: 'single', mult: 0.94, mpGain: 3,
+      desc: 'Estocada de forcado sem custo que restaura 3 MP. Usa o tipo da Arma.',
     },
     baseDefenseSkill: {
       id: 'ps_def0', name: 'Abaixar e Cobrir', mp: 0, type: 'starter_evade', category: 'defense',
@@ -850,7 +850,7 @@ export const EXTRA_HERO_CLASSES = [
           1: {
             name: 'Marmita Caseira', summary: 'Ativa: prepara comida quente que cura HP e MP como pocao!',
             skill: {
-              id: 'ck_1', name: 'Marmita Caseira', mp: 6, type: 'shield_heal', category: 'defense',
+              id: 'ck_1', name: 'Marmita Caseira', mp: 7, type: 'shield_heal', category: 'defense',
               attackType: 'fire', targetMode: 'self', healBase: 22, shieldBase: 8,
               desc: 'Comida caseira reconfortante que recupera HP e da Barreira.',
             },
@@ -859,7 +859,7 @@ export const EXTRA_HERO_CLASSES = [
           3: {
             name: 'Panela de Pressao', summary: 'Ativa (Fogo, TODOS, Recarga 1t): explode a panela + Queimadura!',
             skill: {
-              id: 'ck_3', name: 'Panela de Pressao', mp: 16, cd: 1, type: 'burn', category: 'physical',
+              id: 'ck_3', name: 'Panela de Pressao', mp: 20, cd: 1, type: 'burn', category: 'physical',
               attackType: 'fire', targetMode: 'all', mult: 1.65,
               desc: 'Explosao de Fogo em TODOS + Queimadura. Recarga: 1t.',
             },
@@ -868,7 +868,7 @@ export const EXTRA_HERO_CLASSES = [
           5: {
             name: 'Caldeirao Supremo ★', summary: 'Estrela (Fogo, TODOS, Recarga 2t): super explosao + cura 30% HP + Purifica!',
             skill: {
-              id: 'ck_5', name: 'Caldeirao Supremo', mp: 22, cd: 2, type: 'peasant_cauldron', category: 'physical',
+              id: 'ck_5', name: 'Caldeirao Supremo', mp: 27, cd: 2, type: 'peasant_cauldron', category: 'physical',
               attackType: 'fire', targetMode: 'all', mult: 2.25, cleanse: true,
               desc: 'Explode o Caldeirao em TODOS, cura 30% HP e purifica. Recarga: 2t.',
             },
@@ -883,7 +883,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Martelo de Bigorna', summary: 'Ativa (Terra, 1 Alvo) + libera Refino Proprio ate +1 direto no EQP!',
             flag: 'peasant_smith_1',
             skill: {
-              id: 'sm_1', name: 'Martelo de Bigorna', mp: 8, type: 'heavy_stun', category: 'physical',
+              id: 'sm_1', name: 'Martelo de Bigorna', mp: 10, type: 'heavy_stun', category: 'physical',
               attackType: 'earth', targetMode: 'single', mult: 1.32, stunChance: 0.45,
               desc: 'Martelada de Terra com chance de Stun.',
             },
@@ -892,7 +892,7 @@ export const EXTRA_HERO_CLASSES = [
           3: {
             name: 'Golpe Incandescente', summary: 'Ativa (Fogo, 2 Alvos): forja em brasa que acerta 2 inimigos e gera Barreira.',
             skill: {
-              id: 'sm_3', name: 'Golpe Incandescente', mp: 13, type: 'attack_shield', category: 'physical',
+              id: 'sm_3', name: 'Golpe Incandescente', mp: 16, type: 'attack_shield', category: 'physical',
               attackType: 'fire', targetMode: 'multi2', mult: 1.4, shieldBase: 18,
               desc: 'Ataque de Fogo em ate 2 inimigos gerando Barreira de aco.',
             },
@@ -910,7 +910,7 @@ export const EXTRA_HERO_CLASSES = [
           3: {
             name: 'Chave Mestra', summary: 'Ativa (Neutro, 1 Alvo): ataque perfurante que rouba Ouro e pode dar Stun!',
             skill: {
-              id: 'lk_3', name: 'Chave Mestra', mp: 10, type: 'peasant_steal', category: 'physical',
+              id: 'lk_3', name: 'Chave Mestra', mp: 12, type: 'peasant_steal', category: 'physical',
               attackType: 'neutral', targetMode: 'single', mult: 1.45, stunChance: 0.5,
               desc: 'Perfura armadura, rouba Ouro direto do alvo e pode atordoar.',
             },
@@ -926,7 +926,7 @@ export const EXTRA_HERO_CLASSES = [
           1: {
             name: 'Chamar Caramelo', summary: 'Ativa (Evoca Cao Caramelo tanque com barra de vida que ataca e protege!)',
             skill: {
-              id: 'pd_1', name: 'Chamar Caramelo', mp: 10, type: 'summon_custom', category: 'physical',
+              id: 'pd_1', name: 'Chamar Caramelo', mp: 12, type: 'summon_custom', category: 'physical',
               attackType: 'earth', targetMode: 'self', summonKind: 'dog',
               desc: 'Invoca o fiel Cao Caramelo com barra de vida e alta chance de proteger o dono!',
             },
@@ -934,7 +934,7 @@ export const EXTRA_HERO_CLASSES = [
           2: {
             name: 'Chamar Gatito', summary: 'Ativa (Evoca Gato Laranja veloz de Raio; lute com Cao + Gato juntos!)',
             skill: {
-              id: 'pd_2', name: 'Chamar Gatito', mp: 10, type: 'summon_custom', category: 'physical',
+              id: 'pd_2', name: 'Chamar Gatito', mp: 12, type: 'summon_custom', category: 'physical',
               attackType: 'lightning', targetMode: 'self', summonKind: 'cat',
               desc: 'Invoca Gato Arranhador de Raio de alto dano (ate 2 pets juntos!).',
             },
@@ -943,7 +943,7 @@ export const EXTRA_HERO_CLASSES = [
           4: {
             name: 'Passeio no Parque', summary: 'Ativa (Proprio): cura voce e TODOS seus pets vivos + +20 Barreira!',
             skill: {
-              id: 'pd_4', name: 'Passeio no Parque', mp: 12, type: 'spirit_heal_all', category: 'defense',
+              id: 'pd_4', name: 'Passeio no Parque', mp: 15, type: 'spirit_heal_all', category: 'defense',
               attackType: 'water', targetMode: 'self', shieldBase: 20,
               desc: 'Cura voce e seus pets, limpa penalidades e ergue Barreira.',
             },
@@ -959,8 +959,8 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Raio de Giz', summary: 'Ativa (Raio, 1 Alvo + recupera 10 MP) + Passiva (+16 MP Max)!',
             passiveBonus: { maxMp: 16 },
             skill: {
-              id: 'tc_1', name: 'Raio de Giz', mp: 4, type: 'attack_regen', category: 'magic',
-              attackType: 'lightning', targetMode: 'single', mult: 1.22, mpGain: 10,
+              id: 'tc_1', name: 'Raio de Giz', mp: 5, type: 'attack_regen', category: 'magic',
+              attackType: 'lightning', targetMode: 'single', mult: 1.22, mpGain: 7,
               desc: 'Magia basica precisa de Raio que ainda devolve 10 MP!',
             },
           },
@@ -969,7 +969,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Aula de Quimica', summary: 'Ativa (Veneno, 2 Alvos): mistura quimica que envenena e congela 2 alvos + +25% XP!',
             passiveBonus: { xpPct: 0.25 },
             skill: {
-              id: 'tc_3', name: 'Aula de Quimica', mp: 12, type: 'poison_chill', category: 'magic',
+              id: 'tc_3', name: 'Aula de Quimica', mp: 15, type: 'poison_chill', category: 'magic',
               attackType: 'poison', targetMode: 'multi2', mult: 1.25, applyPoison: 3,
               desc: 'Reacao quimica em ate 2 inimigos aplicando Veneno e Gelo.',
             },
@@ -979,7 +979,7 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Prova Final ★', summary: 'Estrela (Agua, TODOS, Recarga 2t): magia suprema em TODOS + +24 MP Max!',
             passiveBonus: { maxMp: 24, turnMpRegen: 3 },
             skill: {
-              id: 'tc_5', name: 'Prova Final', mp: 20, cd: 2, type: 'pierce', category: 'magic',
+              id: 'tc_5', name: 'Prova Final', mp: 24, cd: 2, type: 'pierce', category: 'magic',
               attackType: 'water', targetMode: 'all', mult: 1.95,
               desc: 'Magia perfurante de Agua em TODOS. Recarga: 2t.',
             },
