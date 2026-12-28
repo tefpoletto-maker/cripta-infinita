@@ -1742,10 +1742,36 @@ function openTreeModal() {
     </div>`;
   }).join('');
 
+  let prestigeSectionHtml = '';
+  if (!r.prestigeId) {
+    prestigeSectionHtml = `
+      <div class="tree-divider">Nv.10: Evolucao de Classe de Prestigio</div>
+      <div class="tree-cols">
+        <div class="tree-col">
+          <div class="tree-col-head">${pA.name}<br><small>${pA.tag}</small></div>
+        </div>
+        <div class="tree-col">
+          <div class="tree-col-head">${pB.name}<br><small>${pB.tag}</small></div>
+        </div>
+      </div>
+    `;
+  } else {
+    const prest = cls.prestiges[r.prestigeId];
+    prestigeSectionHtml = `
+      <div class="tree-divider">Nv.10: ${prest.name} (${prest.tag})</div>
+      <div class="tree-col chosen">
+        <div class="tree-col-head">${prest.name}<br><small>Ramificacao de Prestigio (Nv.11 a Nv.20)</small></div>
+        <div class="tree-node unlocked"><strong>Passiva (${prest.passiveName}):</strong> ${prest.passiveDesc}</div>
+        <div class="tree-node unlocked"><strong>Mod:</strong> ${prest.modSummary}</div>
+        ${renderPrestigeNodes(prest.nodes, true)}
+      </div>
+    `;
+  }
+
   const bodyHtml = `
     <div class="tree-root-box">
-      <strong>Nv.0 (Padrao): ${cls.baseSkill.name}</strong><br>
-      <small>Escolha livre entre Ramo A e Ramo B a cada degrau (Nv.1, 3, 5, 7, 9). Pares = Atributos.</small>
+      <strong>Nv.0 (${cls.name}): ${cls.baseSkill.name}</strong><br>
+      <small>Escolha livre entre os 2 ramos nos niveis impares (Nv.1, 3, 5, 7, 9). Niveis pares = Atributos.</small>
     </div>
     <div class="tree-cols">
       <div class="tree-col">
@@ -1757,22 +1783,10 @@ function openTreeModal() {
         ${renderFreeBaseNodes(bB.nodes, 'B')}
       </div>
     </div>
-    <div class="tree-divider">Nv.10: Evolucao para Classe de Prestigio (trilha reta Nv.11 a Nv.20)</div>
-    <div class="tree-cols">
-      <div class="tree-col ${r.prestigeId === pA.id ? 'chosen' : (r.prestigeId === pB.id ? 'dimmed' : '')}">
-        <div class="tree-col-head">${pA.name}<br><small>${pA.tag}</small></div>
-        <div class="tree-node ${r.prestigeId === pA.id ? 'unlocked' : ''}"><strong>Mod:</strong> ${pA.modSummary}</div>
-        ${renderPrestigeNodes(pA.nodes, r.prestigeId === pA.id)}
-      </div>
-      <div class="tree-col ${r.prestigeId === pB.id ? 'chosen' : (r.prestigeId === pA.id ? 'dimmed' : '')}">
-        <div class="tree-col-head">${pB.name}<br><small>${pB.tag}</small></div>
-        <div class="tree-node ${r.prestigeId === pB.id ? 'unlocked' : ''}"><strong>Mod:</strong> ${pB.modSummary}</div>
-        ${renderPrestigeNodes(pB.nodes, r.prestigeId === pB.id)}
-      </div>
-    </div>
+    ${prestigeSectionHtml}
   `;
 
-  openModal(`Arvore Nv.0 a Nv.20: ${getHeroDisplayName()} (Nv.${r.level})`, bodyHtml, [
+  openModal(`Arvore de Habilidades: ${getHeroDisplayName()} (Nv.${r.level})`, bodyHtml, [
     { label: 'Fechar', cls: 'btn-primary', onClick: closeModal },
   ]);
 }
