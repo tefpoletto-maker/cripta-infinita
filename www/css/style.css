@@ -556,6 +556,19 @@ html, body {
 .s-pill.armorBuff { background: #435775; border-color: #bfd4f2; }
 .s-pill.guard { background: #225478; border-color: #82d0ff; }
 .s-pill.evade { background: #266b59; border-color: #8affd4; }
+.s-pill.acid { background: #3b6b19; border-color: #a6ff4d; color: #ebffd4; }
+.s-pill.charge { background: #8f470c; border-color: #ffcf4d; color: #fff2b8; }
+.s-pill.ultReady { background: linear-gradient(90deg, #b87c10, #e3a71e); border-color: #fff6b8; color: #120e1a; cursor: pointer; }
+.s-pill.ultProg { background: #2d2642; border-color: #9e87cf; color: #dfd4ff; }
+.dmg-style-tag {
+  font-size: 7.5px;
+  font-weight: bold;
+  padding: 1px 4px;
+  border-radius: 2px;
+  letter-spacing: 0.3px;
+}
+.dmg-style-tag.phys { background: #4a241c; border: 1px solid #f08c5c; color: #ffd4bd; }
+.dmg-style-tag.mag { background: #212554; border: 1px solid #8a9eff; color: #d6e0ff; }
 
 /* Barra de Evocacoes aliadas (ate 2) dentro da placa do heroi */
 .summons-hud {
@@ -983,6 +996,48 @@ html, body {
 .tree-divider { text-align: center; font-size: 10px; font-weight: bold; color: #ffe8a6; background: #2e2438; border: 1px dashed var(--border-gold); padding: 4px; }
 
 .choice-card { background: #1d2133; border: 2px solid var(--border); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.choice-card.clickable {
+  cursor: pointer;
+  transition: border-color 0.14s, transform 0.1s, box-shadow 0.14s;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 3px 0 #090a10;
+}
+.choice-card.clickable:hover {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #2d2842 0%, #1c192b 100%);
+  box-shadow: inset 0 0 0 1px #fff1a8, 0 0 12px rgba(247, 213, 71, 0.3);
+}
+.choice-card.clickable:active { transform: translateY(1px); }
+.choice-tap-hint {
+  margin-top: 3px;
+  align-self: flex-end;
+  font-size: 8.5px;
+  font-weight: bold;
+  color: var(--gold);
+  background: #2b210e;
+  border: 1px solid var(--border-gold);
+  padding: 1px 5px;
+  letter-spacing: 0.4px;
+}
+.attr-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.attr-choice-card {
+  background: linear-gradient(180deg, #262b42 0%, #171a2b 100%);
+  border: 2px solid var(--border);
+  padding: 8px 7px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  color: var(--text);
+  font-family: inherit;
+}
+.attr-choice-card:hover { border-color: var(--gold); background: #2d2842; }
+.attr-choice-card strong { font-size: 11px; color: var(--gold); }
+.attr-choice-card span { font-size: 9px; color: var(--muted); }
 .choice-card-head { display: flex; align-items: center; gap: 8px; }
 .choice-card-head canvas { width: 52px; height: 52px; image-rendering: pixelated; background: #0e101a; border: 2px solid var(--border-gold); }
 .choice-card strong { color: var(--gold); font-size: 13px; }

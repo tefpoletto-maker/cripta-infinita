@@ -169,7 +169,23 @@ export const STATUS_TOOLTIPS = {
   },
   evade: {
     title: 'Postura Evasiva (+Esquiva)',
-    desc: 'Aumenta drasticamente sua chance de esquivar completamente dos golpes neste turno.',
+    desc: 'Aumenta drasticamente sua chance de esquivar completamente dos golpes neste turno (limite 70%).',
+  },
+  acid: {
+    title: 'Corrosao Acida (ACIDO)',
+    desc: 'Reduz 30% da Defesa Fisica (DEF) e Defesa Magica (DEFM) do alvo enquanto durar.',
+  },
+  charge: {
+    title: 'Carregando Golpe de Chefe',
+    desc: 'O Chefe prepara um ataque massivo por 2 turnos que tambem regenera sua Vida! Atordoe ou defenda-se!',
+  },
+  ultReady: {
+    title: 'Ultimate Carregada (10/10)',
+    desc: 'Toque diretamente no Heroi na arena (ou no botao Ultimate) para liberar! Requer MP significativo.',
+  },
+  ultProg: {
+    title: 'Carga da Ultimate',
+    desc: 'Carrega +1 a cada turno de combate e persiste entre batalhas ate atingir 10/10.',
   },
 };
 
@@ -187,7 +203,7 @@ export const HERO_CLASSES = [
     sprite: 'warrior',
     unlock: { mode: 'free' },
     role: 'Combate corpo a corpo versatil',
-    stats: { hp: 74, mp: 40, atk: 9, def: 3, crit: 0.09, dodge: 0.06 },
+    stats: { hp: 74, mp: 40, atk: 10, mag: 5, def: 4, mdef: 2, crit: 0.09, dodge: 0.06 },
     levelGrowth: { maxHp: 4, maxMp: 1, atkOdd: 1 },
     baseSkill: {
       id: 'w_base',
@@ -348,9 +364,9 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Sagrado, TODOS): pilar sagrado em todos os inimigos, purifica tudo e cura 38% HP.',
             ultimate: {
-              id: 'p_ult', name: 'Julgamento Celestial', mp: 26, cooldown: 3, type: 'paladin_ult',
+              id: 'p_ult', name: 'Julgamento Celestial', mp: 38, cooldown: 10, type: 'paladin_ult', category: 'physical',
               attackType: 'holy', targetMode: 'all',
-              mult: 2.20, holy: true, cleanse: true,
+              mult: 2.30, holy: true, cleanse: true,
               desc: 'Dano Sagrado em TODOS os inimigos, purifica penalidades e cura 38% HP.',
             },
           },
@@ -387,9 +403,9 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (TODOS): tempestade de cortes que detona Sangramento de todos os inimigos!',
             ultimate: {
-              id: 'm_ult', name: 'Execucao Sanguinaria', mp: 22, cooldown: 3, type: 'merc_ult',
+              id: 'm_ult', name: 'Execucao Sanguinaria', mp: 36, cooldown: 10, type: 'merc_ult', category: 'physical',
               attackType: 'weapon', targetMode: 'all',
-              hits: 2, mult: 1.15, desc: 'Ataques perfurantes em TODOS que explodem Sangramento acumulado.',
+              hits: 2, mult: 1.20, desc: 'Ataques perfurantes em TODOS que explodem Sangramento acumulado.',
             },
           },
         },
@@ -406,8 +422,8 @@ export const HERO_CLASSES = [
     sprite: 'mage',
     unlock: { mode: 'free' },
     role: 'Magias destrutivas ou controle elemental',
-    stats: { hp: 56, mp: 58, atk: 10, def: 2, crit: 0.11, dodge: 0.06 },
-    levelGrowth: { maxHp: 2, maxMp: 3, atkOdd: 1 },
+    stats: { hp: 56, mp: 58, atk: 5, mag: 11, def: 2, mdef: 4, crit: 0.11, dodge: 0.06 },
+    levelGrowth: { maxHp: 2, maxMp: 3, magOdd: 1 },
     baseSkill: {
       id: 'mg_base',
       name: 'Centelha Arcana',
@@ -444,8 +460,8 @@ export const HERO_CLASSES = [
           1: {
             name: 'Bola de Fogo',
             kind: 'active_passive',
-            summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+3 ATQ Magico).',
-            passiveBonus: { atk: 3 },
+            summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+3 MAG).',
+            passiveBonus: { mag: 3 },
             skill: {
               id: 'mg_a1', name: 'Bola de Fogo', mp: 12, type: 'burn', category: 'magic',
               element: 'fire', attackType: 'fire', targetMode: 'multi2',
@@ -510,7 +526,7 @@ export const HERO_CLASSES = [
         modSummary: 'Todas as magias ganham [Amplificada] (+20% dano bruto e perfuracao magica).',
         passiveName: 'Poder Arcano Supremo',
         passiveDesc: '+20% dano bruto em todas as magias e +20 MP Maximo.',
-        passiveBonus: { skillDmgPct: 0.20, maxMp: 20, atk: 3 },
+        passiveBonus: { skillDmgPct: 0.20, maxMp: 20, mag: 3 },
         skillMods: { magic: { tag: 'Amplificada', bonusMult: 0.20, pierceBonus: 0.35 } },
         nodes: {
           11: {
@@ -526,15 +542,15 @@ export const HERO_CLASSES = [
           13: { name: 'Fluxo de Mana', kind: 'passive', summary: '+24 MP Maximo e regenera +3 MP no inicio de cada turno.', passiveBonus: { maxMp: 24, turnMpRegen: 3 } },
           15: { name: 'Ressonancia', kind: 'passive', summary: 'A cada 2 magias no combate, a proxima causa +35% dano.', flag: 'am_resonance' },
           17: { name: 'Mente Brilhante', kind: 'passive', summary: '+12% Critico magico e reduz custo de MP em 1.', passiveBonus: { crit: 0.12, mpDiscount: 1 } },
-          19: { name: 'Singularidade', kind: 'passive', summary: '+15% dano em todas as magias e +4 ATQ.', passiveBonus: { skillDmgPct: 0.15, atk: 4 } },
+          19: { name: 'Singularidade', kind: 'passive', summary: '+15% dano em todas as magias e +4 MAG.', passiveBonus: { skillDmgPct: 0.15, mag: 4 } },
           20: {
             name: 'Cataclismo Meteorico',
             kind: 'ultimate',
             summary: 'ULTIMATE (Fogo, TODOS): chuva de meteoros em todos os inimigos com Queimadura.',
             ultimate: {
-              id: 'am_ult', name: 'Cataclismo Meteorico', mp: 30, cooldown: 3, type: 'archmage_ult',
+              id: 'am_ult', name: 'Cataclismo Meteorico', mp: 42, cooldown: 10, type: 'archmage_ult', category: 'magic',
               attackType: 'fire', targetMode: 'all',
-              mult: 2.55, desc: 'Dano de Fogo extremo em TODOS os inimigos, ignora defesa e incendeia.',
+              mult: 2.65, desc: 'Dano de Fogo extremo em TODOS os inimigos, ignora DEFM e incendeia.',
             },
           },
         },
@@ -570,9 +586,9 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Raio, TODOS + Evoca): invoca Avatar Supremo de alta Vida e atinge todos!',
             ultimate: {
-              id: 'ev_ult', name: 'Avatar Elemental', mp: 26, cooldown: 4, type: 'evoker_ult',
+              id: 'ev_ult', name: 'Avatar Elemental', mp: 40, cooldown: 10, type: 'evoker_ult', category: 'magic',
               attackType: 'lightning', targetMode: 'all',
-              mult: 2.0, desc: 'Invoca o Avatar dos Elementos (alta Vida e Ataque) e eletrocuta TODOS.',
+              mult: 2.1, desc: 'Invoca o Avatar dos Elementos (alta Vida e Ataque) e eletrocuta TODOS.',
             },
           },
         },
@@ -589,7 +605,7 @@ export const HERO_CLASSES = [
     sprite: 'rogue',
     unlock: { mode: 'free' },
     role: 'Venenos letais ou criticos precisos',
-    stats: { hp: 60, mp: 42, atk: 10, def: 2, crit: 0.14, dodge: 0.11 },
+    stats: { hp: 60, mp: 42, atk: 10, mag: 6, def: 2, mdef: 2, crit: 0.14, dodge: 0.11 },
     levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1, crit: 0.01 },
     baseSkill: {
       id: 'rg_base',
@@ -715,9 +731,9 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Maldito, TODOS): cadeia completa de Veneno, Stun, Sangramento e Critico em TODOS!',
             ultimate: {
-              id: 'as_ult', name: 'Sinfonia das Sombras', mp: 24, cooldown: 3, type: 'assassin_ult',
+              id: 'as_ult', name: 'Sinfonia das Sombras', mp: 36, cooldown: 10, type: 'assassin_ult', category: 'physical',
               attackType: 'cursed', targetMode: 'all',
-              mult: 0.85, desc: 'Executa Veneno -> Stun -> Sangramento -> Critico em TODOS os inimigos.',
+              mult: 0.90, desc: 'Executa Veneno -> Stun -> Sangramento -> Critico em TODOS os inimigos.',
             },
           },
         },
@@ -753,9 +769,9 @@ export const HERO_CLASSES = [
             kind: 'ultimate',
             summary: 'ULTIMATE (Raio, TODOS): gera 2 Ilusoes e acerta TODOS os inimigos com Fogo, Gelo e Raio!',
             ultimate: {
-              id: 'tr_ult', name: 'Tempestade Fantasma', mp: 24, cooldown: 3, type: 'trickster_ult',
+              id: 'tr_ult', name: 'Tempestade Fantasma', mp: 38, cooldown: 10, type: 'trickster_ult', category: 'magic',
               attackType: 'lightning', targetMode: 'all',
-              mult: 2.1, desc: 'Cria 2 Ilusoes e desfere tempestade prismatica critica em TODOS.',
+              mult: 2.2, desc: 'Cria 2 Ilusoes e desfere tempestade prismatica critica em TODOS.',
             },
           },
         },
@@ -778,8 +794,8 @@ export function xpRequiredForLevel(level) {
 export const PERMANENT_RELICS = [
   { id: 'ruby_ring', name: 'Anel de Rubi', cost: 25, maxLvl: 7, desc: '+8% Vida Maxima por nivel em todas as runs (ate +56%).', bonus: { hpPct: 0.08 } },
   { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 25, maxLvl: 7, desc: '+9% Mana Maxima por nivel e +1 MP/sala a cada 2 niveis.', bonus: { mpPct: 0.09, roomMpHalf: 1 } },
-  { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 7, desc: '+1 Ataque base permanente por nivel (ate +7 ATQ).', bonus: { atkFlat: 1 } },
-  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 7, desc: '+1 Defesa base permanente por nivel (ate +7 DEF).', bonus: { defFlat: 1 } },
+  { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 7, desc: '+1 ATQ Fisico e +1 ATQ Magico por nivel (ate +7/+7).', bonus: { atkFlat: 1, magFlat: 1 } },
+  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 7, desc: '+1 DEF Fisica e +1 DEF Magica por nivel (ate +7/+7).', bonus: { defFlat: 1, mdefFlat: 1 } },
   { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 7, desc: '+12% Ouro e Almas Eternas por nivel (ate +84%).', bonus: { goldPct: 0.12 } },
   { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 7, desc: '+10% XP ganho por nivel (ate +70%).', bonus: { xpPct: 0.10 } },
   { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 45, maxLvl: 7, desc: '+2% Esquiva e +2% Critico por nivel (ate +14%).', bonus: { dodge: 0.02, crit: 0.02 } },
@@ -789,46 +805,49 @@ export const PERMANENT_RELICS = [
   { id: 'phoenix_heart', name: 'Coracao de Fenix', cost: 130, maxLvl: 1, desc: 'Revive 1x por run com 45% de Vida.', bonus: { autoRevive: 1 } },
 ];
 
-// Monstros, Elites e Bosses 16-bit 64x64 com 1 ou 2 tipos + tipo de ataque proprio
+// Monstros, Elites e Bosses 16-bit 64x64 com separacao Fisico (ATQ/DEF) vs Magico (MAG/DEFM),
+// perfis fisicos, especiais e hibridos, monstros de desgaste/dreno de MP e chefes epicos com Forma 2!
 export const MONSTERS = [
-  { name: 'Rato Gigante', sprite: 'rat', types: ['neutral'], attackType: 'neutral', hp: 38, atk: 10, def: 1, xp: 17, gold: 10, minFloor: 1, trait: 'bleed', pattern: ['attack', 'multi', 'debuff'] },
-  { name: 'Morcego Eletrico', sprite: 'bat', types: ['lightning'], attackType: 'lightning', hp: 36, atk: 11, def: 1, xp: 17, gold: 10, minFloor: 1, pattern: ['multi', 'attack', 'heavy'] },
-  { name: 'Slime Acido', sprite: 'slime_acid', types: ['poison', 'water'], attackType: 'poison', hp: 42, atk: 11, def: 2, xp: 18, gold: 11, minFloor: 1, trait: 'poison', pattern: ['attack', 'debuff', 'heavy'] },
-  { name: 'Slime de Magma', sprite: 'slime_magma', types: ['fire', 'earth'], attackType: 'fire', hp: 50, atk: 13, def: 3, xp: 23, gold: 14, minFloor: 1, trait: 'burn', pattern: ['debuff', 'heavy', 'attack'] },
-  { name: 'Slime Glacial', sprite: 'slime_frost', types: ['water'], attackType: 'water', hp: 52, atk: 12, def: 4, xp: 23, gold: 14, minFloor: 1, trait: 'chill', pattern: ['defend', 'debuff', 'heavy'] },
-  { name: 'Goblin Saqueador', sprite: 'goblin_raider', types: ['earth'], attackType: 'earth', hp: 46, atk: 12, def: 2, xp: 21, gold: 15, minFloor: 1, pattern: ['attack', 'multi', 'defend'] },
-  { name: 'Goblin Xama', sprite: 'goblin_shaman', types: ['lightning', 'poison'], attackType: 'lightning', hp: 44, atk: 14, def: 2, xp: 24, gold: 17, minFloor: 1, trait: 'poison', pattern: ['debuff', 'fury', 'heavy'] },
-  { name: 'Goblin Blindado', sprite: 'goblin_berserker', types: ['earth', 'fire'], attackType: 'fire', hp: 58, atk: 16, def: 3, xp: 30, gold: 21, minFloor: 2, trait: 'bleed', pattern: ['fury', 'multi', 'heavy'] },
-  { name: 'Esqueleto Guerreiro', sprite: 'skeleton_warrior', types: ['cursed'], attackType: 'cursed', hp: 54, atk: 13, def: 4, xp: 25, gold: 16, minFloor: 1, evil: true, pattern: ['defend', 'attack', 'heavy'] },
-  { name: 'Esqueleto Arqueiro', sprite: 'skeleton_cursed', types: ['cursed', 'poison'], attackType: 'poison', hp: 58, atk: 16, def: 3, xp: 31, gold: 21, minFloor: 2, evil: true, trait: 'poison', pattern: ['debuff', 'multi', 'heavy'] },
-  { name: 'Mumia Antiga', sprite: 'mummy', types: ['cursed', 'earth'], attackType: 'cursed', hp: 64, atk: 15, def: 4, xp: 32, gold: 22, minFloor: 2, evil: true, trait: 'poison', pattern: ['defend', 'debuff', 'heavy'] },
-  { name: 'Aranha Gigante', sprite: 'spider', types: ['poison'], attackType: 'poison', hp: 60, atk: 16, def: 3, xp: 33, gold: 22, minFloor: 1, trait: 'poison', pattern: ['debuff', 'multi', 'heavy'] },
-  { name: 'Kobold Brutamontes', sprite: 'orc_brute', types: ['fire', 'earth'], attackType: 'earth', hp: 74, atk: 17, def: 4, xp: 36, gold: 24, minFloor: 2, pattern: ['fury', 'heavy', 'attack'] },
-  { name: 'Golem de Pedra', sprite: 'orc_armored', types: ['earth'], attackType: 'earth', hp: 84, atk: 16, def: 8, xp: 42, gold: 28, minFloor: 2, pattern: ['defend', 'heavy', 'defend'] },
-  { name: 'Sentinela Radiante', sprite: 'knight_dark', types: ['holy', 'earth'], attackType: 'holy', hp: 76, atk: 17, def: 6, xp: 40, gold: 28, minFloor: 2, pattern: ['defend', 'attack', 'heavy'] },
-  { name: 'Cultista Sombrio', sprite: 'cultist_shadow', types: ['cursed', 'fire'], attackType: 'fire', hp: 60, atk: 18, def: 3, xp: 38, gold: 25, minFloor: 2, evil: true, trait: 'burn', pattern: ['fury', 'debuff', 'heavy'] },
-  { name: 'Cultista de Sangue', sprite: 'cultist_blood', types: ['cursed'], attackType: 'cursed', hp: 70, atk: 19, def: 4, xp: 44, gold: 29, minFloor: 3, evil: true, trait: 'bleed', pattern: ['debuff', 'multi', 'heavy'] },
-  { name: 'Mimico Voraz', sprite: 'mimic', types: ['neutral'], attackType: 'neutral', hp: 82, atk: 18, def: 6, xp: 46, gold: 42, minFloor: 2, pattern: ['defend', 'heavy', 'multi'] },
-  { name: 'Demonio Menor', sprite: 'demon_imp', types: ['fire', 'lightning'], attackType: 'fire', hp: 88, atk: 21, def: 5, xp: 52, gold: 34, minFloor: 3, evil: true, trait: 'burn', pattern: ['multi', 'debuff', 'heavy'] },
-  { name: 'Demonio Abissal', sprite: 'demon_abyss', types: ['cursed', 'fire'], attackType: 'cursed', hp: 102, atk: 24, def: 6, xp: 62, gold: 40, minFloor: 4, evil: true, trait: 'poison', pattern: ['fury', 'heavy', 'multi'] },
-  { name: 'Cavaleiro Osseo', sprite: 'knight_dark', types: ['cursed', 'earth'], attackType: 'cursed', hp: 106, atk: 23, def: 9, xp: 64, gold: 44, minFloor: 4, evil: true, trait: 'bleed', pattern: ['defend', 'heavy', 'debuff'] },
-  { name: 'Espectro da Lanterna', sprite: 'knight_spectral', types: ['water', 'cursed'], attackType: 'water', hp: 98, atk: 25, def: 7, xp: 68, gold: 46, minFloor: 3, evil: true, trait: 'chill', pattern: ['debuff', 'multi', 'heavy'] },
+  { name: 'Rato Gigante', sprite: 'rat', types: ['neutral'], attackType: 'neutral', atkStyle: 'physical', hp: 38, atk: 10, mag: 5, def: 2, mdef: 1, xp: 17, gold: 8, minFloor: 1, trait: 'bleed', pattern: ['attack', 'multi', 'debuff'] },
+  { name: 'Morcego Eletrico', sprite: 'bat', types: ['lightning'], attackType: 'lightning', atkStyle: 'magic', hp: 36, atk: 6, mag: 11, def: 1, mdef: 4, xp: 17, gold: 8, minFloor: 1, pattern: ['multi', 'attack', 'heavy'] },
+  { name: 'Slime Acido', sprite: 'slime_acid', types: ['poison', 'water'], attackType: 'poison', atkStyle: 'magic', hp: 44, atk: 7, mag: 11, def: 2, mdef: 4, xp: 18, gold: 8, minFloor: 1, trait: 'poison', pattern: ['attack', 'debuff', 'heavy'] },
+  { name: 'Slime de Magma', sprite: 'slime_magma', types: ['fire', 'earth'], attackType: 'fire', atkStyle: 'hybrid', hp: 52, atk: 12, mag: 13, def: 4, mdef: 3, xp: 23, gold: 10, minFloor: 1, trait: 'burn', pattern: ['debuff', 'heavy', 'attack'] },
+  { name: 'Slime Glacial', sprite: 'slime_frost', types: ['water'], attackType: 'water', atkStyle: 'magic', hp: 66, atk: 7, mag: 10, def: 3, mdef: 8, xp: 24, gold: 10, minFloor: 1, trait: 'chill', pattern: ['defend', 'drain_mp', 'debuff', 'attack'] },
+  { name: 'Armadura Animada', sprite: 'knight_dark', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 82, atk: 10, mag: 5, def: 9, mdef: 3, xp: 26, gold: 12, minFloor: 1, pattern: ['defend', 'drain_mp', 'attack', 'defend'] },
+  { name: 'Goblin Saqueador', sprite: 'goblin_raider', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 46, atk: 12, mag: 5, def: 3, mdef: 1, xp: 21, gold: 11, minFloor: 1, pattern: ['attack', 'multi', 'defend'] },
+  { name: 'Goblin Xama', sprite: 'goblin_shaman', types: ['lightning', 'poison'], attackType: 'lightning', atkStyle: 'magic', hp: 46, atk: 6, mag: 14, def: 1, mdef: 6, xp: 24, gold: 12, minFloor: 1, trait: 'poison', pattern: ['debuff', 'drain_mp', 'fury', 'heavy'] },
+  { name: 'Goblin Blindado', sprite: 'goblin_berserker', types: ['earth', 'fire'], attackType: 'fire', atkStyle: 'physical', hp: 60, atk: 16, mag: 7, def: 5, mdef: 2, xp: 30, gold: 15, minFloor: 2, trait: 'bleed', pattern: ['fury', 'multi', 'heavy'] },
+  { name: 'Esqueleto Guerreiro', sprite: 'skeleton_warrior', types: ['cursed'], attackType: 'cursed', atkStyle: 'physical', hp: 56, atk: 13, mag: 6, def: 5, mdef: 2, xp: 25, gold: 12, minFloor: 1, evil: true, pattern: ['defend', 'attack', 'heavy'] },
+  { name: 'Esqueleto Arqueiro', sprite: 'skeleton_cursed', types: ['cursed', 'poison'], attackType: 'poison', atkStyle: 'physical', hp: 58, atk: 16, mag: 8, def: 3, mdef: 3, xp: 31, gold: 15, minFloor: 2, evil: true, trait: 'poison', pattern: ['debuff', 'multi', 'heavy'] },
+  { name: 'Mumia Antiga', sprite: 'mummy', types: ['cursed', 'earth'], attackType: 'cursed', atkStyle: 'hybrid', hp: 72, atk: 14, mag: 14, def: 5, mdef: 6, xp: 32, gold: 16, minFloor: 2, evil: true, trait: 'poison', pattern: ['defend', 'drain_mp', 'debuff', 'heavy'] },
+  { name: 'Aranha Gigante', sprite: 'spider', types: ['poison'], attackType: 'poison', atkStyle: 'physical', hp: 60, atk: 16, mag: 8, def: 3, mdef: 2, xp: 33, gold: 16, minFloor: 1, trait: 'poison', pattern: ['debuff', 'multi', 'heavy'] },
+  { name: 'Kobold Brutamontes', sprite: 'orc_brute', types: ['fire', 'earth'], attackType: 'earth', atkStyle: 'physical', hp: 76, atk: 18, mag: 7, def: 6, mdef: 2, xp: 36, gold: 17, minFloor: 2, pattern: ['fury', 'heavy', 'attack'] },
+  { name: 'Golem de Pedra', sprite: 'orc_armored', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 108, atk: 14, mag: 6, def: 11, mdef: 4, xp: 44, gold: 20, minFloor: 2, pattern: ['defend', 'drain_mp', 'heavy', 'defend'] },
+  { name: 'Espectro Sifao', sprite: 'cultist_shadow', types: ['cursed', 'water'], attackType: 'water', atkStyle: 'magic', hp: 92, atk: 7, mag: 13, def: 3, mdef: 11, xp: 42, gold: 19, minFloor: 2, evil: true, trait: 'chill', pattern: ['drain_mp', 'defend', 'debuff', 'attack'] },
+  { name: 'Sentinela Radiante', sprite: 'knight_dark', types: ['holy', 'earth'], attackType: 'holy', atkStyle: 'hybrid', hp: 82, atk: 16, mag: 17, def: 6, mdef: 7, xp: 40, gold: 20, minFloor: 2, pattern: ['defend', 'attack', 'heavy'] },
+  { name: 'Cultista Sombrio', sprite: 'cultist_shadow', types: ['cursed', 'fire'], attackType: 'fire', atkStyle: 'magic', hp: 62, atk: 8, mag: 18, def: 2, mdef: 7, xp: 38, gold: 18, minFloor: 2, evil: true, trait: 'burn', pattern: ['fury', 'debuff', 'heavy'] },
+  { name: 'Cultista de Sangue', sprite: 'cultist_blood', types: ['cursed'], attackType: 'cursed', atkStyle: 'magic', hp: 74, atk: 9, mag: 19, def: 3, mdef: 8, xp: 44, gold: 21, minFloor: 3, evil: true, trait: 'bleed', pattern: ['debuff', 'drain_mp', 'multi', 'heavy'] },
+  { name: 'Mimico Voraz', sprite: 'mimic', types: ['neutral'], attackType: 'neutral', atkStyle: 'physical', hp: 88, atk: 18, mag: 9, def: 7, mdef: 4, xp: 46, gold: 30, minFloor: 2, pattern: ['defend', 'heavy', 'multi'] },
+  { name: 'Demonio Menor', sprite: 'demon_imp', types: ['fire', 'lightning'], attackType: 'fire', atkStyle: 'magic', hp: 88, atk: 12, mag: 21, def: 4, mdef: 7, xp: 52, gold: 24, minFloor: 3, evil: true, trait: 'burn', pattern: ['multi', 'debuff', 'heavy'] },
+  { name: 'Demonio Abissal', sprite: 'demon_abyss', types: ['cursed', 'fire'], attackType: 'cursed', atkStyle: 'hybrid', hp: 106, atk: 24, mag: 24, def: 6, mdef: 7, xp: 62, gold: 28, minFloor: 4, evil: true, trait: 'poison', pattern: ['fury', 'heavy', 'multi'] },
+  { name: 'Cavaleiro Osseo', sprite: 'knight_dark', types: ['cursed', 'earth'], attackType: 'cursed', atkStyle: 'physical', hp: 112, atk: 23, mag: 10, def: 11, mdef: 4, xp: 64, gold: 31, minFloor: 4, evil: true, trait: 'bleed', pattern: ['defend', 'heavy', 'debuff'] },
+  { name: 'Espectro da Lanterna', sprite: 'knight_spectral', types: ['water', 'cursed'], attackType: 'water', atkStyle: 'magic', hp: 102, atk: 10, mag: 25, def: 4, mdef: 11, xp: 68, gold: 32, minFloor: 3, evil: true, trait: 'chill', pattern: ['drain_mp', 'debuff', 'multi', 'heavy'] },
 ];
 
 export const ELITES = [
-  { name: 'Minotauro Executor', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', hp: 108, atk: 17, def: 5, xp: 54, gold: 40, souls: 20, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'heavy', 'defend', 'multi'] },
-  { name: 'Campeao Goblin', sprite: 'goblin_berserker', types: ['earth', 'poison'], attackType: 'poison', hp: 94, atk: 16, def: 4, xp: 48, gold: 36, souls: 18, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'multi', 'heavy', 'defend'] },
-  { name: 'Espectro Sombrio', sprite: 'knight_spectral', types: ['water', 'cursed'], attackType: 'water', hp: 104, atk: 17, def: 6, xp: 52, gold: 40, souls: 20, minFloor: 2, trait: 'chill', evil: true, pattern: ['defend', 'debuff', 'heavy', 'multi'] },
-  { name: 'Lorde Demonio', sprite: 'demon_abyss', types: ['fire', 'cursed'], attackType: 'fire', hp: 150, atk: 24, def: 7, xp: 76, gold: 56, souls: 28, minFloor: 3, trait: 'burn', evil: true, pattern: ['debuff', 'fury', 'multi', 'heavy'] },
+  { name: 'Minotauro Executor', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', atkStyle: 'physical', hp: 118, atk: 18, mag: 9, def: 7, mdef: 3, xp: 54, gold: 28, souls: 20, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'heavy', 'defend', 'multi'] },
+  { name: 'Campeao Goblin', sprite: 'goblin_berserker', types: ['earth', 'poison'], attackType: 'poison', atkStyle: 'physical', hp: 102, atk: 17, mag: 8, def: 6, mdef: 3, xp: 48, gold: 26, souls: 18, minFloor: 1, trait: 'bleed', evil: false, pattern: ['fury', 'multi', 'heavy', 'defend'] },
+  { name: 'Espectro Sombrio', sprite: 'knight_spectral', types: ['water', 'cursed'], attackType: 'water', atkStyle: 'magic', hp: 114, atk: 10, mag: 18, def: 4, mdef: 9, xp: 52, gold: 28, souls: 20, minFloor: 2, trait: 'chill', evil: true, pattern: ['defend', 'drain_mp', 'debuff', 'heavy', 'multi'] },
+  { name: 'Lorde Demonio', sprite: 'demon_abyss', types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'hybrid', hp: 162, atk: 24, mag: 25, def: 7, mdef: 8, xp: 76, gold: 40, souls: 28, minFloor: 3, trait: 'burn', evil: true, pattern: ['debuff', 'fury', 'multi', 'heavy'] },
 ];
 
 export const BOSSES = [
-  { name: 'Rei Goblin', sprite: 'boss_goblin', types: ['earth', 'poison'], attackType: 'earth', hp: 132, atk: 16, def: 4, special: 'Grito de Guerra', trait: 'bleed', evil: false, pattern: ['fury', 'multi', 'defend', 'heavy'] },
-  { name: 'Lich Antigo', sprite: 'boss_lich', types: ['cursed', 'water'], attackType: 'cursed', hp: 192, atk: 21, def: 6, special: 'Dreno Necrotico', trait: 'poison', evil: true, pattern: ['debuff', 'defend', 'heavy', 'multi'] },
-  { name: 'Minotauro Rei', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', hp: 225, atk: 24, def: 8, special: 'Machado Titanico', trait: 'bleed', evil: false, pattern: ['fury', 'heavy', 'multi', 'defend'] },
-  { name: 'Golem de Magma', sprite: 'boss_golem', types: ['fire', 'earth'], attackType: 'fire', hp: 255, atk: 26, def: 10, special: 'Esmagamento Igneo', trait: 'burn', evil: false, pattern: ['defend', 'heavy', 'fury', 'heavy'] },
-  { name: 'Dragao de Cinzas', sprite: 'boss_dragon', types: ['fire', 'lightning'], attackType: 'fire', hp: 295, atk: 29, def: 9, special: 'Sopro Flamejante', trait: 'burn', evil: false, pattern: ['debuff', 'multi', 'fury', 'heavy'] },
-  { name: 'Olho do Abismo', sprite: 'boss_abyss', types: ['cursed', 'lightning'], attackType: 'lightning', hp: 340, atk: 33, def: 10, special: 'Raio do Caos', trait: 'poison', evil: true, pattern: ['fury', 'debuff', 'multi', 'heavy'] },
+  { name: 'Rei Goblin', sprite: 'boss_goblin', types: ['earth', 'poison'], attackType: 'earth', atkStyle: 'physical', hp: 225, atk: 16, mag: 9, def: 7, mdef: 5, special: 'Grito de Guerra', trait: 'bleed', evil: false, minionPool: ['Goblin Saqueador', 'Goblin Xama'], pattern: ['attack', 'summon_minion', 'multi', 'defend', 'charge_1', 'heavy'] },
+  { name: 'Lich Antigo', sprite: 'boss_lich', types: ['cursed', 'water'], attackType: 'cursed', atkStyle: 'magic', hp: 310, atk: 12, mag: 22, def: 6, mdef: 10, special: 'Dreno Necrotico', trait: 'poison', evil: true, minionPool: ['Esqueleto Guerreiro', 'Espectro Sifao'], pattern: ['debuff', 'summon_minion', 'drain_mp', 'charge_1', 'heavy', 'multi'] },
+  { name: 'Minotauro Rei', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', atkStyle: 'physical', hp: 365, atk: 25, mag: 12, def: 11, mdef: 6, special: 'Machado Titanico', trait: 'bleed', evil: false, minionPool: ['Kobold Brutamontes', 'Goblin Blindado'], pattern: ['fury', 'heavy', 'summon_minion', 'multi', 'charge_1', 'defend'] },
+  { name: 'Golem de Magma', sprite: 'boss_golem', types: ['fire', 'earth'], attackType: 'fire', atkStyle: 'hybrid', hp: 420, atk: 26, mag: 24, def: 13, mdef: 9, special: 'Esmagamento Igneo', trait: 'burn', evil: false, minionPool: ['Slime de Magma', 'Armadura Animada'], pattern: ['defend', 'heavy', 'summon_minion', 'charge_1', 'fury', 'heavy'] },
+  { name: 'Dragao de Cinzas', sprite: 'boss_dragon', phase2Sprite: 'boss_dragon_phase2', hasPhase2: true, types: ['fire', 'lightning'], attackType: 'fire', atkStyle: 'hybrid', hp: 465, atk: 29, mag: 30, def: 11, mdef: 11, special: 'Sopro Flamejante', trait: 'burn', evil: false, minionPool: ['Demonio Menor', 'Slime de Magma'], pattern: ['debuff', 'summon_minion', 'multi', 'charge_1', 'fury', 'heavy'] },
+  { name: 'Olho do Abismo', sprite: 'boss_abyss', types: ['cursed', 'lightning'], attackType: 'lightning', atkStyle: 'magic', hp: 525, atk: 18, mag: 34, def: 9, mdef: 14, special: 'Raio do Caos', trait: 'poison', evil: true, minionPool: ['Cultista de Sangue', 'Demonio Abissal'], pattern: ['fury', 'summon_minion', 'drain_mp', 'charge_1', 'multi', 'heavy'] },
 ];
 
 // ==========================================
@@ -912,11 +931,11 @@ export const WEAPON_TEMPLATES = {
     { name: 'Lanca Perfurante', attackType: 'lightning', effect: 'pierce', effectLabel: 'Raio | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), def: Math.max(1, Math.round(1.0 * p)) }) },
   ],
   mage: [
-    { name: 'Cajado de Fogo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.9 * p)), maxMp: Math.round(5 * p) }) },
-    { name: 'Cajado de Gelo', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Aplica Congelamento', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
-    { name: 'Cajado de Raio', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ atk: Math.max(2, Math.round(2.7 * p)), crit: 0.09 }) },
-    { name: 'Cajado de Terra', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ atk: Math.max(2, Math.round(2.2 * p)), def: Math.max(1, Math.round(1.4 * p)), maxHp: Math.round(7 * p) }) },
-    { name: 'Cajado Arcano Geral', attackType: 'neutral', effect: 'arcane', effectLabel: 'Neutro | +MP e +3 MP/turno', build: (p) => ({ atk: Math.max(2, Math.round(2.0 * p)), maxMp: Math.round(12 * p) }) },
+    { name: 'Cajado de Fogo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(3, Math.round(2.9 * p)), maxMp: Math.round(5 * p) }) },
+    { name: 'Cajado de Gelo', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Aplica Congelamento', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
+    { name: 'Cajado de Raio', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ mag: Math.max(2, Math.round(2.7 * p)), crit: 0.09 }) },
+    { name: 'Cajado de Terra', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ mag: Math.max(2, Math.round(2.2 * p)), def: Math.max(1, Math.round(1.2 * p)), mdef: Math.max(1, Math.round(1.2 * p)), maxHp: Math.round(7 * p) }) },
+    { name: 'Cajado Arcano Geral', attackType: 'neutral', effect: 'arcane', effectLabel: 'Neutro | +MP e +3 MP/turno', build: (p) => ({ mag: Math.max(2, Math.round(2.1 * p)), maxMp: Math.round(12 * p) }) },
   ],
   rogue: [
     { name: 'Adaga Venenosa', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), crit: 0.04 }) },
@@ -938,15 +957,15 @@ export const STARTER_GEAR = {
     accessory: null,
   },
   mage: {
-    weapon: { id: 'st_m', slot: 'weapon', name: 'Cajado Rachado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxMp: 4 }, sell: 6 },
+    weapon: { id: 'st_m', slot: 'weapon', name: 'Cajado Rachado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mag: 1, maxMp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_ma', slot: 'armor', name: 'Tunica Puida', rarity: 0, setId: 'arcane', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    armor: { id: 'st_ma', slot: 'armor', name: 'Tunica Puida', rarity: 0, setId: 'arcane', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mdef: 1, maxMp: 3 }, sell: 6 },
     accessory: null,
   },
   rogue: {
     weapon: { id: 'st_r', slot: 'weapon', name: 'Adaga Cega', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Adaga inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, crit: 0.02 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_ra', slot: 'armor', name: 'Veste Remendada', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
+    armor: { id: 'st_ra', slot: 'armor', name: 'Veste Remendada', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, mdef: 1, dodge: 0.02 }, sell: 6 },
     accessory: null,
   },
   ...EXTRA_STARTER_GEAR,
@@ -999,12 +1018,16 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
   const setObj = ARMOR_SETS[setId];
   const stats = {};
 
+  const isMagicSet = setId === 'arcane' || setId === 'seraph' || setId === 'phoenix';
+  const isPhysSet = setId === 'gargoyle' || setId === 'skeleton';
   if (slot === 'helmet') {
-    stats.def = Math.max(1, Math.round(1.6 * power));
+    stats.def = Math.max(1, Math.round((isPhysSet ? 1.8 : (isMagicSet ? 1.0 : 1.4)) * power));
+    stats.mdef = Math.max(1, Math.round((isMagicSet ? 1.8 : (isPhysSet ? 1.0 : 1.4)) * power));
     stats.maxMp = Math.round(6 * power);
     if (rarity >= 2) stats.maxHp = Math.round(6 * power);
   } else if (slot === 'armor') {
-    stats.def = Math.max(2, Math.round(2.1 * power));
+    stats.def = Math.max(1, Math.round((isPhysSet ? 2.4 : (isMagicSet ? 1.2 : 1.8)) * power));
+    stats.mdef = Math.max(1, Math.round((isMagicSet ? 2.4 : (isPhysSet ? 1.2 : 1.8)) * power));
     stats.maxHp = Math.round(11 * power);
   } else {
     stats.crit = Number(Math.min(0.16, 0.03 + 0.02 * power).toFixed(2));
@@ -1035,7 +1058,9 @@ export function formatEquipStats(stats) {
   if (!stats) return 'Sem bonus';
   const labels = {
     atk: (v) => `+${v} ATQ`,
+    mag: (v) => `+${v} MAG`,
     def: (v) => `+${v} DEF`,
+    mdef: (v) => `+${v} DEFM`,
     maxHp: (v) => `+${v} HP`,
     maxMp: (v) => `+${v} MP`,
     crit: (v) => `+${Math.round(v * 100)}% CRIT`,
@@ -1051,19 +1076,19 @@ export function formatEquipStats(stats) {
 }
 
 export const ENCHANT_CRYSTALS = [
-  { id: 'crys_fury', name: 'Pedra da Furia', kind: 'offensive', icon: 'crystal_red', desc: '+3 ATQ (nao muda o tipo do item).', bonus: { atk: 3 }, tag: 'Furia', effect: null, sell: 32 },
+  { id: 'crys_fury', name: 'Pedra da Furia', kind: 'offensive', icon: 'crystal_red', desc: '+3 ATQ Fisico e +3 MAG.', bonus: { atk: 3, mag: 3 }, tag: 'Furia', effect: null, sell: 32 },
   { id: 'crys_blood', name: 'Pedra Sanguinaria', kind: 'offensive', icon: 'crystal_red', desc: '+6% Critico e aplica Sangramento.', bonus: { crit: 0.06 }, tag: 'Sanguinario', effect: 'bleed', sell: 36 },
-  { id: 'crys_arcane', name: 'Pedra Arcana', kind: 'offensive', icon: 'crystal_arcane', desc: '+14 MP Maximo e +12% dano em habilidades.', bonus: { maxMp: 14, skillDmgPct: 0.12 }, tag: 'Arcano', effect: null, sell: 36 },
-  { id: 'crys_wall', name: 'Pedra da Muralha', kind: 'defensive', icon: 'crystal_blue', desc: '+3 DEF e +10 Barreira inicial.', bonus: { def: 3, startShield: 10 }, tag: 'Muralha', effect: null, sell: 32 },
+  { id: 'crys_arcane', name: 'Pedra Arcana', kind: 'offensive', icon: 'crystal_arcane', desc: '+14 MP Max, +2 MAG e +12% dano em habilidades.', bonus: { maxMp: 14, mag: 2, skillDmgPct: 0.12 }, tag: 'Arcano', effect: null, sell: 36 },
+  { id: 'crys_wall', name: 'Pedra da Muralha', kind: 'defensive', icon: 'crystal_blue', desc: '+3 DEF, +3 DEFM e +10 Barreira inicial.', bonus: { def: 3, mdef: 3, startShield: 10 }, tag: 'Muralha', effect: null, sell: 32 },
   { id: 'crys_vital', name: 'Pedra Vital', kind: 'defensive', icon: 'crystal_blue', desc: '+22 HP Maximo e -6% dano recebido.', bonus: { maxHp: 22, dmgReduction: 0.06 }, tag: 'Vital', effect: null, sell: 36 },
   { id: 'crys_ghost', name: 'Pedra Espectral', kind: 'defensive', icon: 'crystal_arcane', desc: '+8% Esquiva.', bonus: { dodge: 0.08 }, tag: 'Espectral', effect: null, sell: 32 },
-  { id: 'crys_vamp', name: 'Pedra da Graca', kind: 'defensive', icon: 'crystal_blue', desc: '+7% Roubo de Vida e +2 DEF.', bonus: { lifesteal: 0.07, def: 2 }, tag: 'Vampirico', effect: null, sell: 38 },
+  { id: 'crys_vamp', name: 'Pedra da Graca', kind: 'defensive', icon: 'crystal_blue', desc: '+7% Roubo de Vida, +2 DEF e +2 DEFM.', bonus: { lifesteal: 0.07, def: 2, mdef: 2 }, tag: 'Vampirico', effect: null, sell: 38 },
 ];
 
 // Poucas Pedras Raras de Imbuicao (apenas ~22% dos drops de pedra) que realmente mudam o TIPO do item!
 export const TYPE_IMBUE_CRYSTALS = [
-  { id: 'crys_imbue_fire', name: 'Pedra Elemental: Fogo', kind: 'offensive', icon: 'crystal_red', desc: 'RARA: muda o tipo da Arma/Armadura para FOGO + +2 ATQ e Queimadura.', bonus: { atk: 2 }, tag: 'Tipo: Fogo', effect: 'burn', setType: 'fire', sell: 46 },
-  { id: 'crys_imbue_water', name: 'Pedra Elemental: Agua/Gelo', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para AGUA/GELO + +14 MP Max.', bonus: { maxMp: 14 }, tag: 'Tipo: Agua', effect: null, setType: 'water', sell: 46 },
+  { id: 'crys_imbue_fire', name: 'Pedra Elemental: Fogo', kind: 'offensive', icon: 'crystal_red', desc: 'RARA: muda o tipo da Arma/Armadura para FOGO + +2 ATQ/MAG e Queimadura.', bonus: { atk: 2, mag: 2 }, tag: 'Tipo: Fogo', effect: 'burn', setType: 'fire', sell: 46 },
+  { id: 'crys_imbue_water', name: 'Pedra Elemental: Agua/Gelo', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para AGUA/GELO + +14 MP Max e +2 DEFM.', bonus: { maxMp: 14, mdef: 2 }, tag: 'Tipo: Agua', effect: null, setType: 'water', sell: 46 },
   { id: 'crys_imbue_holy', name: 'Pedra Oculta: Sagrado', kind: 'defensive', icon: 'crystal_blue', desc: 'RARA: muda o tipo da Arma/Armadura para SAGRADO + +6% Roubo de Vida.', bonus: { lifesteal: 0.06 }, tag: 'Tipo: Sagrado', effect: 'holy', setType: 'holy', sell: 48 },
   { id: 'crys_imbue_poison', name: 'Pedra Oculta: Veneno', kind: 'offensive', icon: 'crystal_arcane', desc: 'RARA: muda o tipo da Arma/Armadura para VENENO + aplica Veneno.', bonus: { crit: 0.04 }, tag: 'Tipo: Veneno', effect: 'poison', setType: 'poison', sell: 46 },
 ];
@@ -1078,9 +1103,10 @@ export function getEquipIconKey(item) {
   if (!item) return 'item_armor';
   if (item.slot === 'weapon') {
     const n = (item.name || '').toLowerCase();
+    if (n.includes('alambique') || n.includes('frasco')) return 'item_pot_poison';
     if (n.includes('cajado') || n.includes('varinha') || n.includes('galho') || n.includes('totem') || n.includes('cetro') || n.includes('grimorio') || n.includes('orbe') || n.includes('regua')) return 'item_staff';
-    if (n.includes('adaga') || n.includes('arco') || n.includes('besta') || n.includes('lanca') || n.includes('forcado')) return 'item_dagger';
-    if (n.includes('maca') || n.includes('machado') || n.includes('martelo') || n.includes('frigideira') || n.includes('chave') || n.includes('foice') || n.includes('incensario')) return 'item_mace';
+    if (n.includes('adaga') || n.includes('arco') || n.includes('besta') || n.includes('lanca') || n.includes('forcado') || n.includes('pistola')) return 'item_dagger';
+    if (n.includes('maca') || n.includes('machado') || n.includes('martelo') || n.includes('frigideira') || n.includes('chave') || n.includes('foice') || n.includes('incensario') || n.includes('canhao')) return 'item_mace';
     return 'item_sword';
   }
   if (item.slot === 'helmet') {

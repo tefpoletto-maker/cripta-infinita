@@ -1,4 +1,4 @@
-# Cripta Infinita (Beta v0.9.12)
+# Cripta Infinita (Beta v1.0.0)
 
 Roguelike mobile de masmorra infinita jogavel direto no navegador (Android, iOS e Desktop).
 

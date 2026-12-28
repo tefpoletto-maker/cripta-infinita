@@ -65,8 +65,34 @@ export class VfxEngine {
     }
   }
 
+  // Dispara multiplos rasgos sequenciais e cruzados na tela para ataques duplos/triplos
+  spawnMultiHit(sx, sy, tx, ty, hits = 2) {
+    const count = Math.max(2, Math.min(4, hits));
+    for (let i = 0; i < count; i++) {
+      setTimeout(() => {
+        const ox = (i - (count - 1) / 2) * 14;
+        const oy = (i % 2 === 0 ? -9 : 9);
+        this.effects.push({
+          kind: 'slash_arc',
+          sx, sy,
+          tx: tx + ox,
+          ty: ty + oy,
+          angleIdx: i,
+          t: 0,
+          maxLife: 18,
+        });
+        this.spawnParticles(tx + ox, ty + oy, i % 2 === 0 ? '#fff5a8' : '#ff6b7a', 11, 4.2, 0.05, 3);
+        this.addTrauma(0.24);
+      }, i * 105);
+    }
+  }
+
   // Dispara uma animacao dedicada de golpe/magia/buff entre origem (sx, sy) e alvo (tx, ty)
   spawnEffect(kind, sx, sy, tx, ty) {
+    if (kind === 'multi_slash') {
+      this.spawnMultiHit(sx, sy, tx, ty, 2);
+      return;
+    }
     const durMap = {
       slash: 18,
       multi_slash: 26,
@@ -170,6 +196,33 @@ export class VfxEngine {
         ctx.moveTo(tx - 38, ty - 34);
         ctx.quadraticCurveTo(tx + 8, ty - 14, tx + 38, ty + 34);
         ctx.stroke();
+      } else if (kind === 'slash_arc') {
+        const idx = ef.angleIdx || 0;
+        const sweep = Math.min(1, p * 1.55);
+        const dirs = [
+          [-48, -36, 48, 36],
+          [48, -36, -48, 36],
+          [-52, 4, 52, -4],
+          [0, -48, 0, 48],
+        ];
+        const [x0, y0, x1, y1] = dirs[idx % dirs.length];
+        const cx = tx + x0 + (x1 - x0) * sweep;
+        const cy = ty + y0 + (y1 - y0) * sweep;
+        const alpha = Math.max(0, 1 - p * 0.85);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = idx % 2 === 0 ? '#fff5a8' : '#ff6b7a';
+        ctx.lineWidth = Math.max(2, Math.round(9 * (1 - p * 0.55)));
+        ctx.beginPath();
+        ctx.moveTo(tx + x0, ty + y0);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, Math.round(3.5 * (1 - p * 0.6)));
+        ctx.beginPath();
+        ctx.moveTo(tx + x0 * 0.72, ty + y0 * 0.72);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       } else if (kind === 'multi_slash') {
         ctx.strokeStyle = '#fff5a8';
         ctx.lineWidth = 5;

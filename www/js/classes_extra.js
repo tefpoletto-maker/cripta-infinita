@@ -15,8 +15,8 @@ export const EXTRA_HERO_CLASSES = [
     sprite: 'warlock_base',
     unlock: { mode: 'paid_or_souls', soulsCost: 450, priceLabel: 'R$ 6,90' },
     role: 'Pactos sombrios, familiares e maldicoes (tecnica)',
-    stats: { hp: 52, mp: 48, atk: 9, def: 2, crit: 0.09, dodge: 0.05 },
-    levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1 },
+    stats: { hp: 52, mp: 48, atk: 5, mag: 10, def: 2, mdef: 4, crit: 0.09, dodge: 0.05 },
+    levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'bx_base', name: 'Seta Sombria', mp: 0, type: 'attack_regen', category: 'magic',
       attackType: 'weapon', targetMode: 'single', mult: 0.90, mpGain: 6,
@@ -81,7 +81,7 @@ export const EXTRA_HERO_CLASSES = [
             },
           },
           7: { name: 'Olho do Tormento', kind: 'passive', summary: 'Inimigos com 2+ penalidades sofrem +25% dano de todas as fontes.', flag: 'bx_torment' },
-          9: { name: 'Maldicao Suprema', kind: 'capstone', summary: 'Estrela: +4 ATQ e ataques basicos aplicam Veneno e Queimadura.', passiveBonus: { atk: 4 }, flag: 'bx_basic_curse' },
+          9: { name: 'Maldicao Suprema', kind: 'capstone', summary: 'Estrela: +4 MAG e ataques basicos aplicam Veneno e Queimadura.', passiveBonus: { mag: 4 }, flag: 'bx_basic_curse' },
         },
       },
     },
@@ -113,8 +113,8 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Exercito dos Mortos', kind: 'ultimate',
             summary: 'ULTIMATE (Maldito, TODOS): ergue 2 Mortos-Vivos e drena vida de TODOS os inimigos!',
             ultimate: {
-              id: 'nc_ult', name: 'Exercito dos Mortos', mp: 24, cooldown: 3, type: 'necro_ult',
-              attackType: 'cursed', targetMode: 'all', mult: 2.15,
+              id: 'nc_ult', name: 'Exercito dos Mortos', mp: 38, cooldown: 10, type: 'necro_ult', category: 'magic',
+              attackType: 'cursed', targetMode: 'all', mult: 2.25,
               desc: 'Invoca Esqueleto + Zumbi e drena vida de TODOS os oponentes.',
             },
           },
@@ -127,7 +127,7 @@ export const EXTRA_HERO_CLASSES = [
         modSummary: 'Magias ganham [Pacto]: +25% dano e perfuracao, custando 4% de HP atual.',
         passiveName: 'Preco do Abismo',
         passiveDesc: '+24% dano bruto, +12% Critico e +6% Roubo de Vida. Quanto menor sua Vida, maior o dano.',
-        passiveBonus: { skillDmgPct: 0.24, crit: 0.12, atk: 4, lifesteal: 0.06 },
+        passiveBonus: { skillDmgPct: 0.24, crit: 0.12, mag: 4, lifesteal: 0.06 },
         skillMods: { magic: { tag: 'Pacto', bloodPricePct: 0.04, bonusMult: 0.25, pierceBonus: 0.3 } },
         nodes: {
           11: {
@@ -150,13 +150,13 @@ export const EXTRA_HERO_CLASSES = [
           },
           15: { name: 'Dor em Poder', kind: 'passive', summary: 'Pagar vida ou sofrer debuff concede +35% ATQ no proximo turno.', flag: 'wl_pain_power' },
           17: { name: 'Chama do Caos', kind: 'passive', summary: 'Aplica Queimadura em si (1t) ao usar Pacto, mas +40% dano critico.', passiveBonus: { critMultBonus: 0.40 }, flag: 'wl_chaos_burn' },
-          19: { name: 'Avatar Abissal', kind: 'passive', summary: '+8 ATQ, +15% Critico e +20 MP Maximo.', passiveBonus: { atk: 8, crit: 0.15, maxMp: 20 } },
+          19: { name: 'Avatar Abissal', kind: 'passive', summary: '+8 MAG, +15% Critico e +20 MP Maximo.', passiveBonus: { mag: 8, crit: 0.15, maxMp: 20 } },
           20: {
             name: 'Apocalipse de Sangue', kind: 'ultimate',
             summary: 'ULTIMATE (Fogo, TODOS): sacrifica 20% HP e todas evocacoes em explosao cataclismica!',
             ultimate: {
-              id: 'wl_ult', name: 'Apocalipse de Sangue', mp: 22, cooldown: 3, type: 'warlock_ult',
-              attackType: 'fire', targetMode: 'all', mult: 3.1,
+              id: 'wl_ult', name: 'Apocalipse de Sangue', mp: 36, cooldown: 10, type: 'warlock_ult', category: 'magic',
+              attackType: 'fire', targetMode: 'all', mult: 3.2,
               desc: 'Paga sangue (e explode evocacoes extras) causando dano colossal em TODOS!',
             },
           },
@@ -174,7 +174,7 @@ export const EXTRA_HERO_CLASSES = [
     sprite: 'ranger',
     unlock: { mode: 'paid_or_souls', soulsCost: 450, priceLabel: 'R$ 6,90' },
     role: 'Armadilhas taticas, tiros multiplos e companheiro animal',
-    stats: { hp: 56, mp: 42, atk: 9, def: 2, crit: 0.14, dodge: 0.11 },
+    stats: { hp: 56, mp: 42, atk: 10, mag: 6, def: 2, mdef: 2, crit: 0.14, dodge: 0.11 },
     levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1, dodge: 0.01 },
     baseSkill: {
       id: 'rn_base', name: 'Disparo Preciso', mp: 0, type: 'attack_regen', category: 'physical',
@@ -281,8 +281,8 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Cacada Elemental', kind: 'ultimate',
             summary: 'ULTIMATE (TODOS): dispara flechas de Fogo, Agua, Raio e Veneno em TODOS os inimigos!',
             ultimate: {
-              id: 'ht_ult', name: 'Cacada Elemental', mp: 24, cooldown: 3, type: 'hunter_ult',
-              attackType: 'lightning', targetMode: 'all', mult: 2.35,
+              id: 'ht_ult', name: 'Cacada Elemental', mp: 36, cooldown: 10, type: 'hunter_ult', category: 'physical',
+              attackType: 'lightning', targetMode: 'all', mult: 2.4,
               desc: 'Saraivada multielemental que aplica Queimadura, Gelo e Veneno em TODOS.',
             },
           },
@@ -316,8 +316,8 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Furia da Matilha', kind: 'ultimate',
             summary: 'ULTIMATE (2 Alvos): invoca Lobo Alfa + 3 disparos criticos perfurantes!',
             ultimate: {
-              id: 'wd_ult', name: 'Furia da Matilha', mp: 22, cooldown: 3, type: 'warden_ult',
-              attackType: 'weapon', targetMode: 'multi2', mult: 1.15,
+              id: 'wd_ult', name: 'Furia da Matilha', mp: 36, cooldown: 10, type: 'warden_ult', category: 'physical',
+              attackType: 'weapon', targetMode: 'multi2', mult: 1.2,
               desc: 'Chama Lobo Alfa e desfere saraivada critica perfurante em ate 2 alvos.',
             },
           },
@@ -335,8 +335,8 @@ export const EXTRA_HERO_CLASSES = [
     sprite: 'druid',
     unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
     role: 'Magia da natureza (Terra e cura) ou evocacao de animais',
-    stats: { hp: 60, mp: 48, atk: 9, def: 2, crit: 0.09, dodge: 0.07 },
-    levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1 },
+    stats: { hp: 60, mp: 48, atk: 7, mag: 10, def: 3, mdef: 3, crit: 0.09, dodge: 0.07 },
+    levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'dr_base', name: 'Chicote de Vinha', mp: 0, type: 'attack_regen', category: 'magic',
       attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 5,
@@ -413,7 +413,7 @@ export const EXTRA_HERO_CLASSES = [
         modSummary: 'Magias ganham [Totem]: +25% dano elemental e fortalecem sua Forma Bestial.',
         passiveName: 'Totem dos Elementos',
         passiveDesc: '+25% dano em habilidades elementais e +18 HP Maximo.',
-        passiveBonus: { skillDmgPct: 0.25, maxHp: 18, atk: 3 },
+        passiveBonus: { skillDmgPct: 0.25, maxHp: 18, mag: 3, atk: 2 },
         skillMods: { magic: { tag: 'Totem', bonusMult: 0.22 } },
         nodes: {
           11: {
@@ -436,13 +436,13 @@ export const EXTRA_HERO_CLASSES = [
           },
           15: { name: 'Furia Bestial', kind: 'passive', summary: 'Em Forma de Fera, golpes curam 15% do dano e +15% Critico.', flag: 'sh_beast_fury' },
           17: { name: 'Harmonia Elemental', kind: 'passive', summary: '+18 MP Max e +2 MP por turno.', passiveBonus: { maxMp: 18, turnMpRegen: 2 } },
-          19: { name: 'Xama Ancestral', kind: 'passive', summary: '+6 ATQ e +22% dano em habilidades.', passiveBonus: { atk: 6, skillDmgPct: 0.22 } },
+          19: { name: 'Xama Ancestral', kind: 'passive', summary: '+6 MAG e +22% dano em habilidades.', passiveBonus: { mag: 6, skillDmgPct: 0.22 } },
           20: {
             name: 'Cataclismo Primal', kind: 'ultimate',
             summary: 'ULTIMATE (Terra, TODOS): entra em Forma de Fera + esmaga TODOS com Terra e Raio!',
             ultimate: {
-              id: 'sh_ult', name: 'Cataclismo Primal', mp: 24, cooldown: 3, type: 'shaman_ult',
-              attackType: 'earth', targetMode: 'all', mult: 2.45,
+              id: 'sh_ult', name: 'Cataclismo Primal', mp: 38, cooldown: 10, type: 'shaman_ult', category: 'magic',
+              attackType: 'earth', targetMode: 'all', mult: 2.55,
               desc: 'Ativa Forma Bestial (4t) e devasta TODOS os inimigos com forca primal.',
             },
           },
@@ -475,8 +475,8 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Despertar da Floresta', kind: 'ultimate',
             summary: 'ULTIMATE (Agua/Gelo, TODOS): invoca 2 Espiritos Ancestrais + cura 50% HP + atinge TODOS!',
             ultimate: {
-              id: 'sg_ult', name: 'Despertar da Floresta', mp: 26, cooldown: 4, type: 'spirit_ult',
-              attackType: 'water', targetMode: 'all', mult: 1.95,
+              id: 'sg_ult', name: 'Despertar da Floresta', mp: 40, cooldown: 10, type: 'spirit_ult', category: 'magic',
+              attackType: 'water', targetMode: 'all', mult: 2.05,
               desc: 'Enche o campo de Espiritos Guardioes, cura 50% HP e ataca TODOS.',
             },
           },
@@ -494,8 +494,8 @@ export const EXTRA_HERO_CLASSES = [
     sprite: 'cleric',
     unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
     role: 'Exorcismo sagrado contra Malditos ou curas e bencaos',
-    stats: { hp: 62, mp: 50, atk: 9, def: 3, crit: 0.08, dodge: 0.05 },
-    levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1 },
+    stats: { hp: 62, mp: 50, atk: 8, mag: 9, def: 3, mdef: 4, crit: 0.08, dodge: 0.05 },
+    levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'cl_base', name: 'Golpe Abencoado', mp: 0, type: 'attack_regen', category: 'physical',
       attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 5,
@@ -596,8 +596,8 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Milagre Solar', kind: 'ultimate',
             summary: 'ULTIMATE (Sagrado, TODOS): cura 50% HP, +40 Barreira e fulmina TODOS!',
             ultimate: {
-              id: 'pr_ult', name: 'Milagre Solar', mp: 26, cooldown: 3, type: 'priest_ult',
-              attackType: 'holy', targetMode: 'all', mult: 2.05, holy: true, cleanse: true,
+              id: 'pr_ult', name: 'Milagre Solar', mp: 40, cooldown: 10, type: 'priest_ult', category: 'magic',
+              attackType: 'holy', targetMode: 'all', mult: 2.15, holy: true, cleanse: true,
               desc: 'Cura 50% HP, gera 40 Barreira, purifica e castiga TODOS os inimigos.',
             },
           },
@@ -610,7 +610,7 @@ export const EXTRA_HERO_CLASSES = [
         modSummary: 'Ataques ganham [Inquisicao]: viram tipo Sagrado, +16% dano e perfuram 35% da defesa.',
         passiveName: 'Lamina da Inquisicao',
         passiveDesc: '+3 ATQ, +10% Critico e ataques ignoram 25% da defesa inimiga.',
-        passiveBonus: { atk: 3, crit: 0.10, armorPierce: 0.25 },
+        passiveBonus: { atk: 4, mag: 2, crit: 0.10, armorPierce: 0.25 },
         skillMods: {
           attack: { tag: 'Inquisicao', forceAttackType: 'holy', holy: true, bonusMult: 0.12, pierceBonus: 0.25 },
           magic: { tag: 'Inquisicao', forceAttackType: 'holy', holy: true, bonusMult: 0.12, pierceBonus: 0.25 },
@@ -633,8 +633,8 @@ export const EXTRA_HERO_CLASSES = [
             name: 'Cruzada Final', kind: 'ultimate',
             summary: 'ULTIMATE (Sagrado, TODOS): execucao sagrada critica perfurante em TODOS!',
             ultimate: {
-              id: 'iq_ult', name: 'Cruzada Final', mp: 26, cooldown: 3, type: 'paladin_ult',
-              attackType: 'holy', targetMode: 'all', mult: 2.55, holy: true, cleanse: true,
+              id: 'iq_ult', name: 'Cruzada Final', mp: 38, cooldown: 10, type: 'paladin_ult', category: 'physical',
+              attackType: 'holy', targetMode: 'all', mult: 2.65, holy: true, cleanse: true,
               desc: 'Dano Sagrado critico perfurante extremo em TODOS + cura.',
             },
           },
@@ -644,16 +644,190 @@ export const EXTRA_HERO_CLASSES = [
   },
 
   // ==========================================
-  // CLASSE 8: CAMPONES (CLASSE DESAFIO ESPECIAL - ARVORE DE 5 OFICIOS EM ESCADA, SEM PRESTIGIO!)
+  // CLASSE 8: ARTIFICE (Desbloqueavel)
+  // ==========================================
+  {
+    id: 'artificer',
+    name: 'Artifice',
+    sprite: 'artificer',
+    unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
+    role: 'Estudos quimicos (pocoes e acidos) ou mecanicos (bombas e robos)',
+    stats: { hp: 62, mp: 48, atk: 8, mag: 9, def: 3, mdef: 3, crit: 0.10, dodge: 0.06 },
+    levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
+    baseSkill: {
+      id: 'ar_base', name: 'Disparo de Chave', mp: 0, type: 'attack_regen', category: 'physical',
+      attackType: 'weapon', targetMode: 'single', mult: 0.96, mpGain: 6,
+      desc: 'Golpe preciso sem custo que restaura 6 MP. Usa o tipo da Arma.',
+    },
+    baseDefenseSkill: {
+      id: 'ar_def0', name: 'Escudo de Vapor', mp: 4, type: 'starter_defend', category: 'defense',
+      attackType: 'water', targetMode: 'self', shieldBase: 15, guardPct: 0.28, isStarterDefense: true,
+      desc: 'Defesa inicial: +15 Barreira e reduz 28% do dano recebido neste turno.',
+    },
+    branches: {
+      A: {
+        id: 'A', name: 'Estudos Quimicos', tag: 'Acidos, Explosivos e Pocoes',
+        desc: 'Amplifica pocoes, corrói defesas inimigas com acido e lanca frascos explosivos.',
+        nodes: {
+          1: {
+            name: 'Frasco de Acido', kind: 'active_passive',
+            summary: 'Ativa (Veneno/MAG, 1 Alvo + Acido -30% DEF/DEFM) + Passiva (+25% efeito de pocoes).',
+            passiveBonus: { potionPower: 0.25 },
+            skill: {
+              id: 'ar_a1', name: 'Frasco de Acido', mp: 10, type: 'acid_splash', category: 'magic',
+              attackType: 'poison', targetMode: 'single', mult: 1.32, applyAcid: 3, applyPoison: 2,
+              desc: 'Corroi 30% da DEF e DEFM do alvo por 3t e aplica Veneno.',
+            },
+          },
+          3: { name: 'Alquimia Aprimorada', kind: 'passive', summary: 'Pocoes +35% mais fortes e 25% de chance de nao consumir a pocao ao usar.', passiveBonus: { potionPower: 0.35, potionSaveChance: 0.25 } },
+          5: {
+            name: 'Bomba Alquimica', kind: 'active',
+            summary: 'Ativa (Fogo/MAG, 2 Alvos, Recarga 1t): explosao quimica com Queimadura e Veneno.',
+            skill: {
+              id: 'ar_a5', name: 'Bomba Alquimica', mp: 16, cd: 1, type: 'alch_bomb', category: 'magic',
+              attackType: 'fire', targetMode: 'multi2', mult: 1.35, applyAcid: 2,
+              desc: 'Explode reagentes em ate 2 alvos aplicando Queimadura, Veneno e Acido. Recarga: 1t.',
+            },
+          },
+          7: { name: 'Reagente Volatil', kind: 'passive', summary: '+18% dano em habilidades e +20% dano contra alvos com Acido/Veneno/Queimadura.', passiveBonus: { skillDmgPct: 0.18, comboBonus: 0.20 } },
+          9: { name: 'Elixir de Combate', kind: 'capstone', summary: 'Estrela: usar qualquer pocao em combate concede +25% ATQ/MAG no turno e +8 MP.', flag: 'ar_potion_surge', passiveBonus: { mag: 3, maxMp: 12 } },
+        },
+      },
+      B: {
+        id: 'B', name: 'Estudos Mecanicos', tag: 'Bombas, Engenhocas e Robos',
+        desc: 'Constroi engenhocas explosivas e evoca Robos de Vapor resistentes para lutar junto.',
+        nodes: {
+          1: {
+            name: 'Robo de Vapor', kind: 'active_passive',
+            summary: 'Ativa (Evoca Robo de Vapor tanque) + Passiva (+18% HP em Evocacoes e +2 DEF).',
+            passiveBonus: { summonHpPct: 0.18, def: 2 },
+            skill: {
+              id: 'ar_b1', name: 'Robo de Vapor', mp: 13, type: 'summon_custom', category: 'physical',
+              attackType: 'earth', targetMode: 'self', summonKind: 'steam_bot', shieldBase: 8,
+              desc: 'Evoca um Robo de Vapor com barra de vida propria que ataca e protege voce.',
+            },
+          },
+          3: { name: 'Engrenagens Reforcadas', kind: 'passive', summary: 'Evocacoes ganham +30% ATQ e voce comeca cada luta com +12 Barreira.', passiveBonus: { summonPower: 0.30, startShield: 12 } },
+          5: {
+            name: 'Granada de Estilhacos', kind: 'active',
+            summary: 'Ativa (Terra/FIS, TODOS, Recarga 1t): explosao fisica com Sangramento e chance de Stun.',
+            skill: {
+              id: 'ar_b5', name: 'Granada de Estilhacos', mp: 16, cd: 1, type: 'heavy_stun', category: 'physical',
+              attackType: 'earth', targetMode: 'all', mult: 1.24, stunChance: 0.28, applyBleed: 2,
+              desc: 'Estilhacos fisicos em TODOS com Sangramento e chance de Stun. Recarga: 1t.',
+            },
+          },
+          7: { name: 'Chave de Reparo', kind: 'passive', summary: '+22% HP em Evocacoes e habilidades reparam seus robos em +10 HP.', passiveBonus: { summonHpPct: 0.22 }, flag: 'ar_repair_on_skill' },
+          9: { name: 'Caldeira Turbinada', kind: 'capstone', summary: 'Estrela: +3 ATQ, +14 MP Max e Robos atacam 2x em alvos com debuff.', passiveBonus: { atk: 3, maxMp: 14 }, flag: 'ev_double_strike' },
+        },
+      },
+    },
+    prestiges: {
+      alchemist: {
+        id: 'alchemist', name: 'Alquimista', sprite: 'alchemist',
+        tag: 'Pocoes Amplificadas, Acidos e Explosivos',
+        desc: 'Mestre das misturas instaveis: amplifica drasticamente todas as pocoes e derrete inimigos com acidos e explosivos.',
+        modSummary: 'Habilidades ganham [Acido] (+15% dano e aplicam Acido -30% DEF/DEFM por 2t).',
+        passiveName: 'Destilacao Mestra',
+        passiveDesc: 'Pocoes +60% mais eficazes, +25% chance de poupar pocoes e +4 MAG.',
+        passiveBonus: { potionPower: 0.60, potionSaveChance: 0.25, mag: 4, maxMp: 14 },
+        skillMods: {
+          magic: { tag: 'Acido', bonusMult: 0.15, applyAcid: 2 },
+          attack: { tag: 'Acido', bonusMult: 0.15, applyAcid: 2 },
+        },
+        nodes: {
+          11: {
+            name: 'Chuva Acida', kind: 'active',
+            summary: 'Ativa (Veneno/MAG, TODOS, Recarga 1t): corroi TODOS com Acido, Veneno e Queimadura.',
+            skill: {
+              id: 'al_11', name: 'Chuva Acida', mp: 18, cd: 1, type: 'alch_bomb', category: 'magic',
+              attackType: 'poison', targetMode: 'all', mult: 1.38, applyAcid: 3,
+              desc: 'Nuvem acida em TODOS aplicando Acido (-30% DEF/DEFM), Veneno e Queimadura. Recarga: 1t.',
+            },
+          },
+          13: { name: 'Catalisador Supremo', kind: 'passive', summary: 'Pocoes ganham mais +50% efeito e +18 MP Maximo.', passiveBonus: { potionPower: 0.50, maxMp: 18 } },
+          15: {
+            name: 'Mina de Fosforo', kind: 'active',
+            summary: 'Ativa (Fogo/MAG, 2 Alvos, Recarga 2t): detona Veneno/Queimadura/Acido causando dano explosivo!',
+            skill: {
+              id: 'al_15', name: 'Mina de Fosforo', mp: 19, cd: 2, type: 'curse_detonate', category: 'magic',
+              attackType: 'fire', targetMode: 'multi2', mult: 1.35,
+              desc: 'Explosao ignea em ate 2 alvos com +40% dano por debuff ativo em cada alvo. Recarga: 2t.',
+            },
+          },
+          17: { name: 'Transmutacao', kind: 'passive', summary: '+10% Roubo de Vida, +18% dano de habilidades e +2 MP/turno.', passiveBonus: { lifesteal: 0.10, skillDmgPct: 0.18, turnMpRegen: 2 } },
+          19: { name: 'Pedra Filosofal', kind: 'passive', summary: '+24 HP Max, +5 MAG e +12% Critico.', passiveBonus: { maxHp: 24, mag: 5, crit: 0.12 } },
+          20: {
+            name: 'Grande Obra Alquimica', kind: 'ultimate',
+            summary: 'ULTIMATE (Veneno/MAG, TODOS): explosao acida perfurante em TODOS + cura 35% HP e Purifica!',
+            ultimate: {
+              id: 'al_ult', name: 'Grande Obra Alquimica', mp: 38, cooldown: 10, type: 'alchemist_ult', category: 'magic',
+              attackType: 'poison', targetMode: 'all', mult: 2.55, cleanse: true,
+              desc: 'Derrete TODOS com Acido/Veneno/Queimadura ignorando DEFM, cura 35% HP e purifica.',
+            },
+          },
+        },
+      },
+      mechanic: {
+        id: 'mechanic', name: 'Mecanico', sprite: 'mechanic',
+        tag: 'Bombas, Engenhocas e Robos de Vapor',
+        desc: 'Combate em armadura de bronze pesada usando canhoes de engrenagens, bombas e Robos de Vapor aliados.',
+        modSummary: 'Habilidades ganham [Vapor] (+15% dano, perfuram 25% DEF e reparam Robos em +12 HP).',
+        passiveName: 'Oficina de Guerra',
+        passiveDesc: 'Comeca todo combate com 1 Robo de Vapor, +35% HP/ATQ em evocacoes, +4 ATQ e +3 DEF.',
+        passiveBonus: { summonHpPct: 0.35, summonPower: 0.35, atk: 4, def: 3 },
+        flag: 'mech_start_bot',
+        skillMods: {
+          attack: { tag: 'Vapor', bonusMult: 0.15, pierceBonus: 0.25, healSummons: 12 },
+          magic: { tag: 'Vapor', bonusMult: 0.15, pierceBonus: 0.25, healSummons: 12 },
+        },
+        nodes: {
+          11: {
+            name: 'Mega Bomba de Vapor', kind: 'active',
+            summary: 'Ativa (Fogo/FIS, TODOS, Recarga 1t): detonacao pesada com chance de Stun e reparo de Robos.',
+            skill: {
+              id: 'mc_11', name: 'Mega Bomba de Vapor', mp: 18, cd: 1, type: 'heavy_stun', category: 'physical',
+              attackType: 'fire', targetMode: 'all', mult: 1.48, stunChance: 0.35, healSummons: 15,
+              desc: 'Explosao de vapor em TODOS com Stun e repara seus Robos. Recarga: 1t.',
+            },
+          },
+          13: { name: 'Blindagem de Bronze', kind: 'passive', summary: '+4 DEF, +4 DEFM e voce sofre 18% menos dano com Robo vivo.', passiveBonus: { def: 4, mdef: 4 }, flag: 'ev_symbiotic' },
+          15: {
+            name: 'Canhao de Engrenagens', kind: 'active',
+            summary: 'Ativa (Raio/FIS, 2 Alvos, Recarga 1t): 2 disparos perfurantes de alta potencia.',
+            skill: {
+              id: 'mc_15', name: 'Canhao de Engrenagens', mp: 17, cd: 1, type: 'multi', category: 'physical',
+              attackType: 'lightning', targetMode: 'multi2', hits: 2, mult: 1.05, pierceBonus: 0.35,
+              desc: 'Dispara 2 engrenagens eletrificadas perfurantes. Recarga: 1t.',
+            },
+          },
+          17: { name: 'Fabrica Portatil', kind: 'passive', summary: 'Robos ganham +40% HP e +30% ATQ; regenera +2 MP/turno.', passiveBonus: { summonHpPct: 0.40, summonPower: 0.30, turnMpRegen: 2 } },
+          19: { name: 'Engenheiro Mestre', kind: 'passive', summary: '+5 ATQ, +12% Critico e +22 HP Max.', passiveBonus: { atk: 5, crit: 0.12, maxHp: 22 } },
+          20: {
+            name: 'Protocolo Tita a Vapor', kind: 'ultimate',
+            summary: 'ULTIMATE (Raio/FIS, TODOS): evoca 2 Robos de Vapor, +35 Barreira e bombardeia TODOS!',
+            ultimate: {
+              id: 'mc_ult', name: 'Protocolo Tita a Vapor', mp: 38, cooldown: 10, type: 'mechanic_ult', category: 'physical',
+              attackType: 'lightning', targetMode: 'all', mult: 2.35,
+              desc: 'Invoca 2 Robos de Vapor, ergue +35 Barreira e dispara bombardeio perfurante em TODOS.',
+            },
+          },
+        },
+      },
+    },
+  },
+
+  // ==========================================
+  // CLASSE 9: CAMPONES (CLASSE DESAFIO ESPECIAL - ARVORE DE 5 OFICIOS EM ESCADA, SEM PRESTIGIO!)
   // ==========================================
   {
     id: 'peasant',
     name: 'Campones',
     sprite: 'peasant',
     isPeasant: true,
-    unlock: { mode: 'challenge', desc: 'Desbloqueado APENAS ao concluir o 5o Andar com TODAS as outras 7 classes do jogo!' },
+    unlock: { mode: 'challenge', desc: 'Desbloqueado APENAS ao concluir o 5o Andar com TODAS as outras 8 classes do jogo!' },
     role: 'Desafio sem prestigio: 5 Oficios em escada livre ate Nv.20',
-    stats: { hp: 46, mp: 30, atk: 7, def: 1, crit: 0.06, dodge: 0.06 },
+    stats: { hp: 46, mp: 30, atk: 7, mag: 6, def: 1, mdef: 1, crit: 0.06, dodge: 0.06 },
     levelGrowth: { maxHp: 2, maxMp: 1 },
     baseSkill: {
       id: 'ps_base', name: 'Golpe de Forcado', mp: 0, type: 'attack_regen', category: 'physical',
@@ -818,11 +992,11 @@ export const EXTRA_HERO_CLASSES = [
 
 export const EXTRA_WEAPON_TEMPLATES = {
   bruxo: [
-    { name: 'Grimorio Maldito', attackType: 'cursed', effect: 'bleed', effectLabel: 'Maldito | Aplica Sangramento', build: (p) => ({ atk: Math.max(2, Math.round(2.7 * p)), maxMp: Math.round(6 * p) }) },
-    { name: 'Cajado de Ossos', attackType: 'cursed', effect: 'vamp', effectLabel: 'Maldito | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), lifesteal: 0.1, maxHp: Math.round(5 * p) }) },
-    { name: 'Varinha Venenosa', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(8 * p) }) },
-    { name: 'Orbe Infernal', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.9 * p)), crit: 0.06 }) },
-    { name: 'Foice Sombria', attackType: 'cursed', effect: 'pierce', effectLabel: 'Maldito | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.8 * p)) }) },
+    { name: 'Grimorio Maldito', attackType: 'cursed', effect: 'bleed', effectLabel: 'Maldito | Aplica Sangramento', build: (p) => ({ mag: Math.max(2, Math.round(2.7 * p)), maxMp: Math.round(6 * p) }) },
+    { name: 'Cajado de Ossos', attackType: 'cursed', effect: 'vamp', effectLabel: 'Maldito | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), lifesteal: 0.1, maxHp: Math.round(5 * p) }) },
+    { name: 'Varinha Venenosa', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(8 * p) }) },
+    { name: 'Orbe Infernal', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(3, Math.round(2.9 * p)), crit: 0.06 }) },
+    { name: 'Foice Sombria', attackType: 'cursed', effect: 'pierce', effectLabel: 'Maldito | Perfura 30% defesa', build: (p) => ({ mag: Math.max(2, Math.round(2.8 * p)), atk: Math.max(1, Math.round(1.0 * p)) }) },
   ],
   ranger: [
     { name: 'Arco Longo de Aco', attackType: 'neutral', effect: 'crit', effectLabel: 'Neutro | Critico elevado', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: Number(Math.min(0.22, 0.07 + 0.03 * p).toFixed(2)) }) },
@@ -832,51 +1006,64 @@ export const EXTRA_WEAPON_TEMPLATES = {
     { name: 'Arco Serrilhado', attackType: 'earth', effect: 'bleed', effectLabel: 'Terra | Aplica Sangramento', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: 0.05 }) },
   ],
   druid: [
-    { name: 'Cajado de Raizes', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), def: Math.max(1, Math.round(1.3 * p)), maxHp: Math.round(7 * p) }) },
-    { name: 'Totem da Tempestade', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), crit: 0.08 }) },
-    { name: 'Cajado da Mare', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congela alvo', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
-    { name: 'Galho Incandescente', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.8 * p)), maxMp: Math.round(5 * p) }) },
-    { name: 'Cajado da Vida', attackType: 'earth', effect: 'vamp', effectLabel: 'Terra | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.1, maxHp: Math.round(6 * p) }) },
+    { name: 'Cajado de Raizes', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ mag: Math.max(2, Math.round(2.3 * p)), def: Math.max(1, Math.round(1.2 * p)), mdef: Math.max(1, Math.round(1.2 * p)), maxHp: Math.round(7 * p) }) },
+    { name: 'Totem da Tempestade', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ mag: Math.max(2, Math.round(2.6 * p)), crit: 0.08 }) },
+    { name: 'Cajado da Mare', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congela alvo', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
+    { name: 'Galho Incandescente', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(3, Math.round(2.8 * p)), maxMp: Math.round(5 * p) }) },
+    { name: 'Cajado da Vida', attackType: 'earth', effect: 'vamp', effectLabel: 'Terra | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.1, maxHp: Math.round(6 * p) }) },
   ],
   cleric: [
-    { name: 'Maca Sagrada', attackType: 'holy', effect: 'stun', effectLabel: 'Sagrado | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), def: Math.max(1, Math.round(1.0 * p)) }) },
-    { name: 'Cetro da Aurora', attackType: 'holy', effect: 'vamp', effectLabel: 'Sagrado | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.1, maxMp: Math.round(8 * p) }) },
-    { name: 'Martelo Inquisidor', attackType: 'holy', effect: 'heavy', effectLabel: 'Sagrado | Alto dano bruto', build: (p) => ({ atk: Math.max(3, Math.round(3.1 * p)) }) },
-    { name: 'Incensario Igneo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), maxMp: Math.round(6 * p) }) },
-    { name: 'Lanca Consagrada', attackType: 'holy', effect: 'pierce', effectLabel: 'Sagrado | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.6 * p)), maxHp: Math.round(6 * p) }) },
+    { name: 'Maca Sagrada', attackType: 'holy', effect: 'stun', effectLabel: 'Sagrado | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.2 * p)), mag: Math.max(2, Math.round(2.2 * p)), def: Math.max(1, Math.round(1.0 * p)) }) },
+    { name: 'Cetro da Aurora', attackType: 'holy', effect: 'vamp', effectLabel: 'Sagrado | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.5 * p)), lifesteal: 0.1, maxMp: Math.round(8 * p) }) },
+    { name: 'Martelo Inquisidor', attackType: 'holy', effect: 'heavy', effectLabel: 'Sagrado | Alto dano bruto', build: (p) => ({ atk: Math.max(3, Math.round(3.0 * p)), mag: Math.max(1, Math.round(1.4 * p)) }) },
+    { name: 'Incensario Igneo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(2, Math.round(2.6 * p)), maxMp: Math.round(6 * p) }) },
+    { name: 'Lanca Consagrada', attackType: 'holy', effect: 'pierce', effectLabel: 'Sagrado | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), mag: Math.max(1, Math.round(1.5 * p)), maxHp: Math.round(6 * p) }) },
+  ],
+  artificer: [
+    { name: 'Chave de Vapor', attackType: 'earth', effect: 'stun', effectLabel: 'Terra | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), mag: Math.max(1, Math.round(1.4 * p)), def: Math.max(1, Math.round(1.0 * p)) }) },
+    { name: 'Alambique Volatil', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ mag: Math.max(2, Math.round(2.7 * p)), maxMp: Math.round(8 * p) }) },
+    { name: 'Canhao de Bronze', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ atk: Math.max(3, Math.round(2.8 * p)), crit: 0.06 }) },
+    { name: 'Pistola de Bobina', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ atk: Math.max(2, Math.round(2.2 * p)), mag: Math.max(2, Math.round(2.2 * p)), crit: 0.07 }) },
+    { name: 'Frasco Criogenico', attackType: 'water', effect: 'chill', effectLabel: 'Agua/Gelo | Congela alvo', build: (p) => ({ mag: Math.max(2, Math.round(2.5 * p)), mdef: Math.max(1, Math.round(1.2 * p)), maxMp: Math.round(6 * p) }) },
   ],
   peasant: [
     { name: 'Forcado Reforcado', attackType: 'neutral', effect: 'heavy', effectLabel: 'Neutro | Impacto rural', build: (p) => ({ atk: Math.max(2, Math.round(2.7 * p)) }) },
     { name: 'Frigideira Quente', attackType: 'fire', effect: 'stun', effectLabel: 'Fogo | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.3 * p)), def: Math.max(1, Math.round(0.9 * p)) }) },
     { name: 'Martelo de Obra', attackType: 'earth', effect: 'earth', effectLabel: 'Terra | +6 Barreira ao atacar', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), maxHp: Math.round(6 * p) }) },
     { name: 'Chave Inglesa', attackType: 'lightning', effect: 'pierce', effectLabel: 'Raio | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.4 * p)), crit: 0.07 }) },
-    { name: 'Regua Encantada', attackType: 'water', effect: 'arcane', effectLabel: 'Agua/Gelo | +MP e +3 MP/turno', build: (p) => ({ atk: Math.max(2, Math.round(2.1 * p)), maxMp: Math.round(10 * p) }) },
+    { name: 'Regua Encantada', attackType: 'water', effect: 'arcane', effectLabel: 'Agua/Gelo | +MP e +3 MP/turno', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(10 * p) }) },
   ],
 };
 
 export const EXTRA_STARTER_GEAR = {
   bruxo: {
-    weapon: { id: 'st_bx', slot: 'weapon', name: 'Grimorio Rasgado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Grimorio inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxMp: 4 }, sell: 6 },
+    weapon: { id: 'st_bx', slot: 'weapon', name: 'Grimorio Rasgado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Grimorio inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mag: 1, maxMp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_bxa', slot: 'armor', name: 'Manto Sombrio', rarity: 0, setId: 'skeleton', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    armor: { id: 'st_bxa', slot: 'armor', name: 'Manto Sombrio', rarity: 0, setId: 'skeleton', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mdef: 1, maxMp: 3 }, sell: 6 },
     accessory: null,
   },
   ranger: {
     weapon: { id: 'st_rn', slot: 'weapon', name: 'Arco de Madeira', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Arco inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, crit: 0.02 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_rna', slot: 'armor', name: 'Capa de Couro', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, dodge: 0.02 }, sell: 6 },
+    armor: { id: 'st_rna', slot: 'armor', name: 'Capa de Couro', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, mdef: 1, dodge: 0.02 }, sell: 6 },
     accessory: null,
   },
   druid: {
-    weapon: { id: 'st_dr', slot: 'weapon', name: 'Galho Simples', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
+    weapon: { id: 'st_dr', slot: 'weapon', name: 'Galho Simples', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mag: 1, maxHp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_dra', slot: 'armor', name: 'Tunica de Musgo', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
+    armor: { id: 'st_dra', slot: 'armor', name: 'Tunica de Musgo', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, mdef: 1, maxHp: 4 }, sell: 6 },
     accessory: null,
   },
   cleric: {
-    weapon: { id: 'st_cl', slot: 'weapon', name: 'Maca Simples', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Maca inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, maxHp: 4 }, sell: 6 },
+    weapon: { id: 'st_cl', slot: 'weapon', name: 'Maca Simples', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Maca inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, mag: 1, maxHp: 3 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_cla', slot: 'armor', name: 'Veste de Novico', rarity: 0, setId: 'seraph', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxMp: 3 }, sell: 6 },
+    armor: { id: 'st_cla', slot: 'armor', name: 'Veste de Novico', rarity: 0, setId: 'seraph', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, mdef: 1, maxMp: 3 }, sell: 6 },
+    accessory: null,
+  },
+  artificer: {
+    weapon: { id: 'st_ar', slot: 'weapon', name: 'Chave de Latao', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Ferramenta inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, mag: 1 }, sell: 6 },
+    helmet: null,
+    armor: { id: 'st_ara', slot: 'armor', name: 'Avental de Oficina', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, mdef: 1, maxHp: 3 }, sell: 6 },
     accessory: null,
   },
   peasant: {

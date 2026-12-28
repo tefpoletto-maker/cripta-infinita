@@ -5,11 +5,12 @@
 
 const SPRITE_KEYS = [
   'warrior', 'mage', 'rogue',
-  'warlock_base', 'ranger', 'druid', 'cleric', 'peasant', 'beast_form',
+  'warlock_base', 'ranger', 'druid', 'cleric', 'artificer', 'peasant', 'beast_form',
   'paladin', 'mercenary', 'archmage', 'evoker', 'assassin', 'trickster',
   'necromancer', 'warlock', 'hunter', 'warden', 'shaman', 'spirit_guardian', 'priest', 'inquisitor',
+  'alchemist', 'mechanic',
   'elem_fire', 'elem_ice', 'elem_earth', 'elem_avatar',
-  'pet_dog', 'pet_cat', 'pet_wolf', 'pet_spirit',
+  'pet_dog', 'pet_cat', 'pet_wolf', 'pet_spirit', 'pet_steam_bot',
   'slime_acid', 'slime_frost', 'slime_magma',
   'goblin_raider', 'goblin_shaman', 'goblin_berserker',
   'skeleton_warrior', 'skeleton_cursed',
@@ -18,7 +19,7 @@ const SPRITE_KEYS = [
   'mimic', 'mummy', 'spider', 'rat', 'bat',
   'demon_imp', 'demon_abyss',
   'knight_dark', 'knight_spectral',
-  'boss_goblin', 'boss_lich', 'boss_minotaur', 'boss_golem', 'boss_dragon', 'boss_abyss',
+  'boss_goblin', 'boss_lich', 'boss_minotaur', 'boss_golem', 'boss_dragon', 'boss_dragon_phase2', 'boss_abyss',
   'chest', 'campfire', 'trap', 'riddle', 'altar', 'merchant', 'fountain', 'portal',
   'torch', 'banner_red', 'banner_blue', 'banner_purple',
 ];
@@ -456,12 +457,24 @@ export function drawBattleScene(canvas, state, animTick) {
     ctx.lineWidth = isSelected ? 3 : 1.5;
     ctx.stroke();
 
-    // Aura para Boss ou Elite
+    // Aura para Boss (Fase 1 / Fase 2 Desperta) ou Elite
     if (isBoss || isElite) {
-      const pulse = Math.round(size * 0.55) + Math.sin(animTick * 0.14) * 6;
+      const isPhase2 = Boolean(en.phase && en.phase >= 2);
+      const isCharging = Boolean(en.chargeStage && en.chargeStage > 0);
+      const pulse = Math.round(size * (isPhase2 ? 0.66 : 0.55)) + Math.sin(animTick * (isPhase2 || isCharging ? 0.24 : 0.14)) * 7;
       const aura = ctx.createRadialGradient(slot.x, slot.y - size * 0.45, 8, slot.x, slot.y - size * 0.45, pulse);
-      aura.addColorStop(0, isBoss ? 'rgba(232, 76, 136, 0.44)' : 'rgba(255, 165, 34, 0.38)');
-      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      if (isCharging) {
+        aura.addColorStop(0, 'rgba(102, 255, 168, 0.56)');
+        aura.addColorStop(0.55, 'rgba(255, 196, 46, 0.34)');
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      } else if (isPhase2) {
+        aura.addColorStop(0, 'rgba(255, 224, 92, 0.58)');
+        aura.addColorStop(0.5, 'rgba(255, 48, 88, 0.38)');
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      } else {
+        aura.addColorStop(0, isBoss ? 'rgba(232, 76, 136, 0.44)' : 'rgba(255, 165, 34, 0.38)');
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      }
       ctx.fillStyle = aura;
       ctx.beginPath();
       ctx.arc(slot.x, slot.y - size * 0.45, pulse, 0, Math.PI * 2);
@@ -512,9 +525,58 @@ export function drawBattleScene(canvas, state, animTick) {
     ctx.globalAlpha = 1;
   }
 
+  // Aura Dourada da Ultimate pronta (10/10 turnos carregados: toque no Heroi para ativar!)
+  if (state.ultReady) {
+    const auraCy = hPlatY - 52;
+    const pulseR = 64 + Math.sin(animTick * 0.18) * 7;
+    const goldAura = ctx.createRadialGradient(hPlatX, auraCy, 12, hPlatX, auraCy, pulseR);
+    goldAura.addColorStop(0, 'rgba(255, 245, 165, 0.62)');
+    goldAura.addColorStop(0.52, 'rgba(247, 200, 52, 0.34)');
+    goldAura.addColorStop(1, 'rgba(247, 170, 20, 0)');
+    ctx.fillStyle = goldAura;
+    ctx.beginPath();
+    ctx.arc(hPlatX, auraCy, pulseR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Anel dourado pulsante na base
+    ctx.strokeStyle = `rgba(255, 232, 110, ${0.55 + Math.sin(animTick * 0.22) * 0.3})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(hPlatX, hPlatY, 70 + Math.sin(animTick * 0.16) * 3, 17, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Faiscas douradas subindo ao redor do Heroi
+    for (let i = 0; i < 6; i++) {
+      const phase = ((animTick * 0.04 + i * 0.17) % 1);
+      const sx = hPlatX + Math.sin(animTick * 0.09 + i * 1.4) * 40;
+      const sy = hPlatY - 6 - phase * 102;
+      const sz = phase < 0.5 ? 4 : 3;
+      ctx.fillStyle = i % 2 === 0 ? '#fff5b8' : '#f7d547';
+      ctx.globalAlpha = Math.sin(phase * Math.PI);
+      ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // Heroi 64x64 animado
   const heroImg = getSpriteCanvas(state.heroSprite);
   drawAnimatedActor(ctx, heroImg, state.heroSprite, hPlatX, hPlatY + 6, 118, state.heroAnim, 1, animTick);
+
+  // Indicador clicavel acima do Heroi quando a Ultimate esta pronta
+  if (state.ultReady) {
+    const bob = Math.sin(animTick * 0.2) * 3;
+    const bx = hPlatX;
+    const by = hPlatY - 122 + bob;
+    ctx.fillStyle = 'rgba(18, 12, 26, 0.92)';
+    ctx.fillRect(bx - 42, by - 11, 84, 15);
+    ctx.strokeStyle = '#f7d547';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx - 42, by - 11, 84, 15);
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillText('★ ULT PRONTA', bx, by);
+  }
 
   // Ate 2 Evocacoes Independentes com Barra de Vida propria!
   const summons = state.summons || [];

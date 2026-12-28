@@ -46,7 +46,7 @@ import {
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v0.9.12 Beta';
+const GAME_VERSION = 'v1.0.0 Beta';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -54,6 +54,7 @@ const MAX_CONSUMABLE_STACK = 5;
 const MAX_ACTIVE_SKILLS = 4;
 const MAX_SUMMONS = 2;
 const MAX_RUN_SOULS = 200;
+const MAX_ULT_CHARGE = 10;
 
 function getFloorSoulCap(floor) {
   // Media de ate 15 almas no 1o andar, decaindo suavemente (~196 almas somadas ate o andar 30, teto 200/run)
@@ -208,6 +209,14 @@ function resumeSavedRun() {
     floorMod: parsed.floorMod || FLOOR_MODIFIERS[0],
     floorSoulsEarned: parsed.floorSoulsEarned || 0,
     soulsEarned: Math.min(MAX_RUN_SOULS, parsed.soulsEarned || 0),
+    baseMag: parsed.baseMag ?? (cls.stats.mag ?? parsed.baseAtk ?? 8),
+    baseMdef: parsed.baseMdef ?? (cls.stats.mdef ?? parsed.baseDef ?? 2),
+    ultCharge: parsed.ultCharge ?? (parsed.ultimate ? MAX_ULT_CHARGE : 0),
+    passives: {
+      potionPower: 0,
+      potionSaveChance: 0,
+      ...(parsed.passives || {}),
+    },
     turnMpFlags: { crit: false, combo: false, illus: false },
     postLevelCallback: null,
     turnLock: false,
@@ -217,6 +226,16 @@ function resumeSavedRun() {
       rooms: new Map(parsed.maze.rooms),
     },
   };
+  (restored.enemies || []).forEach((en) => {
+    if (!en) return;
+    if (en.mag === undefined) en.mag = en.atk || 10;
+    if (en.mdef === undefined) en.mdef = en.def || 2;
+    if (!en.atkStyle) en.atkStyle = 'physical';
+    if (en.acid === undefined) en.acid = 0;
+    if (en.chargeStage === undefined) en.chargeStage = 0;
+    if (en.phase === undefined) en.phase = 1;
+    if (en.bossScaleStacks === undefined) en.bossScaleStacks = 0;
+  });
   // Sincroniza custos/recargas atualizadas de habilidades em saves antigos
   const skillIndex = new Map();
   if (cls.baseSkill) skillIndex.set(cls.baseSkill.id, cls.baseSkill);
@@ -637,7 +656,7 @@ function getRelicUpgradeCost(rel, curLvl) {
 
 function getRelicBonuses() {
   const b = {
-    hpPct: 0, mpPct: 0, roomMp: 0, atkFlat: 0, defFlat: 0,
+    hpPct: 0, mpPct: 0, roomMp: 0, atkFlat: 0, magFlat: 0, defFlat: 0, mdefFlat: 0,
     skillDmgPct: 0, dodge: 0, crit: 0, goldPct: 0, xpPct: 0,
     autoRevive: 0, lifesteal: 0, revealAdjacent: 0,
   };
@@ -683,7 +702,7 @@ function getPlayerDefensiveTypes(equipment) {
 
 function getEffectiveStats(r) {
   const eq = {
-    atk: 0, def: 0, maxHp: 0, maxMp: 0, crit: 0, dodge: 0,
+    atk: 0, mag: 0, def: 0, mdef: 0, maxHp: 0, maxMp: 0, crit: 0, dodge: 0,
     startShield: 0, lifesteal: 0, revealAdjacent: 0, turnMpRegen: 0,
     skillDmgPct: 0, postCombatHealPct: 0, dmgReduction: 0, reflectPct: 0,
     mpDiscount: 0, startIllusions: 0, armorPierce: 0, healPower: 0,
@@ -734,24 +753,29 @@ function getEffectiveStats(r) {
   if ((sets.shadow || 0) >= 2) { eq.dodge += 0.12; eq.maxMp += 15; }
   if ((sets.shadow || 0) >= 3) eq.startIllusions += 1;
 
-  if ((sets.seraph || 0) >= 2) { eq.maxHp += 22; eq.lifesteal += 0.08; }
+  if ((sets.seraph || 0) >= 2) { eq.maxHp += 22; eq.lifesteal += 0.08; eq.mdef += 2; }
   if ((sets.seraph || 0) >= 3) { eq.seraphPurify = true; eq.healPower += 0.15; }
 
-  if ((sets.arcane || 0) >= 2) { eq.maxMp += 22; eq.turnMpRegen += 5; }
+  if ((sets.arcane || 0) >= 2) { eq.maxMp += 22; eq.turnMpRegen += 5; eq.mdef += 2; }
   if ((sets.arcane || 0) >= 3) { eq.mpDiscount += 2; eq.skillDmgPct += 0.2; }
 
   const maxHp = r.baseMaxHp + eq.maxHp;
   const maxMp = r.baseMaxMp + eq.maxMp;
+  const baseMagVal = r.baseMag ?? r.baseAtk;
+  const baseMdefVal = r.baseMdef ?? r.baseDef;
   const beastAtk = r.beastTurns > 0 ? Math.round((r.baseAtk + eq.atk) * 0.45) : 0;
+  const beastMag = r.beastTurns > 0 ? Math.round((baseMagVal + eq.mag) * 0.35) : 0;
   const beastDef = r.beastTurns > 0 ? 4 : 0;
   const beastCrit = (r.beastTurns > 0 && r.flags.has('sh_beast_fury')) ? 0.15 : 0;
   return {
     maxHp,
     maxMp,
     atk: r.baseAtk + eq.atk + beastAtk,
+    mag: baseMagVal + eq.mag + beastMag,
     def: r.baseDef + eq.def + beastDef + (r.combatArmorBonus || 0),
+    mdef: baseMdefVal + eq.mdef + beastDef + (r.combatArmorBonus || 0),
     crit: Math.min(0.82, r.baseCrit + eq.crit + beastCrit),
-    dodge: Math.min(0.55, r.baseDodge + eq.dodge),
+    dodge: Math.min(0.70, r.baseDodge + eq.dodge),
     startShield: (r.passives.startShield || 0) + eq.startShield,
     lifesteal: (r.passives.lifesteal || 0) + eq.lifesteal,
     turnMpRegen: (r.passives.turnMpRegen || 0) + eq.turnMpRegen,
@@ -761,6 +785,8 @@ function getEffectiveStats(r) {
     mpDiscount: (r.passives.mpDiscount || 0) + eq.mpDiscount,
     startIllusions: (r.passives.startIllusions || 0) + eq.startIllusions,
     healPower: (r.passives.healPower || 0) + eq.healPower,
+    potionPower: r.passives.potionPower || 0,
+    potionSaveChance: Math.min(0.60, r.passives.potionSaveChance || 0),
     revealAdjacent: (r.bonus.revealAdjacent || 0) + eq.revealAdjacent + (r.flags.has('peasant_map_vision') ? 1 : 0),
     postCombatHealPct: eq.postCombatHealPct,
     reflectPct: eq.reflectPct,
@@ -900,7 +926,7 @@ function renderMenu() {
       <div class="class-name">${cls.name} ${recTag} ${lockTag}</div>
       <div class="class-role">${cls.role}</div>
       <div class="class-paths">${pathsTxt}</div>
-      <div class="class-stats">HP ${cls.stats.hp} | MP ${cls.stats.mp} | ATQ ${cls.stats.atk} | DEF ${cls.stats.def}</div>
+      <div class="class-stats">HP ${cls.stats.hp} | MP ${cls.stats.mp} | ATQ ${cls.stats.atk}/MAG ${cls.stats.mag ?? cls.stats.atk} | DEF ${cls.stats.def}/DEFM ${cls.stats.mdef ?? cls.stats.def}</div>
     `;
     card.appendChild(c);
     card.appendChild(info);
@@ -1080,6 +1106,7 @@ function startRun(bonusAdItem = null) {
       bleedPower: 0, burnPower: 0, poisonPower: 0, mpDiscount: 0,
       turnMpRegen: 0, summonHpPct: 0, summonPower: 0, critMultBonus: 0,
       comboBonus: 0, elementalBonus: 0, startIllusions: 0,
+      potionPower: 0, potionSaveChance: 0,
       skillDmgPct: bonus.skillDmgPct || 0, goldPct: 0, xpPct: 0,
     },
     equipment: equip,
@@ -1087,11 +1114,13 @@ function startRun(bonusAdItem = null) {
     skills: cls.baseDefenseSkill ? [{ ...cls.baseSkill }, { ...cls.baseDefenseSkill }] : [{ ...cls.baseSkill }],
     pendingSkills: [],
     ultimate: null,
-    ultCd: 0,
+    ultCharge: 0,
     baseMaxHp,
     baseMaxMp,
     baseAtk: cls.stats.atk + bonus.atkFlat,
+    baseMag: (cls.stats.mag ?? cls.stats.atk) + (bonus.magFlat || 0),
     baseDef: cls.stats.def + bonus.defFlat,
+    baseMdef: (cls.stats.mdef ?? cls.stats.def) + (bonus.mdefFlat || 0),
     baseCrit: cls.stats.crit + bonus.crit,
     baseDodge: cls.stats.dodge + bonus.dodge,
     hp: baseMaxHp,
@@ -1270,7 +1299,9 @@ function applyPassiveBonus(pb) {
   if (pb.maxHp) { r.baseMaxHp += pb.maxHp; r.hp += pb.maxHp; }
   if (pb.maxMp) { r.baseMaxMp += pb.maxMp; r.mp += pb.maxMp; }
   if (pb.atk) r.baseAtk += pb.atk;
+  if (pb.mag) r.baseMag = (r.baseMag ?? r.baseAtk) + pb.mag;
   if (pb.def) r.baseDef += pb.def;
+  if (pb.mdef) r.baseMdef = (r.baseMdef ?? r.baseDef) + pb.mdef;
   if (pb.crit) r.baseCrit += pb.crit;
   if (pb.dodge) r.baseDodge += pb.dodge;
   for (const [k, v] of Object.entries(pb)) {
@@ -1297,6 +1328,7 @@ function applyPrestigeModifications(prestige) {
     if (mod.minorHealPct) sk.minorHealPct = (sk.minorHealPct || 0) + mod.minorHealPct;
     if (mod.cleanse) sk.cleanse = true;
     if (mod.applyBleed) sk.applyBleed = Math.max(sk.applyBleed || 0, mod.applyBleed);
+    if (mod.applyAcid) sk.applyAcid = Math.max(sk.applyAcid || 0, mod.applyAcid);
     if (mod.pierceBonus) sk.pierceBonus = (sk.pierceBonus || 0) + mod.pierceBonus;
     if (mod.bonusMult) sk.mult = Number(((sk.mult || 1) + mod.bonusMult).toFixed(2));
     if (mod.bonusCrit) sk.bonusCrit = (sk.bonusCrit || 0) + mod.bonusCrit;
@@ -1316,8 +1348,11 @@ function formatGrowthText(g) {
   if (g.maxHp) parts.push(`+${g.maxHp} HP Max`);
   if (g.maxMp) parts.push(`+${g.maxMp} MP Max`);
   if (g.atk) parts.push(`+${g.atk} ATQ`);
-  if (g.atkOdd) parts.push(`+${g.atkOdd} ATQ (niveis impares)`);
+  if (g.mag) parts.push(`+${g.mag} MAG`);
+  if (g.atkOdd) parts.push(`+${g.atkOdd} ATQ (impares)`);
+  if (g.magOdd) parts.push(`+${g.magOdd} MAG (impares)`);
   if (g.def) parts.push(`+${g.def} DEF`);
+  if (g.mdef) parts.push(`+${g.mdef} DEFM`);
   if (g.crit) parts.push(`+${Math.round(g.crit * 100)}% CRIT`);
   if (g.dodge) parts.push(`+${Math.round(g.dodge * 100)}% ESQ`);
   return parts.join(', ');
@@ -1333,6 +1368,7 @@ function gainXp(amount, afterCallback = null) {
     const growth = r.cls.levelGrowth || { maxHp: 2, maxMp: 1 };
     applyPassiveBonus(growth);
     if (growth.atkOdd && r.level % 2 === 1) r.baseAtk += growth.atkOdd;
+    if (growth.magOdd && r.level % 2 === 1) r.baseMag = (r.baseMag ?? r.baseAtk) + growth.magOdd;
     r.hp = Math.min(r.maxHp, r.hp + 3);
     r.mp = Math.min(r.maxMp, r.mp + 2);
     r.levelQueue.push(r.level);
@@ -1344,22 +1380,37 @@ function gainXp(amount, afterCallback = null) {
 function openAttributeLevelModal(lvl) {
   const r = state.run;
   const gText = formatGrowthText(r.cls.levelGrowth);
+  const picks = [
+    { key: 'hp', title: '+8 HP Max', sub: 'Vida Maxima', buff: { maxHp: 8 } },
+    { key: 'mp', title: '+6 MP Max', sub: 'Mana Maxima', buff: { maxMp: 6 } },
+    { key: 'atk', title: '+1 ATQ Fisico', sub: 'Golpes [FIS]', buff: { atk: 1 } },
+    { key: 'mag', title: '+1 ATQ Magico', sub: 'Magias [MAG]', buff: { mag: 1 } },
+    { key: 'def', title: '+1 DEF Fisica', sub: 'Resiste [FIS]', buff: { def: 1 } },
+    { key: 'mdef', title: '+1 DEF Magica', sub: 'Resiste [MAG]', buff: { mdef: 1 } },
+    { key: 'crit', title: '+3% Critico', sub: 'Chance Critica', buff: { crit: 0.03 } },
+    { key: 'dodge', title: '+2% Esquiva', sub: 'Limite 70%', buff: { dodge: 0.02 } },
+  ];
+  const gridHtml = `<div class="attr-choice-grid">${picks.map((p) => `
+    <div class="attr-choice-card" data-attr-pick="${p.key}">
+      <strong>${p.title}</strong>
+      <span>${p.sub}</span>
+    </div>
+  `).join('')}</div>`;
   openModal(
     `Nivel ${lvl}: Evolucao de Atributos`,
     `<div class="choice-mod"><strong>Crescimento padrao (${r.cls.name}):</strong> ${gText}</div>
-     <p>Escolha <strong>+1 Ponto Extra</strong>:</p>`,
-    [
-      { label: '+1 Ponto em Vida (+8 HP Max)', cls: 'btn-hp', onClick: () => pickAttrBuff({ maxHp: 8 }, '+8 HP Max') },
-      { label: '+1 Ponto em Mana (+6 MP Max)', cls: 'btn-mp', onClick: () => pickAttrBuff({ maxMp: 6 }, '+6 MP Max') },
-      { label: '+1 Ponto em Ataque (+1 ATQ)', cls: 'btn-primary', onClick: () => pickAttrBuff({ atk: 1 }, '+1 ATQ') },
-      { label: '+1 Ponto em Defesa (+1 DEF)', cls: 'btn-secondary', onClick: () => pickAttrBuff({ def: 1 }, '+1 DEF') },
-      { label: '+1 Ponto em Critico (+3% CRIT)', cls: 'btn-gold', onClick: () => pickAttrBuff({ crit: 0.03 }, '+3% CRIT') },
-      { label: '+1 Ponto em Esquiva (+2% ESQ)', cls: 'btn-secondary', onClick: () => pickAttrBuff({ dodge: 0.02 }, '+2% ESQ') },
-    ]
+     <p>Toque na caixa do atributo extra que deseja elevar:</p>${gridHtml}`,
+    []
   );
+  document.querySelectorAll('#modal-body [data-attr-pick]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const p = picks.find((x) => x.key === card.dataset.attrPick);
+      if (p) pickAttrBuff(p.buff, p.title);
+    });
+  });
 }
 
-// Escolha em escada para o CAMPONES (5 oficios, pre-requisito linear N-1 -> N, ate Nv.20!)
+// Escolha em escada para o CAMPONES (clicando diretamente na caixa do oficio!)
 function openPeasantCraftLevelModal(lvl) {
   const r = state.run;
   const crafts = Object.values(r.cls.crafts);
@@ -1368,43 +1419,40 @@ function openPeasantCraftLevelModal(lvl) {
     const nextLvl = cur + 1;
     const step = cr.steps[nextLvl];
     if (!step) {
-      return `<div class="choice-card" style="opacity:0.5"><strong style="color:${cr.color}">${cr.name} (MAX 5/5)</strong><p>Oficio dominado por completo!</p></div>`;
+      return `<div class="choice-card" style="opacity:0.48"><strong style="color:${cr.color}">${cr.name} (MAX 5/5)</strong><p>Oficio dominado por completo!</p></div>`;
     }
-    return `<div class="choice-card" style="border-color:${cr.color}">
+    return `<div class="choice-card clickable" data-craft-pick="${cr.id}" style="border-color:${cr.color}">
       <strong style="color:${cr.color}">${cr.name} Nv.${nextLvl}/5: ${step.name}</strong>
       <p>${step.summary}</p>
+      <span class="choice-tap-hint">TOQUE PARA EVOLUIR</span>
     </div>`;
   }).join('');
-
-  const actions = crafts.map((cr) => {
-    const cur = r.peasantCrafts[cr.id] || 0;
-    const nextLvl = cur + 1;
-    const step = cr.steps[nextLvl];
-    if (!step) return null;
-    return {
-      label: `Evoluir ${cr.name} para Nv.${nextLvl} (${step.name})`,
-      cls: nextLvl === 5 ? 'btn-gold' : 'btn-primary',
-      onClick: () => {
-        r.peasantCrafts[cr.id] = nextLvl;
-        unlockTreeNode(lvl, step);
-        sfx.levelUp();
-        closeModal();
-        setLog(`Campones Nv.${lvl}: ${cr.name} Nv.${nextLvl} (${step.name}) aprendido!`);
-        processNextLevelUp();
-      },
-    };
-  }).filter(Boolean);
 
   const gText = formatGrowthText(r.cls.levelGrowth);
   openModal(
     `Campones Nv.${lvl}/20: Escolha um Oficio`,
     `<div class="choice-mod"><strong>Crescimento padrao (Campones):</strong> ${gText}</div>
-     <p>Misture os 5 oficios livremente sem pular degraus (exige Nv.N-1 do mesmo oficio):</p>${cardsHtml}`,
-    actions
+     <p>Toque na caixa do oficio para avancar:</p>${cardsHtml}`,
+    []
   );
+  document.querySelectorAll('#modal-body [data-craft-pick]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const cr = r.cls.crafts[card.dataset.craftPick];
+      if (!cr) return;
+      const nextLvl = (r.peasantCrafts[cr.id] || 0) + 1;
+      const step = cr.steps[nextLvl];
+      if (!step) return;
+      r.peasantCrafts[cr.id] = nextLvl;
+      unlockTreeNode(lvl, step);
+      sfx.levelUp();
+      closeModal();
+      setLog(`Campones Nv.${lvl}: ${cr.name} Nv.${nextLvl} (${step.name}) aprendido!`);
+      processNextLevelUp();
+    });
+  });
 }
 
-// Escolha livre entre Ramo A ou Ramo B para CADA degrau (Nv.1, 3, 5, 7, 9) antes da evolucao de Prestigio!
+// Escolha livre entre Ramo A ou Ramo B clicando diretamente na caixa da opcao!
 function openFreeBranchStepModal(lvl) {
   const r = state.run;
   const bA = r.cls.branches.A;
@@ -1416,41 +1464,33 @@ function openFreeBranchStepModal(lvl) {
   const gText = formatGrowthText(r.cls.levelGrowth);
   const html = `
     <div class="choice-mod"><strong>Crescimento padrao (${r.cls.name}):</strong> ${gText}</div>
-    <p>No <strong>Nivel ${lvl}${star}</strong>, escolha livremente a habilidade do <strong>Ramo A</strong> OU do <strong>Ramo B</strong> deste degrau:</p>
-    <div class="choice-card">
+    <p>Toque na caixa desejada para o <strong>Nivel ${lvl}${star}</strong>:</p>
+    <div class="choice-card clickable" data-branch-pick="A">
       <strong>Ramo A (${bA.name}): ${nA.name}</strong>
       <p>${nA.summary}</p>
+      <span class="choice-tap-hint">TOQUE PARA ESCOLHER</span>
     </div>
-    <div class="choice-card">
+    <div class="choice-card clickable" data-branch-pick="B" style="border-color:var(--border-gold)">
       <strong>Ramo B (${bB.name}): ${nB.name}</strong>
       <p>${nB.summary}</p>
+      <span class="choice-tap-hint">TOQUE PARA ESCOLHER</span>
     </div>
   `;
 
-  openModal(`Nivel ${lvl}${star}: Escolha Livre (${r.cls.name})`, html, [
-    {
-      label: `Pegar ${nA.name} (${bA.name})`,
-      cls: 'btn-primary',
-      onClick: () => {
-        r.branchChoices[lvl] = 'A';
-        unlockTreeNode(lvl, nA);
-        closeModal();
-        setLog(`Nv.${lvl}: aprendeu ${nA.name} (${bA.name})!`);
-        processNextLevelUp();
-      },
-    },
-    {
-      label: `Pegar ${nB.name} (${bB.name})`,
-      cls: 'btn-gold',
-      onClick: () => {
-        r.branchChoices[lvl] = 'B';
-        unlockTreeNode(lvl, nB);
-        closeModal();
-        setLog(`Nv.${lvl}: aprendeu ${nB.name} (${bB.name})!`);
-        processNextLevelUp();
-      },
-    },
-  ]);
+  openModal(`Nivel ${lvl}${star}: Escolha Livre (${r.cls.name})`, html, []);
+  document.querySelectorAll('#modal-body [data-branch-pick]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const pick = card.dataset.branchPick;
+      const br = pick === 'A' ? bA : bB;
+      const nd = pick === 'A' ? nA : nB;
+      r.branchChoices[lvl] = pick;
+      unlockTreeNode(lvl, nd);
+      sfx.levelUp();
+      closeModal();
+      setLog(`Nv.${lvl}: aprendeu ${nd.name} (${br.name})!`);
+      processNextLevelUp();
+    });
+  });
 }
 
 function openReplaceSkillModal(newSkill, onDone) {
@@ -1540,8 +1580,8 @@ function processNextLevelUp() {
 
   if (lvl === 10) {
     const prestList = Object.values(r.cls.prestiges);
-    const cardsHtml = prestList.map((p) => `
-      <div class="choice-card">
+    const cardsHtml = prestList.map((p, idx) => `
+      <div class="choice-card clickable" data-prestige-pick="${p.id}" style="border-color:${idx === 0 ? 'var(--border-gold)' : 'var(--border)'}">
         <div class="choice-card-head">
           <canvas data-sprite="${p.sprite}" width="64" height="64"></canvas>
           <div><strong>${p.name}</strong><p>${p.tag}</p></div>
@@ -1549,20 +1589,20 @@ function processNextLevelUp() {
         <p>${p.desc}</p>
         <p><strong>Passiva:</strong> ${p.passiveName} (${p.passiveDesc})</p>
         <div class="choice-mod"><strong>Modifica skills previas:</strong> ${p.modSummary}</div>
+        <span class="choice-tap-hint">TOQUE PARA EVOLUIR</span>
       </div>
     `).join('');
 
     openModal(
       `Nivel 10: Evolucao de Classe de Prestigio!`,
-      `<p>Voce mantem todas as habilidades escolhidas e evolui para uma Classe de Prestigio (linha fixa Nv.11 a Nv.20):</p>${cardsHtml}`,
-      prestList.map((p, idx) => ({
-        label: `Evoluir para ${p.name}`,
-        cls: idx === 0 ? 'btn-gold' : 'btn-primary',
-        onClick: () => pickPrestige(p.id),
-      }))
+      `<p>Toque na caixa da Classe de Prestigio que deseja assumir:</p>${cardsHtml}`,
+      []
     );
     document.querySelectorAll('#modal-body canvas[data-sprite]').forEach((c) => {
       c.getContext('2d').drawImage(getSpriteCanvas(c.dataset.sprite), 0, 0);
+    });
+    document.querySelectorAll('#modal-body [data-prestige-pick]').forEach((card) => {
+      card.addEventListener('click', () => pickPrestige(card.dataset.prestigePick));
     });
     return;
   }
@@ -1583,10 +1623,11 @@ function processNextLevelUp() {
     const prest = r.cls.prestiges[r.prestigeId];
     const ultNode = prest.nodes[20];
     r.ultimate = { ...ultNode.ultimate };
+    r.ultCharge = MAX_ULT_CHARGE;
     r.unlockedNodes.push({ lvl: 20, name: ultNode.name });
     openModal(
       `NIVEL 20: ULTIMATE DESBLOQUEADA!`,
-      `<div class="choice-card"><strong>${ultNode.ultimate.name}</strong><p>${ultNode.summary}</p></div>`,
+      `<div class="choice-card" style="border-color:var(--border-gold)"><strong>${ultNode.ultimate.name} (${ultNode.ultimate.mp} MP)</strong><p>${ultNode.summary}</p><p>Carrega em 10 turnos (persiste entre lutas). Quando a aura dourada brilhar, toque no Heroi para ativar!</p></div>`,
       [{ label: 'Empunhar Ultimate!', cls: 'btn-gold', onClick: () => { closeModal(); processNextLevelUp(); } }]
     );
   }
@@ -1746,7 +1787,7 @@ function getFloorRefineMult() {
 }
 
 function getUpgradeCost(item) {
-  const base = (22 + (item.rarity || 0) * 14) * ((item.upgradeLvl || 0) + 1);
+  const base = (30 + (item.rarity || 0) * 18) * ((item.upgradeLvl || 0) + 1);
   return Math.round(base * getFloorRefineMult());
 }
 
@@ -1880,7 +1921,7 @@ function openEquipModal() {
 
   const pTypes = eff.playerTypes.map((t) => renderTypeBadge(t)).join(' ');
   const bodyHtml = `
-    <p><strong>Atributos:</strong> ATQ ${eff.atk} | DEF ${eff.def} | CRIT ${Math.round(eff.crit * 100)}% | ESQ ${Math.round(eff.dodge * 100)}% | Ouro: <strong>${r.gold}</strong></p>
+    <p><strong>Atributos:</strong> ATQ ${eff.atk} | MAG ${eff.mag} | DEF ${eff.def} | DEFM ${eff.mdef} | CRIT ${Math.round(eff.crit * 100)}% | ESQ ${Math.round(eff.dodge * 100)}% | Ouro: <strong>${r.gold}</strong></p>
     <p><strong>Seus Tipos:</strong> Defesa ${pTypes} | Ataque Basico ${renderTypeBadge(eff.weaponType)}</p>
     <div class="equip-grid">${slotsHtml}</div>
     <div class="tree-divider">Mochila (${r.backpack.length}/${MAX_BACKPACK} espacos)</div>
@@ -1902,9 +1943,9 @@ function openEquipModal() {
   if (r.flags.has('peasant_enchanter') && r.mode !== 'combat') {
     const free = r.flags.has('peasant_free_enchant');
     modalActs.push({
-      label: `Oficio Professor: Encantar Proprio Item (${free ? 'GRATIS' : '24g'})`,
+      label: `Oficio Professor: Encantar Proprio Item (${free ? 'GRATIS' : '34g'})`,
       cls: 'btn-primary',
-      onClick: () => openEnchanterModal(() => openEquipModal(), free ? 0 : 24),
+      onClick: () => openEnchanterModal(() => openEquipModal(), free ? 0 : 34),
     });
   }
   modalActs.push({ label: 'Fechar', cls: 'btn-secondary', onClick: closeModal });
@@ -2050,7 +2091,7 @@ function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discou
   });
 }
 
-function openEnchanterModal(afterClose = null, feeOverride = 24) {
+function openEnchanterModal(afterClose = null, feeOverride = 34) {
   const r = state.run;
   const crystals = r.backpack.map((it, idx) => ({ it, idx })).filter((x) => x.it.itemKind === 'crystal');
   const fee = feeOverride;
@@ -2374,51 +2415,100 @@ function enterRoom(room, { isTeleport = false } = {}) {
 }
 
 // ==========================================
-// COMBATE EM GRUPO (1 A 3 INIMIGOS) + 2 EVOCACOES C/ BARRA DE VIDA + TIPAGEM DUPLA
+// COMBATE EM GRUPO (1 A 3 INIMIGOS) + 2 EVOCACOES C/ BARRA DE VIDA + FISICO vs MAGICO + BOSS FASE 2
 // ==========================================
+function getEnemyMoveStyle(e, type) {
+  if (type === 'drain_mp') return 'magic';
+  if (e.atkStyle === 'magic') return 'magic';
+  if (e.atkStyle === 'hybrid') return (e.turnCount % 2 === 1 || type === 'debuff' || type === 'regen_blast') ? 'magic' : 'physical';
+  return 'physical';
+}
+
 function computeEnemyIntent(e) {
-  const pattern = e.pattern || ['attack', 'heavy', 'defend'];
-  const type = pattern[e.turnCount % pattern.length];
-  let atk = e.atk;
-  if (e.chill > 0) atk = Math.round(atk * 0.75);
   const atkTypeInfo = COMBAT_TYPES[normalizeType(e.attackType)] || COMBAT_TYPES.neutral;
   const tShort = atkTypeInfo.id !== 'neutral' ? `[${atkTypeInfo.short}] ` : '';
 
+  // Ciclo de carga de 2 turnos do Chefe -> Explosao Regenerativa!
+  if (e.chargeStage === 1) {
+    return { type: 'charge_2', style: 'magic', label: 'CARREGANDO 2/2! (CUIDADO)', cls: 'buff', dmg: 0 };
+  }
+  if (e.chargeStage === 2) {
+    const style = e.atkStyle === 'physical' ? 'physical' : 'magic';
+    const baseOff = style === 'magic' ? (e.mag ?? e.atk) : e.atk;
+    const val = Math.round((e.chill > 0 ? baseOff * 0.78 : baseOff) * 1.65);
+    const healPct = e.phase >= 2 ? 0.16 : 0.20;
+    const stTag = style === 'magic' ? 'MAG' : 'FIS';
+    return { type: 'regen_blast', style, label: `[${stTag}] ${tShort}EXPLOSAO+CURA (${val})`, cls: '', dmg: val, healPct };
+  }
+
+  const pattern = e.pattern || ['attack', 'heavy', 'defend'];
+  let type = pattern[e.turnCount % pattern.length];
+  if (type === 'summon_minion') {
+    const livingCnt = state.run && state.run.enemies ? state.run.enemies.filter((x) => x && x.hp > 0).length : 1;
+    if (livingCnt >= 3) type = 'defend';
+  }
+
+  const style = getEnemyMoveStyle(e, type);
+  const stTag = style === 'magic' ? 'MAG' : 'FIS';
+  let offStat = style === 'magic' ? (e.mag ?? e.atk) : e.atk;
+  if (e.chill > 0) offStat = Math.round(offStat * 0.75);
+
+  if (type === 'charge_1') {
+    return { type: 'charge_1', style: 'magic', label: 'CARREGANDO 1/2 (+ESC)', cls: 'buff', dmg: 0, shield: Math.round(10 + e.def * 1.5) };
+  }
+  if (type === 'summon_minion') {
+    return { type: 'summon_minion', style: 'magic', label: 'INVOCAR LACAIO!', cls: 'buff', dmg: 0 };
+  }
+  if (type === 'drain_mp') {
+    const val = Math.max(4, Math.round(offStat * 0.78));
+    const mpDrain = Math.min(18, 7 + Math.round((state.run ? state.run.floor : 1) * 1.1));
+    return { type: 'drain_mp', style: 'magic', label: `[MAG] SIFAO (${val} / -${mpDrain}MP)`, cls: 'buff', dmg: val, mpDrain };
+  }
   if (type === 'heavy') {
-    const val = Math.round(atk * 1.42);
-    return { type, label: `${tShort}PESADO (${val})`, cls: '', dmg: val };
+    const val = Math.round(offStat * 1.42);
+    return { type, style, label: `[${stTag}] ${tShort}PESADO (${val})`, cls: '', dmg: val };
   }
   if (type === 'multi') {
-    const per = Math.max(4, Math.round(atk * 0.62));
-    return { type, label: `${tShort}DUPLO (${per}x2)`, cls: '', dmg: per, hits: 2 };
+    const per = Math.max(4, Math.round(offStat * 0.62));
+    return { type, style, label: `[${stTag}] ${tShort}DUPLO (${per}x2)`, cls: '', dmg: per, hits: 2 };
   }
   if (type === 'defend') {
-    const sh = Math.round(7 + e.def * 2.0);
-    const val = Math.round(atk * 0.72);
-    return { type, label: `${tShort}ESC +${sh} e Atq (${val})`, cls: 'def', dmg: val, shield: sh };
+    const sh = Math.round(8 + Math.max(e.def, e.mdef ?? e.def) * 1.8);
+    const val = Math.round(offStat * 0.70);
+    return { type, style, label: `[${stTag}] ${tShort}ESC+${sh} / Atq(${val})`, cls: 'def', dmg: val, shield: sh };
   }
   if (type === 'debuff') {
-    const val = Math.round(atk * 0.88);
+    const val = Math.round(offStat * 0.88);
     const tName = { poison: 'Veneno', burn: 'Queima', bleed: 'Sangra', chill: 'Gelo' }[e.trait] || 'Penal.';
-    return { type, label: `${tShort}${tName} + Atq (${val})`, cls: 'buff', dmg: val };
+    return { type, style, label: `[${stTag}] ${tShort}${tName} (${val})`, cls: 'buff', dmg: val };
   }
   if (type === 'fury') {
     if ((e.furyCount || 0) >= 3) {
-      return { type: 'attack', label: `${tShort}Ataque (${atk})`, cls: '', dmg: atk };
+      return { type: 'attack', style, label: `[${stTag}] ${tShort}Ataque (${offStat})`, cls: '', dmg: offStat };
     }
-    const gain = Math.max(2, Math.round(e.atk * 0.16));
-    return { type, label: `FURIA (+${gain} ATQ)`, cls: 'buff', atkGain: gain };
+    const gain = Math.max(2, Math.round(Math.max(e.atk, e.mag ?? e.atk) * 0.16));
+    return { type, style, label: `FURIA (+${gain} ATQ/MAG)`, cls: 'buff', atkGain: gain };
   }
-  return { type: 'attack', label: `${tShort}Ataque (${atk})`, cls: '', dmg: atk };
+  return { type: 'attack', style, label: `[${stTag}] ${tShort}Ataque (${offStat})`, cls: '', dmg: offStat };
 }
 
 function makeEnemyInstance(base, floor, tier, groupCount) {
-  // Curva V0.9.8: escalada progressiva acompanhando o jogador + fator RNG natural + Modificador do Andar!
+  // Curva V1.0.0 calibrada por simulacao: Andares 1-10 equilibrados; pos-Andar 10 aceleracao exponencial
+  // (~1% vitoria no Andar 30 mesmo com build maxima Nv.7 Reliquias + Lendario +3, e 0% apos Andar 30!)
   const fMod = (state.run && state.run.floorMod) || FLOOR_MODIFIERS[0];
-  const hpScale = 1.00 + (floor - 1) * 0.36 + Math.max(0, floor - 3) * Math.max(0, floor - 3) * 0.09;
-  const atkScale = 0.96 + (floor - 1) * 0.28 + Math.max(0, floor - 3) * Math.max(0, floor - 3) * 0.06;
+  const over10 = Math.max(0, floor - 10);
+  const over30 = Math.max(0, floor - 30);
+  const earlyQuad = Math.min(7, Math.max(0, floor - 3));
+  const lateHpMult = (over10 > 0 ? Math.pow(1.064, over10) : 1.0) * (over30 > 0 ? Math.pow(2.35, over30) : 1.0);
+  const lateAtkMult = (over10 > 0 ? Math.pow(1.068, over10) : 1.0) * (over30 > 0 ? Math.pow(2.35, over30) : 1.0);
+  const lateDefAdd = (over10 > 0 ? Math.round(over10 * 1.4) : 0) + (over30 > 0 ? over30 * 24 : 0);
+
+  const hpScale = (1.00 + (floor - 1) * 0.34 + earlyQuad * earlyQuad * 0.05) * lateHpMult;
+  const atkScale = (0.96 + (floor - 1) * 0.25 + earlyQuad * earlyQuad * 0.03) * lateAtkMult;
   const xpScale = 1.00 + (floor - 1) * 0.32 + Math.max(0, floor - 4) * 0.14;
-  // Balanceamento de grupos (duplas/trios exigem tatica e Reliquias)
+  // Economia de ouro mais apertada (~-28%)
+  const goldScale = (1.00 + (floor - 1) * 0.22 + Math.max(0, floor - 4) * 0.08) * 0.78;
+
   const hpGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.70 : 0.54);
   const atkGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.70 : 0.56);
   const rewardGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.64 : 0.46);
@@ -2429,19 +2519,29 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
   const variantTitles = ['', ' Vet.', ' Blind.', ' Somb.'];
   const displayName = tier === 'normal' && visualVariant > 0 ? `${base.name}${variantTitles[visualVariant]}` : base.name;
 
-  // Variacao natural de RNG (+/-8%) + personalidade real de cada variante!
   const rngHp = (0.92 + Math.random() * 0.16) * (fMod.enemyHp || 1);
   const rngAtk = (0.92 + Math.random() * 0.16) * (fMod.enemyAtk || 1);
   const varHpMult = tier === 'normal' && visualVariant === 2 ? 1.12 : (tier === 'normal' && visualVariant === 3 ? 0.92 : 1.0);
   const varAtkMult = tier === 'normal' && visualVariant === 1 ? 1.08 : (tier === 'normal' && visualVariant === 3 ? 1.10 : 1.0);
-  const varDefAdd = (tier === 'normal' && visualVariant === 2 ? 2 : 0) + (fMod.enemyDefAdd || 0);
+  const varDefAdd = (tier === 'normal' && visualVariant === 2 ? 2 : 0) + (fMod.enemyDefAdd || 0) + lateDefAdd;
 
   const hpVal = Math.max(18, Math.round(base.hp * hpScale * hpGrp * rngHp * varHpMult));
+  const atkVal = Math.max(5, Math.round(base.atk * atkScale * atkGrp * rngAtk * varAtkMult));
+  const magVal = Math.max(5, Math.round((base.mag ?? base.atk) * atkScale * atkGrp * rngAtk * varAtkMult));
+  const defScale = 1 + (floor - 1) * 0.18;
+  const defVal = Math.round(base.def * defScale) + varDefAdd;
+  const mdefVal = Math.round((base.mdef ?? base.def) * defScale) + varDefAdd;
+
   const inst = {
     name: displayName,
     sprite: base.sprite,
+    phase2Sprite: base.phase2Sprite || base.sprite,
+    hasPhase2: Boolean(base.hasPhase2 || (isBoss && floor % 5 === 0)),
+    phase: 1,
+    minionPool: base.minionPool || null,
     types: base.types ? [...base.types] : ['neutral'],
     attackType: base.attackType || (base.types && base.types[0]) || 'neutral',
+    atkStyle: base.atkStyle || 'physical',
     visualVariant,
     isElite,
     isBoss,
@@ -2450,19 +2550,23 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
     pattern: base.pattern || ['attack', 'heavy', 'defend'],
     hp: hpVal,
     maxHp: hpVal,
-    atk: Math.max(5, Math.round(base.atk * atkScale * atkGrp * rngAtk * varAtkMult)),
-    def: Math.round(base.def * (1 + (floor - 1) * 0.18)) + varDefAdd,
+    atk: atkVal,
+    mag: magVal,
+    def: defVal,
+    mdef: mdefVal,
     shield: 0,
     furyStacks: 0,
     furyCount: 0,
+    bossScaleStacks: 0,
+    chargeStage: 0,
     xp: Math.round((isBoss ? 88 : base.xp) * xpScale * rewardGrp * (fMod.xpMult || 1)),
-    gold: Math.round((isBoss ? 62 : base.gold) * xpScale * rewardGrp * (fMod.goldMult || 1)),
+    gold: Math.round((isBoss ? 48 : base.gold) * goldScale * rewardGrp * (fMod.goldMult || 1)),
     souls: isBoss
       ? Math.max(2, Math.round(getFloorSoulCap(floor) * 0.42))
       : (isElite ? Math.max(1, Math.round(getFloorSoulCap(floor) * 0.22)) : Math.max(1, Math.round(getFloorSoulCap(floor) * 0.10))),
     special: base.special || 'Golpe Mortal',
-    turnCount: Math.floor(Math.random() * 2),
-    poison: 0, burn: 0, bleed: 0, chill: 0, stun: 0, stunImmune: 0,
+    turnCount: isBoss ? 0 : Math.floor(Math.random() * 2),
+    poison: 0, burn: 0, bleed: 0, chill: 0, acid: 0, stun: 0, stunImmune: 0,
     intent: null,
   };
   inst.intent = computeEnemyIntent(inst);
@@ -2490,10 +2594,10 @@ function startCombat(room, tier) {
   r.evasiveTurn = 0;
   r.nextCritGuaranteed = false;
   r.magicCastCount = 0;
-  r.ultCd = 0;
   r.skillCds = {};
   r.turnMpFlags = { crit: false, combo: false, illus: false };
   if (r.flags.has('hunter_start_wolf')) summonCustomCreature('wolf');
+  if (r.flags.has('mech_start_bot')) summonCustomCreature('steam_bot');
 
   const normalPool = MONSTERS.filter((m) => m.minFloor <= r.floor);
   const pickNormal = () => normalPool[Math.floor(Math.random() * normalPool.length)];
@@ -2667,6 +2771,98 @@ function getSkillAttackType(skill, eff) {
   return normalizeType(skill.attackType);
 }
 
+function getSkillDmgStyle(skill) {
+  if (!skill) return 'physical';
+  if (skill.category === 'magic') return 'magic';
+  if (skill.category === 'defense') {
+    if (['cleric_bless', 'priest_dome', 'priest_ult'].includes(skill.type)) return 'magic';
+    return 'physical';
+  }
+  return 'physical';
+}
+
+function triggerBossPhase2(e, idx) {
+  const r = state.run;
+  e.phase = 2;
+  e.sprite = e.phase2Sprite || e.sprite;
+  e.name = `${e.name.replace(/ \(Forma 2\)$/i, '')} (Forma 2)`;
+  e.maxHp = Math.round(e.maxHp * 1.25);
+  e.hp = e.maxHp;
+  e.atk = Math.round(e.atk * 1.24);
+  e.mag = Math.round((e.mag ?? e.atk) * 1.24);
+  e.def += 3;
+  e.mdef = (e.mdef ?? e.def) + 3;
+  e.shield = Math.round(24 + r.floor * 5);
+  e.poison = 0; e.burn = 0; e.bleed = 0; e.chill = 0; e.acid = 0; e.stun = 0;
+  e.chargeStage = 0;
+  e.pattern = ['multi', 'summon_minion', 'charge_1', 'heavy', 'debuff'];
+  e.turnCount = 0;
+  e.intent = computeEnemyIntent(e);
+  if (r.enemies.filter((x) => x && x.hp > 0).length < 3) {
+    spawnBossMinion(e);
+  }
+  const ePt = getEnemyPoint(idx);
+  playEnemyAnim(idx, 'cast', 30);
+  vfx.flash('#ffae2b', 0.55);
+  vfx.addTrauma(0.95);
+  vfx.addHitStop(6);
+  vfx.spawnEffect('boss_blast', ePt.x, ePt.y, ePt.x, ePt.y);
+  sfx.bossRoar();
+  addFloaterAt('FORMA 2 DESPERTA!', '#ffae2b', ePt.x, ePt.y - 18, true);
+  setLog(`SEGUNDA FORMA! ${e.name} despertou com poder maximo, purificou debuffs e chamou reforco!`);
+}
+
+function checkBossPhaseTransitions() {
+  const r = state.run;
+  if (!r || !r.enemies) return false;
+  let triggered = false;
+  r.enemies.forEach((e, idx) => {
+    if (e && e.isBoss && e.hasPhase2 && e.phase === 1 && e.hp <= 0) {
+      triggerBossPhase2(e, idx);
+      triggered = true;
+    }
+  });
+  return triggered;
+}
+
+function spawnBossMinion(boss) {
+  const r = state.run;
+  if (!r || !r.enemies) return null;
+  const alive = r.enemies.filter((x) => x && x.hp > 0).length;
+  if (alive >= 3) return null;
+  const poolNames = boss.minionPool || [];
+  let base = MONSTERS.find((m) => poolNames.includes(m.name));
+  if (poolNames.length > 0) {
+    const matched = MONSTERS.filter((m) => poolNames.includes(m.name));
+    if (matched.length > 0) base = matched[Math.floor(Math.random() * matched.length)];
+  }
+  if (!base) {
+    const fallback = MONSTERS.filter((m) => m.minFloor <= r.floor);
+    base = fallback[Math.floor(Math.random() * fallback.length)] || MONSTERS[0];
+  }
+  const minion = makeEnemyInstance(base, r.floor, 'normal', 2);
+  minion.xp = Math.round(minion.xp * 0.35);
+  minion.gold = Math.round(minion.gold * 0.35);
+  minion.souls = 0;
+  // Reaproveita slot morto se ja houver 3 slots no array, ou empurra novo
+  const deadSlot = r.enemies.findIndex((x) => !x || x.hp <= 0);
+  if (deadSlot >= 0) {
+    r.enemies[deadSlot] = minion;
+    state.enemyAnims[deadSlot] = makeAnimState();
+    playEnemyAnim(deadSlot, 'cast', 22);
+    const mPt = getEnemyPoint(deadSlot);
+    vfx.spawnEffect('summon', mPt.x, mPt.y, mPt.x, mPt.y);
+  } else if (r.enemies.length < 3) {
+    r.enemies.push(minion);
+    state.enemyAnims.push(makeAnimState());
+    const idx = r.enemies.length - 1;
+    playEnemyAnim(idx, 'cast', 22);
+    const mPt = getEnemyPoint(idx);
+    vfx.spawnEffect('summon', mPt.x, mPt.y, mPt.x, mPt.y);
+  }
+  return minion;
+}
+
 function dealDamageToEnemy(e, rawDmg) {
   let dmg = rawDmg;
   if (e.shield > 0) {
@@ -2684,6 +2880,7 @@ function dealDamageToEnemy(e, rawDmg) {
 function summonElementalFor(element, forceAvatar = false) {
   const r = state.run;
   const eff = getEffectiveStats(r);
+  const offPower = Math.max(eff.atk, eff.mag);
   const el = normalizeType(element || 'fire');
   const hpMult = 1 + (r.passives.summonHpPct || 0);
   const earlyAtkMult = r.floor === 1 ? 0.80 : (r.floor === 2 ? 0.90 : 1.0);
@@ -2697,9 +2894,10 @@ function summonElementalFor(element, forceAvatar = false) {
       name: 'Avatar Elemental',
       sprite: 'elem_avatar',
       element: 'lightning',
+      dmgStyle: 'magic',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.max(4, Math.round(eff.atk * 0.92 * powMult)),
+      atk: Math.max(4, Math.round(offPower * 0.92 * powMult)),
       tauntChance: 0.36,
       shieldPerTurn: 8,
     };
@@ -2710,9 +2908,10 @@ function summonElementalFor(element, forceAvatar = false) {
       name: 'Elemental Fogo',
       sprite: 'elem_fire',
       element: 'fire',
+      dmgStyle: 'magic',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.max(3, Math.round(eff.atk * 0.60 * powMult)),
+      atk: Math.max(3, Math.round(offPower * 0.60 * powMult)),
       tauntChance: 0.28,
       shieldPerTurn: 2,
     };
@@ -2723,9 +2922,10 @@ function summonElementalFor(element, forceAvatar = false) {
       name: 'Elemental Gelo',
       sprite: 'elem_ice',
       element: 'water',
+      dmgStyle: 'magic',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.max(3, Math.round(eff.atk * 0.52 * powMult)),
+      atk: Math.max(3, Math.round(offPower * 0.52 * powMult)),
       tauntChance: 0.30,
       shieldPerTurn: 5,
     };
@@ -2736,9 +2936,10 @@ function summonElementalFor(element, forceAvatar = false) {
       name: 'Elemental Raio',
       sprite: 'elem_avatar',
       element: 'lightning',
+      dmgStyle: 'magic',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.max(3, Math.round(eff.atk * 0.64 * powMult)),
+      atk: Math.max(3, Math.round(offPower * 0.64 * powMult)),
       tauntChance: 0.25,
       shieldPerTurn: 2,
     };
@@ -2749,9 +2950,10 @@ function summonElementalFor(element, forceAvatar = false) {
       name: 'Golem de Terra',
       sprite: 'elem_earth',
       element: 'earth',
+      dmgStyle: 'physical',
       hp: mHp,
       maxHp: mHp,
-      atk: Math.max(3, Math.round(eff.atk * 0.48 * powMult)),
+      atk: Math.max(3, Math.round(offPower * 0.48 * powMult)),
       tauntChance: 0.48,
       shieldPerTurn: 8,
     };
@@ -2769,21 +2971,23 @@ function summonElementalFor(element, forceAvatar = false) {
   return sm;
 }
 
-// Evocacoes tematicas (Diabrete, Esqueleto, Zumbi, Lobo, Espirito, Cao Caramelo, Gato)
+// Evocacoes tematicas (Diabrete, Esqueleto, Zumbi, Lobo, Espirito, Cao Caramelo, Gato, Robo de Vapor)
 function summonCustomCreature(kind) {
   const r = state.run;
   const eff = getEffectiveStats(r);
+  const offPower = Math.max(eff.atk, eff.mag);
   const hpMult = 1 + (r.passives.summonHpPct || 0);
   const earlyAtkMult = r.floor === 1 ? 0.80 : (r.floor === 2 ? 0.90 : 1.0);
   const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult;
   const specs = {
-    imp: { name: 'Diabrete', sprite: 'demon_imp', element: 'fire', hpBase: 10, hpFloor: 8, atkMult: 0.56, taunt: 0.26, sh: 0 },
-    skeleton: { name: 'Esqueleto', sprite: 'skeleton_warrior', element: 'cursed', hpBase: 14, hpFloor: 11, atkMult: 0.52, taunt: 0.44, sh: 3 },
-    zombie: { name: 'Zumbi', sprite: 'mummy', element: 'cursed', hpBase: 18, hpFloor: 12, atkMult: 0.48, taunt: 0.50, sh: 4 },
-    wolf: { name: 'Lobo Aliado', sprite: 'pet_wolf', element: 'earth', hpBase: 14, hpFloor: 10, atkMult: 0.50, taunt: 0.30, sh: 2 },
-    spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', hpBase: 16, hpFloor: 11, atkMult: 0.54, taunt: 0.34, sh: 6 },
-    dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', hpBase: 18, hpFloor: 11, atkMult: 0.50, taunt: 0.52, sh: 4 },
-    cat: { name: 'Gato Laranja', sprite: 'pet_cat', element: 'lightning', hpBase: 12, hpFloor: 9, atkMult: 0.66, taunt: 0.24, sh: 0 },
+    imp: { name: 'Diabrete', sprite: 'demon_imp', element: 'fire', dmgStyle: 'magic', hpBase: 10, hpFloor: 8, atkMult: 0.56, taunt: 0.26, sh: 0 },
+    skeleton: { name: 'Esqueleto', sprite: 'skeleton_warrior', element: 'cursed', dmgStyle: 'physical', hpBase: 14, hpFloor: 11, atkMult: 0.52, taunt: 0.44, sh: 3 },
+    zombie: { name: 'Zumbi', sprite: 'mummy', element: 'cursed', dmgStyle: 'physical', hpBase: 18, hpFloor: 12, atkMult: 0.48, taunt: 0.50, sh: 4 },
+    wolf: { name: 'Lobo Aliado', sprite: 'pet_wolf', element: 'earth', dmgStyle: 'physical', hpBase: 14, hpFloor: 10, atkMult: 0.50, taunt: 0.30, sh: 2 },
+    spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', dmgStyle: 'magic', hpBase: 16, hpFloor: 11, atkMult: 0.54, taunt: 0.34, sh: 6 },
+    dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', dmgStyle: 'physical', hpBase: 18, hpFloor: 11, atkMult: 0.50, taunt: 0.52, sh: 4 },
+    cat: { name: 'Gato Laranja', sprite: 'pet_cat', element: 'lightning', dmgStyle: 'physical', hpBase: 12, hpFloor: 9, atkMult: 0.66, taunt: 0.24, sh: 0 },
+    steam_bot: { name: 'Robo de Vapor', sprite: 'pet_steam_bot', element: 'earth', dmgStyle: 'physical', hpBase: 19, hpFloor: 12, atkMult: 0.54, taunt: 0.48, sh: 5 },
   };
   const sp = specs[kind] || specs.wolf;
   const mHp = Math.round((sp.hpBase + r.floor * sp.hpFloor) * hpMult);
@@ -2792,9 +2996,10 @@ function summonCustomCreature(kind) {
     name: sp.name,
     sprite: sp.sprite,
     element: sp.element,
+    dmgStyle: sp.dmgStyle || 'physical',
     hp: mHp,
     maxHp: mHp,
-    atk: Math.max(3, Math.round(eff.atk * sp.atkMult * powMult)),
+    atk: Math.max(3, Math.round(offPower * sp.atkMult * powMult)),
     tauntChance: sp.taunt,
     shieldPerTurn: sp.sh,
   };
@@ -2823,8 +3028,11 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   const eff = getEffectiveStats(r);
   const mult = multOverride !== null ? multOverride : (skill.mult || 1);
   const atkType = getSkillAttackType(skill, eff);
+  const dmgStyle = getSkillDmgStyle(skill);
+  const baseOff = dmgStyle === 'magic' ? eff.mag : eff.atk;
+  const targetDefStat = dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def;
 
-  let atkTotal = eff.atk * (1 + eff.skillDmgPct);
+  let atkTotal = baseOff * (1 + eff.skillDmgPct);
   if (r.dodgeFury > 0) atkTotal *= 1.25;
   if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
   if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.45;
@@ -2840,7 +3048,7 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
     holyPassiveMult = 1 + r.passives.holyVsEvil;
   }
 
-  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0);
+  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.acid > 0 ? 1 : 0);
   if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
   if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
   if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
@@ -2858,14 +3066,15 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (isCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
-  let effDef = e.def * (1 - pierce);
+  let effDef = targetDefStat * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
+  if (e.acid > 0) effDef *= 0.70;
 
   let raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (isCrit ? critMult : 1);
   let dmg = Math.max(2, Math.round(raw - effDef * 0.62));
 
   if (skill.elementalImbue || r.passives.elementalBonus > 0) {
-    dmg += Math.round(eff.atk * mult * (r.passives.elementalBonus || 0.3));
+    dmg += Math.round(baseOff * mult * (r.passives.elementalBonus || 0.3));
   }
 
   const hpLost = dealDamageToEnemy(e, dmg);
@@ -2913,8 +3122,11 @@ function executeSkill(skill, isUltimate = false) {
   if (!r || r.mode !== 'combat' || r.turnLock) return;
 
   const cost = isUltimate ? Math.round(skill.mp * ((r.floorMod && r.floorMod.mpCostMult) || 1)) : getEffectiveMpCost(skill);
-  if (r.mp < cost) return;
-  if (isUltimate && r.ultCd > 0) return;
+  if (r.mp < cost) {
+    if (isUltimate) setLog(`Mana insuficiente para Ultimate ${skill.name} (precisa ${cost} MP)!`);
+    return;
+  }
+  if (isUltimate && (r.ultCharge || 0) < MAX_ULT_CHARGE) return;
   if (!isUltimate && getSkillCd(skill) > 0) return;
 
   const targetMode = skill.targetMode || 'single';
@@ -2925,7 +3137,7 @@ function executeSkill(skill, isUltimate = false) {
   r.turnMpFlags = { crit: false, combo: false, illus: false };
   hideTooltip();
   r.mp -= cost;
-  if (isUltimate) r.ultCd = skill.cooldown || 3;
+  if (isUltimate) r.ultCharge = 0;
   else if (skill.cd > 0) {
     r.skillCds = r.skillCds || {};
     r.skillCds[skill.id] = skill.cd + 1;
@@ -2966,19 +3178,20 @@ function executeSkill(skill, isUltimate = false) {
     addFloaterAt(`+${skill.mpGain || 10} MP`, '#4fd1e8', hPt.x, hPt.y);
     notes.push(`${skill.name} (${totalDmgAll} dano, +${skill.mpGain || 10} MP)`);
   } else if (skill.type === 'multi') {
+    const hitCount = skill.hits || 2;
     if (targets.length === 1) {
       const tIdx = targets[0];
       const ePt = getEnemyPoint(tIdx);
-      for (let i = 0; i < (skill.hits || 2); i++) totalDmgAll += computeDamageHit(skill, tIdx).dmg;
-      vfx.spawnEffect('multi_slash', hPt.x, hPt.y, ePt.x, ePt.y);
+      for (let i = 0; i < hitCount; i++) totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnMultiHit(hPt.x, hPt.y, ePt.x, ePt.y, hitCount);
     } else {
       targets.forEach((tIdx) => {
         const ePt = getEnemyPoint(tIdx);
         totalDmgAll += computeDamageHit(skill, tIdx).dmg;
-        vfx.spawnEffect('multi_slash', hPt.x, hPt.y, ePt.x, ePt.y);
+        vfx.spawnMultiHit(hPt.x, hPt.y, ePt.x, ePt.y, hitCount);
       });
     }
-    sfx.multiHit(2);
+    sfx.multiHit(hitCount);
     notes.push(`${skill.name} em ${targets.length} alvo(s) (${totalDmgAll} dano)`);
   } else if (skill.type === 'attack_shield') {
     targets.forEach((tIdx) => {
@@ -3180,8 +3393,9 @@ function executeSkill(skill, isUltimate = false) {
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
-      for (let i = 0; i < (skill.hits || 2); i++) totalDmgAll += computeDamageHit(skill, tIdx, skill.mult, false, true).dmg;
-      vfx.spawnEffect('pierce_blood', hPt.x, hPt.y, ePt.x, ePt.y);
+      const hits = skill.hits || 2;
+      for (let i = 0; i < hits; i++) totalDmgAll += computeDamageHit(skill, tIdx, skill.mult, false, true).dmg;
+      vfx.spawnMultiHit(hPt.x, hPt.y, ePt.x, ePt.y, hits);
       if (e.bleed > 0 && e.hp > 0) {
         const burst = Math.round(e.bleed * (14 + r.floor * 5));
         dealDamageToEnemy(e, burst); e.bleed = 0; totalDmgAll += burst;
@@ -3364,7 +3578,7 @@ function executeSkill(skill, isUltimate = false) {
     targets.forEach((tIdx) => {
       const ePt = getEnemyPoint(tIdx);
       for (let i = 0; i < 3; i++) totalDmgAll += computeDamageHit(skill, tIdx, skill.mult, true, true).dmg;
-      vfx.spawnEffect('multi_slash', hPt.x, hPt.y, ePt.x, ePt.y);
+      vfx.spawnMultiHit(hPt.x, hPt.y, ePt.x, ePt.y, 3);
     });
     vfx.addTrauma(0.85); vfx.addHitStop(5); sfx.ultimate();
     notes.push(`ULT FURIA DA MATILHA (+Lobo, ${totalDmgAll} dano critico)!`);
@@ -3479,6 +3693,59 @@ function executeSkill(skill, isUltimate = false) {
     });
     vfx.addTrauma(0.8); sfx.fire();
     notes.push(`CALDEIRAO SUPREMO (${totalDmgAll} Fogo em TODOS, +${hl} HP)!`);
+  } else if (skill.type === 'acid_splash') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      e.acid = Math.max(e.acid || 0, skill.applyAcid || 3);
+      if (skill.applyPoison) e.poison = Math.max(e.poison, skill.applyPoison);
+      vfx.spawnEffect('poison', hPt.x, hPt.y, ePt.x, ePt.y);
+      addFloaterAt('ACIDO -30% DEF', '#a6ff4d', ePt.x, ePt.y - 16);
+    });
+    sfx.poison();
+    notes.push(`${skill.name} (${totalDmgAll} MAG + Acido/Veneno)`);
+  } else if (skill.type === 'alch_bomb') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      e.acid = Math.max(e.acid || 0, skill.applyAcid || 2);
+      e.poison = Math.max(e.poison, 3);
+      e.burn = Math.max(e.burn, 3);
+      vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+      vfx.spawnEffect('poison', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.fire();
+    notes.push(`${skill.name} em ${targets.length} (${totalDmgAll} MAG + Acido/Veneno/Queim)`);
+  } else if (skill.type === 'alchemist_ult') {
+    const hl = healHero(r.maxHp * 0.35);
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      e.acid = Math.max(e.acid || 0, 4);
+      e.poison = Math.max(e.poison, 4);
+      e.burn = Math.max(e.burn, 4);
+      vfx.spawnEffect('poison', hPt.x, hPt.y, ePt.x, ePt.y);
+      vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT GRANDE OBRA ALQUIMICA (${totalDmgAll} em TODOS, +${hl} HP)!`);
+  } else if (skill.type === 'mechanic_ult') {
+    summonCustomCreature('steam_bot');
+    summonCustomCreature('steam_bot');
+    r.shield += 35;
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      vfx.spawnMultiHit(hPt.x, hPt.y, ePt.x, ePt.y, 3);
+      vfx.spawnEffect('lightning', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
+    addFloaterAt('2 ROBOS VAPOR!', '#f7d547', hPt.x, hPt.y, true);
+    notes.push(`ULT PROTOCOLO TITA A VAPOR (+2 Robos, +35 ESC, ${totalDmgAll} dano)!`);
   } else if (skill.type === 'peasant_steal') {
     let stolen = 0;
     targets.forEach((tIdx) => {
@@ -3508,6 +3775,12 @@ function executeSkill(skill, isUltimate = false) {
   }
   if (skill.healSummons && r.summons.length > 0) {
     r.summons.forEach((sm) => { sm.hp = Math.min(sm.maxHp, sm.hp + skill.healSummons); });
+  }
+  if (r.flags.has('ar_repair_on_skill') && (skill.mp || 0) > 0 && r.summons.length > 0) {
+    r.summons.forEach((sm) => { sm.hp = Math.min(sm.maxHp, sm.hp + 10); });
+  }
+  if (skill.applyAcid && skill.type !== 'acid_splash' && skill.type !== 'alch_bomb') {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e && e.hp > 0) e.acid = Math.max(e.acid || 0, skill.applyAcid); });
   }
   if (skill.id === 'bx_base' && r.flags.has('bx_basic_curse')) {
     targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e.hp > 0) { e.poison = Math.max(e.poison, 2); e.burn = Math.max(e.burn, 2); } });
@@ -3568,8 +3841,9 @@ function executeSkill(skill, isUltimate = false) {
 
   r.dodgeFury = 0;
   r.pkmnSubmenu = 'root';
+  const transformed = checkBossPhaseTransitions();
   ensureValidTarget();
-  setLog(notes.join(' | '));
+  if (!transformed) setLog(notes.join(' | '));
   updateGameUI();
 
   if (getLivingEnemyIndices().length === 0) {
@@ -3578,7 +3852,7 @@ function executeSkill(skill, isUltimate = false) {
   }
 
   // Turno automatico das Evocacoes vivas (ate 2!) antes dos inimigos agirem
-  setTimeout(() => runSummonsAttackPhase(), 380);
+  setTimeout(() => runSummonsAttackPhase(), transformed ? 620 : 380);
 }
 
 // Fase automatica das Evocacoes: cada evocacao viva ataca com golpe basico do seu elemento!
@@ -3601,9 +3875,11 @@ function runSummonsAttackPhase() {
       const sPt = getSummonPoint(sIdx);
       const ePt = getEnemyPoint(targetIdx);
 
-      const hits = (r.flags.has('ev_double_strike') && (e.burn > 0 || e.chill > 0 || e.stun > 0 || e.poison > 0)) ? 2 : 1;
+      const hits = (r.flags.has('ev_double_strike') && (e.burn > 0 || e.chill > 0 || e.stun > 0 || e.poison > 0 || (e.acid || 0) > 0)) ? 2 : 1;
       const tm = getEffectiveTypeMatch(sm.element, e.types);
-      const raw = Math.max(2, Math.round(sm.atk * hits * tm.mult - e.def * 0.4));
+      let smDef = (sm.dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def);
+      if ((e.acid || 0) > 0) smDef *= 0.70;
+      const raw = Math.max(2, Math.round(sm.atk * hits * tm.mult - smDef * 0.4));
       const dealt = dealDamageToEnemy(e, raw);
       if (sm.shieldPerTurn > 0) r.shield += sm.shieldPerTurn;
       if (r.flags.has('bx_summon_leech') && dealt > 0) healHero(Math.max(1, Math.round(dealt * 0.12)));
@@ -3614,7 +3890,8 @@ function runSummonsAttackPhase() {
       sfx.magic();
       const tag = formatTypeRelTag(tm);
       addFloaterAt(`${sm.name.split(' ')[0]} -${dealt}${tag}`, '#4fd1e8', ePt.x, ePt.y);
-      setLog(`${sm.name} atacou ${e.name} (-${dealt} ${COMBAT_TYPES[sm.element].name}${tag})!`);
+      const tr = checkBossPhaseTransitions();
+      if (!tr) setLog(`${sm.name} atacou ${e.name} (-${dealt} ${COMBAT_TYPES[sm.element].name}${tag})!`);
       ensureValidTarget();
       updateGameUI();
     }, delay);
@@ -3644,6 +3921,7 @@ function enemyTurnPhase() {
     if (e.poison > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.poisonPower || 0))); e.poison -= 1; }
     if (e.burn > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.burnPower || 0))); e.burn -= 1; }
     if (e.bleed > 0) { dot += Math.round((7 + r.floor * 2) * (1 + (r.passives.bleedPower || 0))); e.bleed -= 1; }
+    if ((e.acid || 0) > 0) e.acid -= 1;
     if (dot > 0) {
       const ePt = getEnemyPoint(idx);
       e.hp = Math.max(0, e.hp - dot);
@@ -3654,6 +3932,7 @@ function enemyTurnPhase() {
     }
     e.shield = 0;
   });
+  checkBossPhaseTransitions();
 
   if (getLivingEnemyIndices().length === 0) {
     updateGameUI();
@@ -3720,28 +3999,90 @@ function executeSingleEnemyAction(idx) {
   const ePt = getEnemyPoint(idx);
 
   if (e.stun > 0) {
-    e.stun -= 1; e.turnCount += 1; e.intent = computeEnemyIntent(e);
+    const brokeCharge = (e.chargeStage || 0) > 0;
+    e.stun -= 1;
+    e.chargeStage = 0;
+    e.turnCount += 1;
+    e.intent = computeEnemyIntent(e);
     sfx.stun();
-    addFloaterAt('ATORDOADO', '#f7d547', ePt.x, ePt.y);
-    setLog(`${e.name} estava atordoado e perdeu o turno!`);
+    addFloaterAt(brokeCharge ? 'CARGA QUEBRADA!' : 'ATORDOADO', '#f7d547', ePt.x, ePt.y, brokeCharge);
+    setLog(`${e.name} estava atordoado${brokeCharge ? ' e teve a carga interrompida' : ''} e perdeu o turno!`);
     return;
   }
   if (e.stunImmune > 0) e.stunImmune -= 1;
 
+  // Chefes crescem gradativamente ao longo dos turnos (+6% ATQ/MAG a cada 2 turnos)
+  if (e.isBoss && e.turnCount > 0 && e.turnCount % 2 === 0) {
+    const atkStep = Math.max(1, Math.round(e.atk * 0.06));
+    const magStep = Math.max(1, Math.round((e.mag ?? e.atk) * 0.06));
+    e.atk += atkStep;
+    e.mag = (e.mag ?? e.atk) + magStep;
+    e.bossScaleStacks = (e.bossScaleStacks || 0) + atkStep;
+    addFloaterAt(`+${atkStep} PODER`, '#ff944d', ePt.x, ePt.y - 20);
+  }
+
   const intent = e.intent || computeEnemyIntent(e);
   e.turnCount += 1;
 
+  if (intent.type === 'charge_1') {
+    e.chargeStage = 1;
+    if (intent.shield) e.shield += intent.shield;
+    playEnemyAnim(idx, 'cast', 24);
+    vfx.spawnEffect('fury', ePt.x, ePt.y, ePt.x, ePt.y);
+    sfx.buffFury();
+    addFloaterAt('CARGA 1/2', '#ffcf4d', ePt.x, ePt.y, true);
+    setLog(`${e.name} comecou a concentrar energia (1/2)! Atordoe ou prepare sua defesa!`);
+    e.intent = computeEnemyIntent(e);
+    return;
+  }
+
+  if (intent.type === 'charge_2') {
+    e.chargeStage = 2;
+    playEnemyAnim(idx, 'cast', 26);
+    vfx.spawnEffect('fury', ePt.x, ePt.y, ePt.x, ePt.y);
+    vfx.addTrauma(0.35);
+    sfx.bossRoar();
+    addFloaterAt('CARGA 2/2!', '#ff5978', ePt.x, ePt.y, true);
+    setLog(`${e.name} esta quase pronto (2/2)! Proximo turno: golpe massivo que regenera Vida!`);
+    e.intent = computeEnemyIntent(e);
+    return;
+  }
+
+  if (intent.type === 'summon_minion') {
+    const m = spawnBossMinion(e);
+    playEnemyAnim(idx, 'cast', 24);
+    sfx.summon();
+    if (m) {
+      addFloaterAt(`+${m.name.split(' ')[0]}!`, '#ff944d', ePt.x, ePt.y, true);
+      setLog(`${e.name} invocou ${m.name} para a batalha!`);
+    } else {
+      e.shield += 18;
+      setLog(`${e.name} ergueu +18 Barreira!`);
+    }
+    e.intent = computeEnemyIntent(e);
+    return;
+  }
+
   if (intent.type === 'fury') {
     e.atk += intent.atkGain;
+    e.mag = (e.mag ?? e.atk) + intent.atkGain;
     e.furyStacks = (e.furyStacks || 0) + intent.atkGain;
     e.furyCount = (e.furyCount || 0) + 1;
     playEnemyAnim(idx, 'cast', 24);
     vfx.spawnEffect('fury', ePt.x, ePt.y, ePt.x, ePt.y);
     vfx.addTrauma(0.28); sfx.buffFury();
-    addFloaterAt(`+${intent.atkGain} ATQ!`, '#c280ff', ePt.x, ePt.y, true);
-    setLog(`${e.name} entrou em FURIA (+${intent.atkGain} ATQ)!`);
+    addFloaterAt(`+${intent.atkGain} PODER!`, '#c280ff', ePt.x, ePt.y, true);
+    setLog(`${e.name} entrou em FURIA (+${intent.atkGain} ATQ/MAG)!`);
     e.intent = computeEnemyIntent(e);
     return;
+  }
+
+  if (intent.type === 'regen_blast') {
+    e.chargeStage = 0;
+    const bossHeal = Math.max(12, Math.round(e.maxHp * (intent.healPct || 0.15)));
+    e.hp = Math.min(e.maxHp, e.hp + bossHeal);
+    vfx.spawnEffect('heal', ePt.x, ePt.y, ePt.x, ePt.y);
+    addFloaterAt(`+${bossHeal} HP`, '#66e693', ePt.x, ePt.y - 14, true);
   }
 
   if (intent.type === 'defend') {
@@ -3812,8 +4153,8 @@ function executeSingleEnemyAction(idx) {
     return;
   }
 
-  // Esquiva normal
-  const effDodge = Math.min(0.75, eff.dodge + (r.evasiveTurn > 0 ? 0.14 : 0) + (r.evadeBonusTurn || 0));
+  // Esquiva normal (limite estrito de 70%!)
+  const effDodge = Math.min(0.70, eff.dodge + (r.evasiveTurn > 0 ? 0.14 : 0) + (r.evadeBonusTurn || 0));
   if (Math.random() < effDodge) {
     playEnemyAnim(idx, 'attack', 20); playHeroAnim('dodge', 24);
     vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y); sfx.dodge();
@@ -3821,7 +4162,7 @@ function executeSingleEnemyAction(idx) {
     let extra = '';
     if (r.flags.has('w_dodge_fury')) { r.dodgeFury = 1; extra += ' (+25% ATQ!)'; }
     if (r.flags.has('w_dodge_counter') || r.flags.has('tr_illusion_counter')) {
-      const cDmg = dealDamageToEnemy(e, Math.round(eff.atk * 0.85));
+      const cDmg = dealDamageToEnemy(e, Math.round(Math.max(eff.atk, eff.mag) * 0.85));
       vfx.spawnEffect('slash', hPt.x, hPt.y, ePt.x, ePt.y); playEnemyAnim(idx, 'hurt', 18); sfx.slash();
       addFloaterAt(`CONTRA -${cDmg}`, '#f7d547', ePt.x, ePt.y);
       if (r.flags.has('tr_illusion_counter') && !(r.turnMpFlags && r.turnMpFlags.illus)) {
@@ -3831,22 +4172,25 @@ function executeSingleEnemyAction(idx) {
       }
       extra += ` Contra (-${cDmg})!`;
     }
+    checkBossPhaseTransitions();
     setLog(`${getHeroDisplayName()} esquivou de ${e.name}!${extra}`);
     e.intent = computeEnemyIntent(e);
     return;
   }
 
-  // Ataque direto no Heroi (usando tipos defensivos do Capacete + Armadura!)
-  playEnemyAnim(idx, intent.type === 'debuff' ? 'cast' : 'attack', 22);
-  playHeroAnim('hurt', intent.type === 'heavy' ? 24 : 18);
+  // Ataque direto no Heroi (DEF Fisica vs DEF Magica + tipos defensivos do Capacete + Armadura!)
+  playEnemyAnim(idx, (intent.type === 'debuff' || intent.type === 'drain_mp' || intent.type === 'regen_blast') ? 'cast' : 'attack', 22);
+  playHeroAnim('hurt', (intent.type === 'heavy' || intent.type === 'regen_blast') ? 24 : 18);
   pulseUi('pkmn-hero-plate', 'ui-hit-pulse');
 
+  const isMagicMove = intent.style === 'magic';
+  const heroDefStat = isMagicMove ? eff.mdef : eff.def;
   const tmHero = getEffectiveTypeMatch(e.attackType, eff.playerTypes);
   const hits = intent.hits || 1;
   let totalTaken = 0;
   let totalReflected = 0;
   for (let h = 0; h < hits; h++) {
-    let dmg = Math.max(2, Math.round(intent.dmg * tmHero.mult - eff.def * 0.58));
+    let dmg = Math.max(2, Math.round(intent.dmg * tmHero.mult - heroDefStat * 0.58));
     let passiveRed = eff.dmgReduction;
     if ((r.flags.has('ev_symbiotic') || r.flags.has('bx_link')) && r.summons.some((s) => s.hp > 0)) {
       passiveRed += r.flags.has('ev_symbiotic') ? 0.18 : 0.12;
@@ -3859,23 +4203,41 @@ function executeSingleEnemyAction(idx) {
     totalTaken += dmg;
   }
 
+  let mpDrainMsg = '';
+  if (intent.type === 'drain_mp' && intent.mpDrain > 0) {
+    const drained = Math.min(r.mp, intent.mpDrain);
+    r.mp = Math.max(0, r.mp - drained);
+    if (drained > 0) {
+      addFloaterAt(`-${drained} MP`, '#8a9eff', hPt.x, hPt.y - 16, true);
+      mpDrainMsg = ` Drenou ${drained} MP!`;
+    }
+  }
+
   if (totalReflected > 0) {
     dealDamageToEnemy(e, totalReflected);
     addFloaterAt(`REFLETE -${totalReflected}`, '#deb887', ePt.x, ePt.y);
+    checkBossPhaseTransitions();
   }
   if (eff.glacierChill) e.chill = Math.max(e.chill, 2);
 
-  const fxKind = intent.type === 'heavy' ? (e.isBoss ? 'boss_blast' : 'pierce_blood')
-    : (intent.type === 'multi' ? 'multi_slash' : getVfxForType(e.attackType, 'slash'));
-  vfx.spawnEffect(fxKind, ePt.x, ePt.y, hPt.x, hPt.y);
-  vfx.addTrauma(intent.type === 'heavy' ? 0.55 : 0.28);
-  if (intent.type === 'heavy') sfx.heavySlash();
-  else if (intent.type === 'multi') sfx.multiHit(2);
-  else sfx.hurt();
+  if (intent.type === 'multi') {
+    vfx.spawnMultiHit(ePt.x, ePt.y, hPt.x, hPt.y, hits);
+    vfx.addTrauma(0.34);
+    sfx.multiHit(hits);
+  } else {
+    const fxKind = (intent.type === 'heavy' || intent.type === 'regen_blast')
+      ? (e.isBoss ? 'boss_blast' : 'pierce_blood')
+      : (intent.type === 'drain_mp' ? 'shadow_combo' : getVfxForType(e.attackType, 'slash'));
+    vfx.spawnEffect(fxKind, ePt.x, ePt.y, hPt.x, hPt.y);
+    vfx.addTrauma((intent.type === 'heavy' || intent.type === 'regen_blast') ? 0.6 : 0.28);
+    if (intent.type === 'heavy' || intent.type === 'regen_blast') sfx.heavySlash();
+    else if (intent.type === 'drain_mp') sfx.magic();
+    else sfx.hurt();
+  }
 
   const tag = formatTypeRelTag(tmHero);
   const col = totalTaken === 0 ? '#4fd1e8' : (tmHero.relation === 'super' ? '#ff3b52' : (tmHero.relation === 'resist' ? '#8ae8ff' : '#e33b4f'));
-  addFloaterAt(totalTaken > 0 ? `-${totalTaken}${tag}` : 'BLOQ!', col, hPt.x, hPt.y, intent.type === 'heavy' || tmHero.relation === 'super');
+  addFloaterAt(totalTaken > 0 ? `-${totalTaken}${tag}` : 'BLOQ!', col, hPt.x, hPt.y, intent.type === 'heavy' || intent.type === 'regen_blast' || tmHero.relation === 'super');
 
   let debuffMsg = '';
   const debuffExtra = (r.floorMod && r.floorMod.debuffBonus) || 0;
@@ -3887,7 +4249,9 @@ function executeSingleEnemyAction(idx) {
   }
 
   const atkTypeName = COMBAT_TYPES[normalizeType(e.attackType)].name;
-  setLog(`${e.name} atacou com ${atkTypeName} (-${totalTaken} HP${tag})!${debuffMsg}`);
+  const styleLbl = isMagicMove ? 'MAG' : 'FIS';
+  const blastNote = intent.type === 'regen_blast' ? ' + regenerou HP!' : '!';
+  setLog(`${e.name} usou ${styleLbl} ${atkTypeName} (-${totalTaken} HP${tag})${blastNote}${mpDrainMsg}${debuffMsg}`);
 
   if (r.hp <= 0) {
     handleHeroDeath();
@@ -3904,7 +4268,15 @@ function finishTurnCycle() {
   r.guardDmgReduction = 0;
   r.evadeBonusTurn = 0;
   if (r.beastTurns > 0) r.beastTurns -= 1;
-  if (r.ultCd > 0) r.ultCd -= 1;
+  if (r.ultimate && (r.ultCharge || 0) < MAX_ULT_CHARGE) {
+    r.ultCharge = Math.min(MAX_ULT_CHARGE, (r.ultCharge || 0) + 1);
+    if (r.ultCharge === MAX_ULT_CHARGE) {
+      const hPt = getHeroPoint();
+      vfx.spawnEffect('holy', hPt.x, hPt.y, hPt.x, hPt.y);
+      sfx.levelUp();
+      addFloaterAt('★ ULT PRONTA!', '#f7d547', hPt.x, hPt.y - 12, true);
+    }
+  }
   if (r.skillCds) {
     Object.keys(r.skillCds).forEach((k) => {
       r.skillCds[k] = Math.max(0, r.skillCds[k] - 1);
@@ -4210,11 +4582,11 @@ function triggerRestEvent(room) {
       },
     },
     {
-      label: `Treino (+1 ATQ, +1 DEF, +${lightXp} XP)`,
+      label: `Treino (+1 ATQ/MAG, +1 DEF/DEFM, +${lightXp} XP)`,
       cls: 'btn-primary',
       onClick: () => {
-        r.baseAtk += 1; r.baseDef += 1; sfx.levelUp();
-        finishEvent(room, `Treino leve concluido (+1 ATQ, +1 DEF, +${lightXp} XP)!`);
+        r.baseAtk += 1; r.baseMag = (r.baseMag ?? r.baseAtk) + 1; r.baseDef += 1; r.baseMdef = (r.baseMdef ?? r.baseDef) + 1; sfx.levelUp();
+        finishEvent(room, `Treino leve concluido (+1 ATQ/MAG, +1 DEF/DEFM, +${lightXp} XP)!`);
         gainXp(lightXp);
       },
     },
@@ -4222,14 +4594,14 @@ function triggerRestEvent(room) {
       label: 'Descanso + Treino Completos (Ad)',
       cls: 'btn-gold',
       onClick: async () => {
-        const ok = await ads.showRewarded(`Fogueira Completa: +${fullHp} HP, +${fullMp} MP, +2 ATQ, +1 DEF e +${fullXp} XP`);
+        const ok = await ads.showRewarded(`Fogueira Completa: +${fullHp} HP, +${fullMp} MP, +2 ATQ/MAG, +1 DEF/DEFM e +${fullXp} XP`);
         if (ok) {
           r.hp = Math.min(r.maxHp, r.hp + fullHp); r.mp = Math.min(r.maxMp, r.mp + fullMp);
-          r.baseAtk += 2; r.baseDef += 1;
+          r.baseAtk += 2; r.baseMag = (r.baseMag ?? r.baseAtk) + 2; r.baseDef += 1; r.baseMdef = (r.baseMdef ?? r.baseDef) + 1;
           const hPt = getHeroPoint(); playHeroAnim('cast', 26);
           vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y); vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
           sfx.levelUp();
-          finishEvent(room, `Fogueira Completa! +${fullHp} HP, +${fullMp} MP, +2 ATQ, +1 DEF e +${fullXp} XP!`);
+          finishEvent(room, `Fogueira Completa! +${fullHp} HP, +${fullMp} MP, +2 ATQ/MAG, +1 DEF/DEFM e +${fullXp} XP!`);
           gainXp(fullXp);
         }
       },
@@ -4246,14 +4618,14 @@ function triggerMerchantEvent(room) {
   const r = state.run;
   const fullBag = r.backpack.length >= MAX_BACKPACK;
 
-  // Monta os 6 slots da prateleira (2 colunas x 3 linhas)
+  // Monta os 6 slots da prateleira (2 colunas x 3 linhas) com precos ajustados (economia mais apertada)
   const shelfSlots = [];
   (r.merchantConsumables || []).forEach((it, idx) => {
     if (!it) {
       shelfSlots.push({ sold: true });
       return;
     }
-    const price = it.price || 34;
+    const price = Math.round((it.price || 34) * 1.32);
     shelfSlots.push({
       sold: false,
       name: it.name,
@@ -4281,13 +4653,13 @@ function triggerMerchantEvent(room) {
         name: 'Pedra Encant.',
         sub: 'Encantamento raro',
         icon: 'crystal_arcane',
-        price: 65,
+        price: 88,
         borderColor: '#c77dff',
         nameColor: '#e0b8ff',
         typeHtml: '',
-        disabled: r.gold < 65 || fullBag,
+        disabled: r.gold < 88 || fullBag,
         onBuy: () => {
-          r.gold -= 65;
+          r.gold -= 88;
           r.merchantHasCrystal = false;
           addToBackpack(r, rollRandomCrystal());
           sfx.holy();
@@ -4304,7 +4676,7 @@ function triggerMerchantEvent(room) {
       shelfSlots.push({ sold: true });
       return;
     }
-    const price = Math.round(item.sell * 1.9);
+    const price = Math.round(item.sell * 2.38);
     const rar = EQUIP_RARITIES[item.rarity || 0];
     shelfSlots.push({
       sold: false,
@@ -4428,7 +4800,7 @@ function triggerTrapEvent(room) {
 
 function triggerTreasureEvent(room) {
   const r = state.run;
-  const gold = Math.round((24 + r.floor * 12) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
+  const gold = Math.round((18 + r.floor * 9) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
   const rawSouls = Math.max(1, Math.round(getFloorSoulCap(r.floor) * 0.14 * (1 + r.bonus.goldPct * 0.5)));
   setEventUI('chest', 'Bau do Tesouro', 'Um bau ornamentado repousa na camara.', [
     {
@@ -4468,10 +4840,10 @@ function triggerRiddleEvent(room) {
     label: opt, cls: 'btn-primary',
     onClick: () => {
       if (idx === riddle.answer) {
-        const xp = 34 + r.floor * 10; r.gold += 26; r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.5));
+        const xp = 34 + r.floor * 10; r.gold += 18; r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.5));
         const hPt = getHeroPoint(); playHeroAnim('cast', 20);
         vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y); vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.treasure();
-        finishEvent(room, `Correto! +50% MP, +26 Ouro e +${xp} XP!`); gainXp(xp);
+        finishEvent(room, `Correto! +50% MP, +18 Ouro e +${xp} XP!`); gainXp(xp);
       } else {
         const dmg = 14 + r.floor * 5; r.hp = Math.max(0, r.hp - dmg);
         const hPt = getHeroPoint();
@@ -4488,7 +4860,7 @@ function triggerAltarEvent(room) {
   const r = state.run;
   const costHp = Math.round(r.maxHp * 0.28);
   setEventUI('altar', 'Altar Sombrio', 'O altar exige sangue em troca de poder ou reliquia.', [
-    { label: `Sacrificar ${costHp} HP por +4 ATQ`, cls: 'btn-hp', disabled: r.hp <= costHp, onClick: () => { r.hp -= costHp; r.baseAtk += 4; sfx.magic(); finishEvent(room, 'Pacto selado! +4 ATQ.'); } },
+    { label: `Sacrificar ${costHp} HP por +4 ATQ/MAG`, cls: 'btn-hp', disabled: r.hp <= costHp, onClick: () => { r.hp -= costHp; r.baseAtk += 4; r.baseMag = (r.baseMag ?? r.baseAtk) + 4; sfx.magic(); finishEvent(room, 'Pacto selado! +4 ATQ/MAG.'); } },
     {
       label: `Sacrificar ${costHp} HP por Equipamento Raro`, cls: 'btn-gold', disabled: r.hp <= costHp,
       onClick: () => {
@@ -4509,7 +4881,7 @@ function triggerFountainEvent(room) {
         const roll = Math.random();
         const hPt = getHeroPoint();
         if (roll < 0.45) { r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * 0.45)); r.mp = r.maxMp; playHeroAnim('cast', 22); vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y); sfx.heal(); finishEvent(room, 'Bencao! +45% HP e Mana cheia!'); }
-        else if (roll < 0.78) { r.baseMaxHp += 12; syncHeroCaps(r); r.hp += 12; r.baseAtk += 2; playHeroAnim('cast', 22); vfx.spawnEffect('fury', hPt.x, hPt.y, hPt.x, hPt.y); sfx.levelUp(); finishEvent(room, 'Energia arcana! +12 HP Max e +2 ATQ!'); }
+        else if (roll < 0.78) { r.baseMaxHp += 12; syncHeroCaps(r); r.hp += 12; r.baseAtk += 2; r.baseMag = (r.baseMag ?? r.baseAtk) + 2; playHeroAnim('cast', 22); vfx.spawnEffect('fury', hPt.x, hPt.y, hPt.x, hPt.y); sfx.levelUp(); finishEvent(room, 'Energia arcana! +12 HP Max e +2 ATQ/MAG!'); }
         else { const dmg = 12 + r.floor * 4; r.hp = Math.max(1, r.hp - dmg); playHeroAnim('hurt', 22); vfx.spawnEffect('poison', hPt.x, hPt.y, hPt.x, hPt.y); vfx.addTrauma(0.35); sfx.poison(); finishEvent(room, `Agua amaldicoada! -${dmg} HP.`); }
       },
     },
@@ -4607,24 +4979,35 @@ function useConsumableByIndex(idx, inCombat = false) {
   if (k === 'potion_mp' && r.mp >= r.maxMp) return;
   if (k === 'potion_elixir' && r.hp >= r.maxHp && r.mp >= r.maxMp && !Object.values(r.heroDebuffs).some((v) => v > 0)) return;
 
-  removeOneFromBackpack(r, idx);
   const eff = getEffectiveStats(r);
+  const isPotionKind = k.startsWith('potion_') || k === 'bomb';
+  const potMult = isPotionKind ? (1 + (eff.potionPower || 0)) : 1;
+  const savedFlask = isPotionKind && (eff.potionSaveChance || 0) > 0 && Math.random() < eff.potionSaveChance;
+  if (!savedFlask) removeOneFromBackpack(r, idx);
+
   const hPt = getHeroPoint();
-  const freeSuffix = inCombat ? ' Acao livre (1/turno): voce ainda pode atacar!' : '';
+  let surgeNote = '';
+  if (inCombat && isPotionKind && r.flags.has('ar_potion_surge')) {
+    r.dodgeFury = 1;
+    r.mp = Math.min(r.maxMp, r.mp + 8);
+    surgeNote = ' [Elixir: +25% ATQ/MAG e +8 MP!]';
+  }
+  const savedNote = savedFlask ? ' [Frasco preservado!]' : '';
+  const freeSuffix = (inCombat ? ' Acao livre (1/turno): voce ainda pode atacar!' : '') + savedNote + surgeNote;
 
   if (inCombat) {
     r.usedItemThisTurn = true;
     r.pkmnSubmenu = 'root';
   }
 
-  // 1. Pocoes de Cura e Mana
+  // 1. Pocoes de Cura e Mana (amplificadas pelo Artifice/Alquimista!)
   if (k === 'potion_hp' || k === 'potion_hp_major') {
-    const pct = k === 'potion_hp_major' ? 0.65 : 0.35;
+    const pct = (k === 'potion_hp_major' ? 0.65 : 0.35) * potMult;
     const heal = Math.round(r.maxHp * pct);
     r.hp = Math.min(r.maxHp, r.hp + heal);
     playHeroAnim('cast', 18); vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y);
     pulseUi('pkmn-hero-plate', 'ui-heal-pulse'); sfx.heal();
-    addFloaterAt(`+${heal} HP`, '#47b865', hPt.x, hPt.y, k === 'potion_hp_major');
+    addFloaterAt(`+${heal} HP`, '#47b865', hPt.x, hPt.y, k === 'potion_hp_major' || potMult > 1);
     setLog(`Usou ${item.name} (+${heal} HP)!${freeSuffix}`);
     updateGameUI();
     return;
@@ -4632,7 +5015,7 @@ function useConsumableByIndex(idx, inCombat = false) {
 
   if (k === 'potion_elixir') {
     const heal = r.maxHp - r.hp;
-    const mpGain = Math.round(r.maxMp * 0.5);
+    const mpGain = Math.round(r.maxMp * 0.5 * potMult);
     r.hp = r.maxHp;
     r.mp = Math.min(r.maxMp, r.mp + mpGain);
     r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
@@ -4647,7 +5030,7 @@ function useConsumableByIndex(idx, inCombat = false) {
   }
 
   if (k === 'potion_mp') {
-    const gain = Math.round(r.maxMp * 0.5);
+    const gain = Math.round(r.maxMp * 0.5 * potMult);
     r.mp = Math.min(r.maxMp, r.mp + gain);
     playHeroAnim('cast', 18); vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y); sfx.mana();
     addFloaterAt(`+${gain} MP`, '#4fd1e8', hPt.x, hPt.y);
@@ -4656,17 +5039,17 @@ function useConsumableByIndex(idx, inCombat = false) {
     return;
   }
 
-  // 2. Pocao de Armadura (Barreira forte + DEF extra ate o fim da luta)
+  // 2. Pocao de Armadura (Barreira forte + DEF/DEFM extra ate o fim da luta)
   if (k === 'potion_armor') {
-    const sh = Math.round((22 + r.floor * 8) * (1 + eff.healPower));
-    const defGain = 3 + r.floor;
+    const sh = Math.round((22 + r.floor * 8) * (1 + eff.healPower) * potMult);
+    const defGain = Math.round((3 + r.floor) * potMult);
     r.shield += sh;
     r.combatArmorBonus = (r.combatArmorBonus || 0) + defGain;
     playHeroAnim('cast', 20);
     vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
     sfx.shield();
     addFloaterAt(`+${sh} ESC / +${defGain} DEF`, '#a9bede', hPt.x, hPt.y, true);
-    setLog(`Usou Pocao de Armadura (+${sh} Barreira e +${defGain} DEF nesta luta)!${freeSuffix}`);
+    setLog(`Usou Pocao de Armadura (+${sh} Barreira e +${defGain} DEF/DEFM nesta luta)!${freeSuffix}`);
     updateGameUI();
     return;
   }
@@ -4674,11 +5057,11 @@ function useConsumableByIndex(idx, inCombat = false) {
   // 3. Pocoes Ofensivas (Fogo, Agua/Gelo, Veneno, Maldito, Bomba)
   if (['potion_fire', 'potion_water', 'potion_poison', 'potion_cursed', 'bomb'].includes(k)) {
     const cfgMap = {
-      potion_fire: { atkType: 'fire', targetMode: 'multi2', base: 24 + r.floor * 11, vfx: 'fire', sfx: () => sfx.fire(), deb: (e) => { e.burn = Math.max(e.burn, 3); }, tag: 'Queimadura' },
-      potion_water: { atkType: 'water', targetMode: 'multi2', base: 22 + r.floor * 10, vfx: 'ice', sfx: () => sfx.ice(), deb: (e) => { e.chill = Math.max(e.chill, 2); }, tag: 'Congelamento' },
-      potion_poison: { atkType: 'poison', targetMode: 'all', base: 18 + r.floor * 9, vfx: 'poison', sfx: () => sfx.poison(), deb: (e) => { e.poison = Math.max(e.poison, 3); }, tag: 'Veneno' },
-      potion_cursed: { atkType: 'cursed', targetMode: 'multi2', base: 23 + r.floor * 11, vfx: 'shadow_combo', sfx: () => sfx.magic(), deb: (e) => { e.poison = Math.max(e.poison, 2); e.bleed = Math.max(e.bleed, 2); e.chill = Math.max(e.chill, 2); }, tag: 'Ven/Sang/Gelo' },
-      bomb: { atkType: 'fire', targetMode: 'all', base: 28 + r.floor * 12, vfx: 'fire', sfx: () => sfx.fire(), deb: (e) => { e.burn = Math.max(e.burn, 2); }, tag: 'Queimadura' },
+      potion_fire: { atkType: 'fire', targetMode: 'multi2', base: Math.round((24 + r.floor * 11) * potMult), vfx: 'fire', sfx: () => sfx.fire(), deb: (e) => { e.burn = Math.max(e.burn, 3); }, tag: 'Queimadura' },
+      potion_water: { atkType: 'water', targetMode: 'multi2', base: Math.round((22 + r.floor * 10) * potMult), vfx: 'ice', sfx: () => sfx.ice(), deb: (e) => { e.chill = Math.max(e.chill, 2); }, tag: 'Congelamento' },
+      potion_poison: { atkType: 'poison', targetMode: 'all', base: Math.round((18 + r.floor * 9) * potMult), vfx: 'poison', sfx: () => sfx.poison(), deb: (e) => { e.poison = Math.max(e.poison, 3); }, tag: 'Veneno' },
+      potion_cursed: { atkType: 'cursed', targetMode: 'multi2', base: Math.round((23 + r.floor * 11) * potMult), vfx: 'shadow_combo', sfx: () => sfx.magic(), deb: (e) => { e.poison = Math.max(e.poison, 2); e.bleed = Math.max(e.bleed, 2); e.chill = Math.max(e.chill, 2); }, tag: 'Ven/Sang/Gelo' },
+      bomb: { atkType: 'fire', targetMode: 'all', base: Math.round((28 + r.floor * 12) * potMult), vfx: 'fire', sfx: () => sfx.fire(), deb: (e) => { e.burn = Math.max(e.burn, 2); }, tag: 'Queimadura' },
     };
     const cfg = cfgMap[k];
     const targets = getTargetEnemyIndices(cfg.targetMode);
@@ -4698,6 +5081,7 @@ function useConsumableByIndex(idx, inCombat = false) {
       addFloaterAt(`-${dmg}${rel}`, tm.relation === 'super' ? '#7dff9b' : '#f08c2e', ePt.x, ePt.y, true);
     });
     vfx.addTrauma(0.5); vfx.addHitStop(3); cfg.sfx();
+    const tr = checkBossPhaseTransitions();
     ensureValidTarget();
     if (getLivingEnemyIndices().length === 0) {
       r.turnLock = true;
@@ -4705,7 +5089,7 @@ function useConsumableByIndex(idx, inCombat = false) {
       updateGameUI();
       setTimeout(() => winCombat(), 400);
     } else {
-      setLog(`${item.name} atingiu ${targets.length} alvo(s) (${total} dano + ${cfg.tag})!${freeSuffix}`);
+      if (!tr) setLog(`${item.name} atingiu ${targets.length} alvo(s) (${total} dano + ${cfg.tag})!${freeSuffix}`);
       updateGameUI();
     }
     return;
@@ -4715,7 +5099,7 @@ function useConsumableByIndex(idx, inCombat = false) {
   if (k === 'spell_scroll') {
     const sp = item.scrollSpell || SCROLL_SPELL_POOL[0];
     const targets = getTargetEnemyIndices(sp.targetMode || 'all');
-    const spellPower = Math.max(eff.atk, 10 + r.floor * 5);
+    const spellPower = Math.max(eff.mag, eff.atk, 10 + r.floor * 5);
     playHeroAnim('cast', 24);
     let total = 0;
     let stunned = 0;
@@ -4723,7 +5107,7 @@ function useConsumableByIndex(idx, inCombat = false) {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
       const tm = getEffectiveTypeMatch(sp.attackType, e.types);
-      const defCut = sp.fullPierce ? 0 : e.def * 0.5;
+      const defCut = sp.fullPierce ? 0 : (e.mdef ?? e.def) * 0.5;
       const raw = Math.max(4, Math.round(spellPower * sp.mult * tm.mult - defCut));
       const dmg = dealDamageToEnemy(e, raw);
       total += dmg;
@@ -4745,6 +5129,7 @@ function useConsumableByIndex(idx, inCombat = false) {
     }
     if (sp.cleanse) r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
     vfx.addTrauma(0.55); vfx.addHitStop(4); sfx.magic();
+    const tr = checkBossPhaseTransitions();
     ensureValidTarget();
     if (getLivingEnemyIndices().length === 0) {
       r.turnLock = true;
@@ -4752,7 +5137,7 @@ function useConsumableByIndex(idx, inCombat = false) {
       updateGameUI();
       setTimeout(() => winCombat(), 400);
     } else {
-      setLog(`Pergaminho [${sp.name} - ${sp.className}]: ${total} dano em ${targets.length}${stunned > 0 ? `, ${stunned} STUN` : ''}!${freeSuffix}`);
+      if (!tr) setLog(`Pergaminho [${sp.name} - ${sp.className}]: ${total} dano em ${targets.length}${stunned > 0 ? `, ${stunned} STUN` : ''}!${freeSuffix}`);
       updateGameUI();
     }
     return;
@@ -4913,10 +5298,13 @@ function estimateSkillDamage(skill, isUltimate = false) {
   if (!e || e.hp <= 0) return null;
 
   const eff = getEffectiveStats(r);
+  const dmgStyle = getSkillDmgStyle(skill);
+  const baseOff = dmgStyle === 'magic' ? eff.mag : eff.atk;
+  const targetDefStat = dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def;
   let mult = skill.mult || 1;
   let atkType = getSkillAttackType(skill, eff);
-  let fullPierce = ['pierce', 'pierce_bleed', 'curse_detonate', 'paladin_ult', 'merc_ult', 'archmage_ult', 'evoker_ult', 'trickster_ult', 'necro_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'spirit_ult', 'priest_ult', 'peasant_cauldron', 'peasant_steal'].includes(skill.type);
-  let forceCrit = ['ambush', 'paladin_ult', 'archmage_ult', 'trickster_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'priest_ult', 'peasant_cauldron'].includes(skill.type) || r.nextCritGuaranteed;
+  let fullPierce = ['pierce', 'pierce_bleed', 'curse_detonate', 'paladin_ult', 'merc_ult', 'archmage_ult', 'evoker_ult', 'trickster_ult', 'necro_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'spirit_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'peasant_steal'].includes(skill.type);
+  let forceCrit = ['ambush', 'paladin_ult', 'archmage_ult', 'trickster_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron'].includes(skill.type) || r.nextCritGuaranteed;
 
   let hits = 1;
   const livingCount = getLivingEnemyIndices().length;
@@ -4931,7 +5319,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
   } else if (skill.type === 'pierce_bleed' && e.bleed > 0) {
     mult *= 1.35;
   } else if (skill.type === 'curse_detonate') {
-    const deb = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0);
+    const deb = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
     mult *= (1 + deb * 0.4);
   } else if (skill.type === 'assassin_combo') {
     if (e.stun > 0) { mult *= 1.9; fullPierce = true; }
@@ -4947,9 +5335,9 @@ function estimateSkillDamage(skill, isUltimate = false) {
     atkType = cycle[(cycle.indexOf(r.hunterAmmo || 'fire') + 1) % cycle.length];
   }
 
-  let atkTotal = eff.atk * (1 + eff.skillDmgPct);
+  let atkTotal = baseOff * (1 + eff.skillDmgPct);
   if (skill.type === 'shaman_beast' && r.beastTurns <= 0) {
-    atkTotal = (eff.atk + Math.round(eff.atk * 0.45)) * (1 + eff.skillDmgPct);
+    atkTotal = (baseOff + Math.round(baseOff * 0.45)) * (1 + eff.skillDmgPct);
   }
   if (r.dodgeFury > 0) atkTotal *= 1.25;
   if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
@@ -4960,7 +5348,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
   const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
   const holyPassiveMult = (isHoly && e.evil && r.passives.holyVsEvil > 0) ? (1 + r.passives.holyVsEvil) : 1;
 
-  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0);
+  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
   if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
   if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
   if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
@@ -4970,13 +5358,14 @@ function estimateSkillDamage(skill, isUltimate = false) {
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
-  let effDef = e.def * (1 - pierce);
+  let effDef = targetDefStat * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
+  if ((e.acid || 0) > 0) effDef *= 0.70;
 
   const raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (forceCrit ? critMult : 1);
   let perHit = Math.max(2, Math.round(raw - effDef * 0.62));
   if (skill.elementalImbue || r.passives.elementalBonus > 0) {
-    perHit += Math.round(eff.atk * mult * (r.passives.elementalBonus || 0.3));
+    perHit += Math.round(baseOff * mult * (r.passives.elementalBonus || 0.3));
   }
   if (skill.type === 'priest_dome') {
     const sh = Math.round((skill.shieldBase || 28) * (1 + eff.healPower));
@@ -4994,12 +5383,14 @@ function estimateConsumableDamage(item) {
   const e = r.enemies[tIdx];
   if (!e || e.hp <= 0) return null;
   const k = item.itemKind;
+  const eff = getEffectiveStats(r);
+  const potMult = 1 + (eff.potionPower || 0);
   const flaskMap = {
-    potion_fire: { t: 'fire', base: 24 + r.floor * 11 },
-    potion_water: { t: 'water', base: 22 + r.floor * 10 },
-    potion_poison: { t: 'poison', base: 18 + r.floor * 9 },
-    potion_cursed: { t: 'cursed', base: 23 + r.floor * 11 },
-    bomb: { t: 'fire', base: 28 + r.floor * 12 },
+    potion_fire: { t: 'fire', base: Math.round((24 + r.floor * 11) * potMult) },
+    potion_water: { t: 'water', base: Math.round((22 + r.floor * 10) * potMult) },
+    potion_poison: { t: 'poison', base: Math.round((18 + r.floor * 9) * potMult) },
+    potion_cursed: { t: 'cursed', base: Math.round((23 + r.floor * 11) * potMult) },
+    bomb: { t: 'fire', base: Math.round((28 + r.floor * 12) * potMult) },
   };
   if (flaskMap[k]) {
     const cfg = flaskMap[k];
@@ -5008,10 +5399,9 @@ function estimateConsumableDamage(item) {
   }
   if (k === 'spell_scroll') {
     const sp = item.scrollSpell || SCROLL_SPELL_POOL[0];
-    const eff = getEffectiveStats(r);
-    const spellPower = Math.max(eff.atk, 10 + r.floor * 5);
+    const spellPower = Math.max(eff.mag, eff.atk, 10 + r.floor * 5);
     const tm = getEffectiveTypeMatch(sp.attackType, e.types);
-    const defCut = sp.fullPierce ? 0 : e.def * 0.5;
+    const defCut = sp.fullPierce ? 0 : (e.mdef ?? e.def) * 0.5;
     return { dmg: Math.max(4, Math.round(spellPower * sp.mult * tm.mult - defCut)), relation: tm.relation, mult: tm.mult };
   }
   return null;
@@ -5115,8 +5505,13 @@ function updateGameUI() {
       if (e.bleed > 0) st.push(renderStatusBadge('bleed', `SANG ${e.bleed}`, `Tira ${eBleedDmg} HP/turno por ${e.bleed}t.`));
       if (e.burn > 0) st.push(renderStatusBadge('burn', `QUEIM ${e.burn}`, `Tira ${eBurnDmg} HP/turno por ${e.burn}t.`));
       if (e.chill > 0) st.push(renderStatusBadge('chill', `GELO ${e.chill}`, `Reduz Ataque inimigo em -25% por ${e.chill}t.`));
+      if ((e.acid || 0) > 0) st.push(renderStatusBadge('acid', `ACIDO ${e.acid}`, `Reduz 30% da DEF Fisica e Magica por ${e.acid}t.`));
       if (e.stun > 0) st.push(renderStatusBadge('stun', 'STUN', 'Bloqueia 100% da acao no proximo turno.'));
-      if (e.furyStacks > 0) st.push(renderStatusBadge('fury', `FUR +${e.furyStacks}`, `Buff fixo de +${e.furyStacks} ATQ nesta luta.`));
+      if ((e.chargeStage || 0) > 0) st.push(renderStatusBadge('charge', `CARGA ${e.chargeStage}/2`, 'Chefe carregando explosao regenerativa!'));
+      if (e.furyStacks > 0 || (e.bossScaleStacks || 0) > 0) {
+        const totF = (e.furyStacks || 0) + (e.bossScaleStacks || 0);
+        st.push(renderStatusBadge('fury', `POD +${totF}`, `Buff acumulado de +${totF} ATQ/MAG nesta luta.`));
+      }
 
       return `
         <div id="enemy-card-${idx}" class="pkmn-plate enemy-card ${compactCls} ${selected ? 'selected-target' : ''} ${dead ? 'dead' : ''}" data-enemy-idx="${idx}">
@@ -5156,7 +5551,15 @@ function updateGameUI() {
     $('pkmn-h-mptxt').textContent = `MP ${r.mp}/${r.maxMp}`;
 
     const hStatus = [];
-    const hCounterDmg = Math.round(eff.atk * 0.75);
+    const hCounterDmg = Math.round(Math.max(eff.atk, eff.mag) * 0.75);
+    if (r.ultimate) {
+      const ch = r.ultCharge || 0;
+      if (ch >= MAX_ULT_CHARGE) {
+        hStatus.push(renderStatusBadge('ultReady', '★ ULT PRONTA', `Toque no Heroi na arena para disparar ${r.ultimate.name} (${Math.round(r.ultimate.mp * ((r.floorMod && r.floorMod.mpCostMult) || 1))} MP)!`));
+      } else {
+        hStatus.push(renderStatusBadge('ultProg', `ULT ${ch}/${MAX_ULT_CHARGE}`, `Carrega ${ch}/${MAX_ULT_CHARGE} turnos (persiste entre combates).`));
+      }
+    }
     if (r.shield > 0) hStatus.push(renderStatusBadge('shield', `ESC ${r.shield}`, `Absorve ate ${r.shield} de dano antes da Vida.`));
     if (r.guardDmgReduction > 0) hStatus.push(renderStatusBadge('guard', `GUARDA -${Math.round(r.guardDmgReduction * 100)}%`, `Reduz ${Math.round(r.guardDmgReduction * 100)}% do dano recebido neste turno.`));
     if (r.evadeBonusTurn > 0) hStatus.push(renderStatusBadge('evade', `EVASAO +${Math.round(r.evadeBonusTurn * 100)}%`, `Aumenta sua Esquiva em +${Math.round(r.evadeBonusTurn * 100)}% neste turno.`));
@@ -5266,6 +5669,10 @@ function updateGameUI() {
         const tMode = sk.targetMode || 'single';
         const isAoe = tMode === 'multi2' || tMode === 'all';
         const est = estimateSkillDamage(sk, false);
+        const dStyle = getSkillDmgStyle(sk);
+        const styleBadge = est
+          ? `<span class="dmg-style-tag ${dStyle === 'magic' ? 'mag' : 'phys'}">${dStyle === 'magic' ? 'MAG' : 'FIS'}</span>`
+          : '';
         const dmgBadge = est
           ? `<span class="skill-dmg-tag ${est.relation !== 'neutral' ? est.relation : ''}">Dano ${est.label}${formatTypeRelTag(est)}</span>`
           : '';
@@ -5281,6 +5688,7 @@ function updateGameUI() {
             <span class="skill-mp">${cdRem > 0 ? `CD ${cdRem}t` : (cost > 0 ? `${cost} MP` : '0 MP')}</span>
           </div>
           <div class="skill-tags-row">
+            ${styleBadge}
             ${renderTypeBadge(skType)}
             ${dmgBadge}
             ${cdBadge}
@@ -5297,13 +5705,15 @@ function updateGameUI() {
       const ultBtn = $('btn-ultimate');
       if (r.ultimate) {
         const ultCost = Math.round(r.ultimate.mp * ((r.floorMod && r.floorMod.mpCostMult) || 1));
+        const ch = r.ultCharge || 0;
+        const ultReady = ch >= MAX_ULT_CHARGE;
         const estUlt = estimateSkillDamage(r.ultimate, true);
         const ultDmgTxt = estUlt ? ` | Dano ${estUlt.label}` : '';
         ultBtn.classList.remove('hidden');
-        ultBtn.disabled = r.turnLock || r.ultCd > 0 || r.mp < ultCost;
-        ultBtn.textContent = r.ultCd > 0
-          ? `ULT: ${r.ultimate.name} (Recarga ${r.ultCd}t)`
-          : `★ ULTIMATE: ${r.ultimate.name} (${ultCost} MP${ultDmgTxt})`;
+        ultBtn.disabled = r.turnLock || !ultReady || r.mp < ultCost;
+        ultBtn.textContent = ultReady
+          ? `★ ULT (Toque no Heroi): ${r.ultimate.name} (${ultCost} MP${ultDmgTxt})`
+          : `ULT: ${r.ultimate.name} (Carga ${ch}/${MAX_ULT_CHARGE} turnos | ${ultCost} MP)`;
       } else {
         ultBtn.classList.add('hidden');
       }
@@ -5601,6 +6011,7 @@ function animationLoop() {
       selectedEnemyIdx: state.run.selectedEnemyIdx,
       summons: state.run.summons,
       illusions: state.run.illusions,
+      ultReady: Boolean(state.run.ultimate && (state.run.ultCharge || 0) >= MAX_ULT_CHARGE),
       heroAnim: state.heroAnim,
       enemyAnims: state.enemyAnims,
       summonAnims: state.summonAnims,
@@ -5614,16 +6025,29 @@ function animationLoop() {
 }
 
 // ==========================================
-// EVENTOS DOM, CLIQUE NO CANVAS PARA ALVO E TOOLTIPS (HOVER + TOQUE)
+// EVENTOS DOM, CLIQUE NO CANVAS (ALVO + ATIVAR ULTIMATE NO HEROI) E TOOLTIPS (HOVER + TOQUE)
 // ==========================================
 $('scene-canvas').addEventListener('click', (ev) => {
   const r = state.run;
-  if (!r || r.mode !== 'combat' || r.enemies.length <= 1) return;
+  if (!r || r.mode !== 'combat') return;
   const canvas = $('scene-canvas');
   const rect = canvas.getBoundingClientRect();
   const cx = ((ev.clientX - rect.left) / rect.width) * canvas.width;
   const cy = ((ev.clientY - rect.top) / rect.height) * canvas.height;
 
+  // Clique direto no Heroi ativa a Ultimate quando carregada (10/10 + aura dourada)!
+  if (cx >= 24 && cx <= 166 && cy >= 136 && cy <= 296) {
+    if (r.ultimate && (r.ultCharge || 0) >= MAX_ULT_CHARGE && !r.turnLock) {
+      executeSkill(r.ultimate, true);
+      return;
+    }
+    if (r.ultimate && (r.ultCharge || 0) < MAX_ULT_CHARGE) {
+      setLog(`Ultimate ${r.ultimate.name}: carga ${r.ultCharge || 0}/${MAX_ULT_CHARGE} turnos.`);
+      return;
+    }
+  }
+
+  if (r.enemies.length <= 1) return;
   for (let i = r.enemies.length - 1; i >= 0; i--) {
     const e = r.enemies[i];
     if (!e || e.hp <= 0) continue;
