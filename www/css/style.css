@@ -230,6 +230,48 @@ html, body {
   box-shadow: inset 0 0 0 1px #fff1a8, 0 0 14px rgba(217, 165, 59, 0.32);
 }
 
+.class-sprite-wrap {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+}
+
+.gender-swap-btn {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+  color: #d6eeff;
+  background: #1d3a66;
+  border: 1px solid #6ab7ff;
+  border-radius: 4px;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.78);
+}
+.gender-swap-btn:hover { background: #29508c; border-color: #b3dcff; }
+.gender-swap-btn.is-f { background: #5c1f49; border-color: #f48fb1; color: #ffd9ea; }
+.gender-swap-btn.is-f:hover { background: #7a2961; border-color: #ffc2dc; }
+
+.rare-tag {
+  font-size: 8.5px;
+  font-weight: bold;
+  padding: 1px 4px;
+  background: linear-gradient(180deg, #5d2b8a 0%, #3a185c 100%);
+  border: 1px solid #f7d547;
+  color: #fff3a8;
+  letter-spacing: 0.4px;
+}
+
 .class-card canvas {
   width: 64px;
   height: 64px;
@@ -814,6 +856,12 @@ html, body {
 .dpad-mid { display: flex; gap: 5px; align-items: center; }
 .dpad-btn {
   width: 44px; height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: linear-gradient(180deg, #2d324d 0%, #1c1f30 100%);
   border: 2px solid var(--border);
   color: #fff; font-size: 16px; cursor: pointer;

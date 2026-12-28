@@ -23,11 +23,31 @@ const SPRITE_KEYS = [
   'monster_animated_armor', 'monster_siphon_wraith', 'monster_stone_golem', 'monster_radiant_sentinel',
   'elite_minotaur', 'elite_goblin_champ', 'elite_shadow_wraith', 'elite_demon_lord',
   'boss_goblin', 'boss_lich', 'boss_minotaur', 'boss_golem', 'boss_dragon', 'boss_dragon_phase2', 'boss_abyss',
-  'chest', 'campfire', 'trap', 'riddle', 'altar', 'merchant', 'fountain', 'portal',
+  'chest', 'campfire', 'blacksmith', 'trap', 'riddle', 'altar', 'merchant', 'fountain', 'portal',
   'torch', 'banner_red', 'banner_blue', 'banner_purple',
 ];
 
-const BIOME_KEYS = ['biome_stone', 'biome_desert', 'biome_jungle', 'biome_lava'];
+const EXTRA_SPRITE_KEYS = [
+  'bat_cursed', 'bat_earth', 'bat_fire', 'bat_frost', 'bat_lightning', 'bat_neutral', 'bat_poison',
+  'goblin_cursed', 'goblin_earth', 'goblin_fire', 'goblin_frost', 'goblin_lightning', 'goblin_neutral', 'goblin_poison',
+  'skeleton_cursed_exp', 'skeleton_earth', 'skeleton_fire', 'skeleton_frost', 'skeleton_lightning', 'skeleton_neutral', 'skeleton_poison',
+  'slime_cursed', 'slime_earth', 'slime_fire', 'slime_ice', 'slime_lightning', 'slime_neutral', 'slime_poison',
+  'boitata', 'capelobo', 'chupa_cu_goianinha', 'cuca', 'curupira', 'et_varginha', 'iara', 'javali',
+  'lobisomem', 'mapinguari', 'mula_sem_cabeca', 'pisadeira', 'saci', 'vitoria_regia_guardia',
+  'anubis', 'basilisk', 'centaur', 'cerberus', 'chimera', 'chupacabra', 'cubo_gelatinoso', 'cyclops',
+  'doge_samurai', 'draugr', 'fenrir', 'flesh_golem', 'floating_eye', 'frog_wizard', 'gelatinous_cube',
+  'gnoll', 'griffin', 'harpy', 'hydra', 'impostor', 'jackalope', 'kitsune', 'kobold', 'kraken',
+  'lizardfolk', 'manticore', 'medusa', 'mind_flayer', 'mothman', 'nyan_cat', 'oni', 'owlbear', 'phoenix',
+  'scp_049_plague_doctor', 'scp_087_ghost', 'scp_096_shy_guy', 'scp_106_old_man', 'scp_173_statue',
+  'scp_682_reptile', 'scp_939_dog', 'scp_999_blob', 'siren_head', 'snake_person', 'sphinx', 'tengu',
+  'trollface_goblin', 'valkyrie', 'vampire',
+];
+
+const BIOME_KEYS = [
+  'biome_stone', 'biome_desert', 'biome_jungle', 'biome_lava',
+  'biome_sewers', 'biome_frozen_crypt', 'biome_mushroom_forest', 'biome_crystal_mine',
+  'biome_cemetery', 'biome_arcane_library', 'biome_sunken_temple', 'biome_clock_tower',
+];
 
 const PORTRAIT_KEYS = [
   'warrior', 'mage', 'rogue',
@@ -37,7 +57,9 @@ const PORTRAIT_KEYS = [
   'alchemist', 'mechanic',
 ];
 
+const ART_VER = '110';
 const rawImages = new Map();
+const loadingSprites = new Set();
 const portraitImages = new Map();
 const portraitCache = new Map();
 const biomeImages = new Map();
@@ -53,25 +75,51 @@ function loadImage(src) {
   });
 }
 
+export function resolveHeroArtKey(key, gender = 'm') {
+  if (!key) return key;
+  if (gender === 'f') {
+    const fKey = `${key}__f`;
+    if (rawImages.has(fKey) || portraitImages.has(fKey) || PORTRAIT_KEYS.includes(key)) return fKey;
+  }
+  return key;
+}
+
 export async function preloadAllSprites() {
   const spTasks = SPRITE_KEYS.map(async (k) => {
-    const img = await loadImage(`assets/sprites/${k}.png?v=101`);
+    const img = await loadImage(`assets/sprites/${k}.png?v=${ART_VER}`);
     if (img) rawImages.set(k, img);
   });
+  const spfTasks = PORTRAIT_KEYS.map(async (k) => {
+    const img = await loadImage(`assets/sprites_f/${k}.png?v=${ART_VER}`);
+    if (img) rawImages.set(`${k}__f`, img);
+  });
   const ptTasks = PORTRAIT_KEYS.map(async (k) => {
-    const img = await loadImage(`assets/portraits/${k}.png?v=102`);
+    const img = await loadImage(`assets/portraits/${k}.png?v=${ART_VER}`);
     if (img) portraitImages.set(k, img);
   });
+  const ptfTasks = PORTRAIT_KEYS.map(async (k) => {
+    const img = await loadImage(`assets/portraits_f/${k}.png?v=${ART_VER}`);
+    if (img) portraitImages.set(`${k}__f`, img);
+  });
   const bmTasks = BIOME_KEYS.map(async (k) => {
-    const img = await loadImage(`assets/biomes/${k}.png`);
+    const img = await loadImage(`assets/biomes/${k}.png?v=${ART_VER}`);
     if (img) biomeImages.set(k, img);
   });
-  await Promise.all([...spTasks, ...ptTasks, ...bmTasks]);
+  await Promise.all([...spTasks, ...spfTasks, ...ptTasks, ...ptfTasks, ...bmTasks]);
+
+  // Pre-carregamento nao bloqueante dos 90 monstros de expansao/folclore/raros em segundo plano
+  Promise.all(EXTRA_SPRITE_KEYS.map(async (k) => {
+    if (rawImages.has(k) || loadingSprites.has(k)) return;
+    loadingSprites.add(k);
+    const img = await loadImage(`assets/sprites/${k}.png?v=${ART_VER}`);
+    if (img) rawImages.set(k, img);
+  })).catch(() => {});
 }
 
 export function getPortraitCanvas(key) {
   if (portraitCache.has(key)) return portraitCache.get(key);
-  const img = portraitImages.get(key);
+  let img = portraitImages.get(key);
+  if (!img && key && key.endsWith('__f')) img = portraitImages.get(key.slice(0, -3));
   if (!img) return getSpriteCanvas(key);
   const c = document.createElement('canvas');
   c.width = 64;
@@ -97,8 +145,20 @@ export function getSpriteCanvas(key, variant = 0, isElite = false) {
   const cacheKey = `${key}_v${variant}_${isElite ? 'e' : 'n'}`;
   if (variantCache.has(cacheKey)) return variantCache.get(cacheKey);
 
-  const img = rawImages.get(key);
-  if (!img) return makeFallback64();
+  let img = rawImages.get(key);
+  if (!img && key && key.endsWith('__f')) img = rawImages.get(key.slice(0, -3));
+  if (!img) {
+    if (key && !key.endsWith('__f') && !loadingSprites.has(key)) {
+      loadingSprites.add(key);
+      loadImage(`assets/sprites/${key}.png?v=${ART_VER}`).then((loaded) => {
+        if (loaded) {
+          rawImages.set(key, loaded);
+          variantCache.delete(cacheKey);
+        }
+      });
+    }
+    return makeFallback64();
+  }
 
   const c = document.createElement('canvas');
   c.width = 64;
@@ -337,6 +397,16 @@ function drawBiomeBackdrop(ctx, W, H, theme, animTick, wallHeight) {
   });
 }
 
+export function getExploreExitButtons(W = 480, H = 300) {
+  const s = 38;
+  return [
+    { dir: 'N', x: Math.round(W / 2 - s / 2), y: 54, w: s, h: s },
+    { dir: 'S', x: Math.round(W / 2 - s / 2), y: H - s - 8, w: s, h: s },
+    { dir: 'W', x: 10, y: Math.round(H / 2 - s / 2), w: s, h: s },
+    { dir: 'E', x: W - s - 10, y: Math.round(H / 2 - s / 2), w: s, h: s },
+  ];
+}
+
 export function drawExploreScene(canvas, state, animTick) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
@@ -351,37 +421,54 @@ export function drawExploreScene(canvas, state, animTick) {
 
   const room = state.room;
   if (room) {
-    const drawArchDoor = (x, y, w, h, isBossGate = false) => {
+    const drawExitArrowBtn = (btn, isBossGate = false) => {
+      const { dir, x, y, w, h } = btn;
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const pulse = Math.sin(animTick * 0.16) * 0.22;
+
       if (isBossGate) {
-        const glow = 0.45 + Math.sin(animTick * 0.16) * 0.25;
-        ctx.fillStyle = `rgba(255, 46, 99, ${glow})`;
-        ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
-        ctx.fillStyle = '#120814';
-        ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
-        ctx.fillStyle = '#8f1632';
-        ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = '#380914';
-        ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
-        ctx.fillStyle = '#f7d547';
-        ctx.fillRect(x + Math.floor(w / 2) - 5, y + Math.floor(h / 2) - 5, 10, 10);
-        ctx.fillStyle = '#ff2e63';
-        ctx.fillRect(x + Math.floor(w / 2) - 3, y + Math.floor(h / 2) - 3, 6, 6);
-        return;
+        ctx.fillStyle = `rgba(255, 46, 99, ${0.42 + pulse})`;
+        ctx.fillRect(x - 4, y - 4, w + 8, h + 8);
       }
-      ctx.fillStyle = '#0d0b14';
-      ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
-      ctx.fillStyle = '#6e4726';
+      // Sombra e moldura quadrada uniforme (38x38)
+      ctx.fillStyle = '#090a12';
+      ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+      ctx.fillStyle = isBossGate ? '#ff2e63' : '#d9a53b';
       ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#3d2410';
-      ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
-      ctx.fillStyle = '#f7d547';
-      ctx.fillRect(x + Math.floor(w / 2) - 3, y + Math.floor(h / 2) - 3, 6, 6);
+      ctx.fillStyle = isBossGate ? '#4a0d1e' : '#1b2036';
+      ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+      ctx.fillStyle = isBossGate ? '#6b142c' : '#283050';
+      ctx.fillRect(x + 2, y + 2, w - 4, 3);
+
+      // Seta pixelada centralizada apontando para a direcao da sala
+      ctx.fillStyle = isBossGate ? '#fff2a6' : '#f7d547';
+      ctx.beginPath();
+      const r = 8;
+      if (dir === 'N') {
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy + r - 2);
+        ctx.lineTo(cx - r, cy + r - 2);
+      } else if (dir === 'S') {
+        ctx.moveTo(cx, cy + r);
+        ctx.lineTo(cx + r, cy - r + 2);
+        ctx.lineTo(cx - r, cy - r + 2);
+      } else if (dir === 'W') {
+        ctx.moveTo(cx - r, cy);
+        ctx.lineTo(cx + r - 2, cy - r);
+        ctx.lineTo(cx + r - 2, cy + r);
+      } else {
+        ctx.moveTo(cx + r, cy);
+        ctx.lineTo(cx - r + 2, cy - r);
+        ctx.lineTo(cx - r + 2, cy + r);
+      }
+      ctx.closePath();
+      ctx.fill();
     };
     const bDir = room.isBossAntechamber ? room.bossDir : null;
-    if (room.exits.N) drawArchDoor(W / 2 - 24, 62, 48, 54, bDir === 'N');
-    if (room.exits.S) drawArchDoor(W / 2 - 24, H - 18, 48, 18, bDir === 'S');
-    if (room.exits.W) drawArchDoor(0, H / 2 - 10, 18, 48, bDir === 'W');
-    if (room.exits.E) drawArchDoor(W - 18, H / 2 - 10, 18, 48, bDir === 'E');
+    getExploreExitButtons(W, H).forEach((btn) => {
+      if (room.exits[btn.dir]) drawExitArrowBtn(btn, bDir === btn.dir);
+    });
   }
 
   const hero = getSpriteCanvas(state.heroSprite);
@@ -416,6 +503,16 @@ export function drawExploreScene(canvas, state, animTick) {
   }
 
   if (state.vfx) state.vfx.draw(ctx, W, H);
+  if (state.isDistorted) {
+    ctx.fillStyle = `rgba(148, 52, 235, ${0.14 + Math.sin(animTick * 0.12) * 0.05})`;
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 8; i++) {
+      const gx = (Math.sin(animTick * 0.07 + i * 2.1) * 0.5 + 0.5) * W;
+      const gy = ((animTick * 1.1 + i * 41) % H);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(220, 140, 255, 0.55)' : 'rgba(92, 225, 255, 0.45)';
+      ctx.fillRect(Math.round(gx), Math.round(gy), 4, 2);
+    }
+  }
   ctx.restore();
 }
 
@@ -488,11 +585,12 @@ export function drawBattleScene(canvas, state, animTick) {
     ctx.lineWidth = isSelected ? 3 : 1.5;
     ctx.stroke();
 
-    // Aura para Boss (Fase 1 / Fase 2 Desperta) ou Elite
-    if (isBoss || isElite) {
+    // Aura para Boss (Fase 1 / Fase 2 Desperta), Elite ou Encontro Especial Raro
+    const isRare = Boolean(en.isRare);
+    if (isBoss || isElite || isRare) {
       const isPhase2 = Boolean(en.phase && en.phase >= 2);
       const isCharging = Boolean(en.chargeStage && en.chargeStage > 0);
-      const pulse = Math.round(size * (isPhase2 ? 0.66 : 0.55)) + Math.sin(animTick * (isPhase2 || isCharging ? 0.24 : 0.14)) * 7;
+      const pulse = Math.round(size * (isPhase2 ? 0.66 : 0.56)) + Math.sin(animTick * (isPhase2 || isCharging || isRare ? 0.24 : 0.14)) * 7;
       const aura = ctx.createRadialGradient(slot.x, slot.y - size * 0.45, 8, slot.x, slot.y - size * 0.45, pulse);
       if (isCharging) {
         aura.addColorStop(0, 'rgba(102, 255, 168, 0.56)');
@@ -501,6 +599,10 @@ export function drawBattleScene(canvas, state, animTick) {
       } else if (isPhase2) {
         aura.addColorStop(0, 'rgba(255, 224, 92, 0.58)');
         aura.addColorStop(0.5, 'rgba(255, 48, 88, 0.38)');
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      } else if (isRare) {
+        aura.addColorStop(0, 'rgba(255, 232, 110, 0.56)');
+        aura.addColorStop(0.52, 'rgba(182, 102, 255, 0.34)');
         aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
       } else {
         aura.addColorStop(0, isBoss ? 'rgba(232, 76, 136, 0.44)' : 'rgba(255, 165, 34, 0.38)');
@@ -629,6 +731,20 @@ export function drawBattleScene(canvas, state, animTick) {
   });
 
   if (state.vfx) state.vfx.draw(ctx, W, H);
+
+  if (state.isDistorted) {
+    ctx.fillStyle = `rgba(138, 42, 226, ${0.13 + Math.sin(animTick * 0.14) * 0.05})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = `rgba(216, 112, 255, ${0.38 + Math.sin(animTick * 0.18) * 0.16})`;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+    for (let i = 0; i < 10; i++) {
+      const gx = (Math.sin(animTick * 0.08 + i * 1.7) * 0.5 + 0.5) * W;
+      const gy = ((animTick * 1.4 + i * 33) % H);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 160, 255, 0.62)' : 'rgba(110, 238, 255, 0.52)';
+      ctx.fillRect(Math.round(gx), Math.round(gy), 5, 2);
+    }
+  }
 
   if (state.lowHp) {
     const alpha = 0.18 + Math.sin(animTick * 0.16) * 0.08;

@@ -6,6 +6,7 @@ export const ROOM_TYPES = {
   START: 'start',
   COMBAT: 'combat',
   ELITE: 'elite',
+  DISTORTION: 'distortion',
   BLACKSMITH: 'blacksmith',
   ENCHANTER: 'enchanter',
   TRAP: 'trap',
@@ -22,6 +23,7 @@ export const ROOM_META = {
   start: { icon: 'H', label: 'Hub', color: '#4fd1e8' },
   combat: { icon: '!', label: 'Combate', color: '#e33b4f' },
   elite: { icon: 'E', label: 'Elite', color: '#ff9f1c' },
+  distortion: { icon: '◈', label: 'Sala Distorcida', color: '#d870ff' },
   blacksmith: { icon: 'F', label: 'Ferreiro', color: '#ff9f43' },
   enchanter: { icon: 'C', label: 'Encantador', color: '#c77dff' },
   trap: { icon: '^', label: 'Armadilha', color: '#f08c2e' },
@@ -160,6 +162,9 @@ export function generateFloorMaze(floorNum, extraTreasure = false) {
   ];
   if (extraTreasure || floorNum >= 5) specialTypes.push(ROOM_TYPES.TREASURE);
   if (!bossParent) specialTypes.push(ROOM_TYPES.REST);
+  // Salas Distorcidas em andares altos (Andar 6+): abrigam criaturas raras/anomalia e desbloqueiam Chefes Secretos!
+  const hasDistortion = floorNum >= 6 && Math.random() < (floorNum >= 12 ? 0.65 : 0.42);
+  if (hasDistortion) specialTypes.push(ROOM_TYPES.DISTORTION);
   for (let i = 0; i < eliteCount; i++) specialTypes.push(ROOM_TYPES.ELITE);
 
   const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];

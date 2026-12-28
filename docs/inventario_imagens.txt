@@ -2,174 +2,31 @@
 CRIPTA INFINITA (BETA v1.0.0) : INVENTARIO COMPLETO DE IMAGENS E SPRITES
 ========================================================================
 Pasta raiz das imagens: C:/Users/Win10/.gemini/antigravity/scratch/masmorra-infinita/www/assets/
-Catalogos visuais em docs/:
-  * docs/catalogo_imagens_usadas.png            (Sprites de classes, monstros, chefes, evocacoes e objetos)
-  * docs/catalogo_retratos.png                  (26 retratos close up das classes no HUD)
-  * docs/catalogo_reliquias.png                 (11 icones das Reliquias Eternas)
-  * docs/catalogo_cenarios_e_equipamentos.png   (Biomas, elementos de cenario, equipamentos, pocoes e cristais)
+Pacote integrado: 368 arquivos PNG (base 155 + ferreiro + 45 equipamentos/cristais + 114 expansao + 52 versao feminina)
 
-RESUMO GERAL: 155 arquivos PNG em www/assets/
-  * www/assets/sprites/   : 87 arquivos PNG (64x64)
-  * www/assets/portraits/ : 26 arquivos PNG (64x64)
-  * www/assets/items/     : 25 arquivos PNG (48x48)
-  * www/assets/relics/    : 11 arquivos PNG (64x64)
-  * www/assets/biomes/    :  4 arquivos PNG (fundos de sala/bioma)
-  * www/assets/           :  2 arquivos PNG (icones PWA/App)
-
-========================================================================
-1. SPRITES DE PERSONAGENS, MONSTROS E CENARIO (www/assets/sprites/ : 87)
-========================================================================
-
-[CLASSES BASE + FORMA FERA : 10]
-  * warrior.png          (Guerreiro)
-  * mage.png             (Mago)
-  * rogue.png            (Ladino)
-  * warlock_base.png     (Bruxo)
-  * ranger.png           (Explorador)
-  * druid.png            (Druida)
-  * cleric.png           (Clerigo)
-  * artificer.png        (Artifice)
-  * peasant.png          (Campones)
-  * beast_form.png       (Forma Fera do Xama)
-
-[CLASSES DE PRESTIGIO : 16]
-  * paladin.png          (Paladino)
-  * mercenary.png        (Mercenario)
-  * archmage.png         (Arquimago)
-  * evoker.png           (Evocador)
-  * assassin.png         (Assassino)
-  * trickster.png        (Trapaceiro Arcano)
-  * necromancer.png      (Necromante)
-  * warlock.png          (Warlock)
-  * hunter.png           (Cacador)
-  * warden.png           (Patrulheiro)
-  * shaman.png           (Xama)
-  * spirit_guardian.png  (Guardiao Espiritual)
-  * priest.png           (Sacerdote)
-  * inquisitor.png       (Inquisidor)
-  * alchemist.png        (Alquimista)
-  * mechanic.png         (Mecanico)
-
-[EVOCACOES E COMPANHEIROS : 13]
-  * elem_fire.png        (Elemental de Fogo)
-  * elem_ice.png         (Elemental de Agua)
-  * elem_earth.png       (Golem / Elemental de Terra)
-  * elem_lightning.png   (Elemental de Raio)
-  * elem_avatar.png      (Avatar Elemental)
-  * summon_skeleton.png  (Esqueleto Evocado)
-  * summon_zombie.png    (Zumbi Evocado)
-  * summon_imp.png       (Diabrete Evocado)
-  * pet_wolf.png         (Lobo Companheiro)
-  * pet_spirit.png       (Espirito Ancestral)
-  * pet_dog.png          (Cao Caramelo)
-  * pet_cat.png          (Gato Laranja)
-  * pet_steam_bot.png    (Robo de Vapor)
-
-[MONSTROS COMUNS : 25]
-  * slime_acid.png               (Slime Acido)
-  * slime_frost.png              (Slime de Agua)
-  * slime_magma.png              (Slime de Magma)
-  * bat.png                      (Morcego)
-  * rat.png                      (Rato Gigante)
-  * spider.png                   (Aranha Venenosa)
-  * goblin_raider.png            (Goblin Saqueador)
-  * goblin_berserker.png         (Goblin Berserker)
-  * goblin_shaman.png            (Goblin Xama)
-  * skeleton_warrior.png         (Esqueleto Guerreiro)
-  * skeleton_cursed.png          (Esqueleto Maldito)
-  * mummy.png                    (Mumia)
-  * orc_brute.png                (Orc Bruto)
-  * orc_armored.png              (Orc Blindado)
-  * cultist_shadow.png           (Cultista Sombrio)
-  * cultist_blood.png            (Cultista de Sangue)
-  * knight_dark.png              (Cavaleiro Sombrio)
-  * knight_spectral.png          (Cavaleiro Espectral)
-  * demon_imp.png                (Diabrete Demoniaco)
-  * demon_abyss.png              (Demonio Abissal)
-  * mimic.png                    (Mimico)
-  * monster_animated_armor.png   (Armadura Animada)
-  * monster_siphon_wraith.png    (Espectro Sifao)
-  * monster_stone_golem.png      (Golem de Pedra)
-  * monster_radiant_sentinel.png (Sentinela Radiante)
-
-[INIMIGOS ELITES : 4]
-  * elite_minotaur.png           (Minotauro Executor)
-  * elite_goblin_champ.png       (Campeao Goblin)
-  * elite_shadow_wraith.png      (Espectro Sombrio)
-  * elite_demon_lord.png         (Lorde Demonio)
-
-[CHEFES DE ANDAR : 7]
-  * boss_goblin.png              (Rei Goblin)
-  * boss_lich.png                (Lich Antigo)
-  * boss_minotaur.png            (Minotauro Tirano)
-  * boss_golem.png               (Colosso de Runas)
-  * boss_dragon.png              (Dragao de Cinzas : Forma 1)
-  * boss_dragon_phase2.png       (Dragao de Cinzas : Forma 2 Desperta)
-  * boss_abyss.png               (Senhor do Abismo)
-
-[OBJETOS DE SALA E DECORACAO DE CENARIO : 12]
-  * campfire.png                 (Fogueira)
-  * chest.png                    (Bau de Tesouro)
-  * merchant.png                 (Mercador)
-  * altar.png                    (Altar / Forja)
-  * fountain.png                 (Fonte)
-  * trap.png                     (Armadilha)
-  * portal.png                   (Portal para proximo andar)
-  * torch.png                    (Tocha)
-  * banner_red.png               (Estandarte Vermelho)
-  * banner_blue.png              (Estandarte Azul)
-  * banner_purple.png            (Estandarte Roxo)
-  * riddle.png                   (Legado : sala de enigma removida do gameplay)
+RESUMO GERAL: 368 arquivos PNG em www/assets/
+  * www/assets/sprites/        : 178 arquivos PNG (64x64: 88 base + 42 folclore/variantes + 48 monstros extra)
+  * www/assets/portraits/      :  26 arquivos PNG (64x64: retratos masculinos HUD)
+  * www/assets/sprites_f/      :  26 arquivos PNG (64x64: sprites femininos de todas as classes e prestigios)
+  * www/assets/portraits_f/    :  26 arquivos PNG (64x64: retratos femininos HUD)
+  * www/assets/items/          :  41 arquivos PNG (64x64: 25 itens/pocoes base + 16 armas/equipamentos expansao)
+  * www/assets/items/sets/     :  30 arquivos PNG (64x64: todas as 30 pecas dos 10 sets de armadura)
+  * www/assets/items/enchants/ :  15 arquivos PNG (64x64: todos os 15 cristais de encantamento)
+  * www/assets/relics/         :  11 arquivos PNG (64x64: 11 Reliquias Eternas)
+  * www/assets/biomes/         :  12 arquivos PNG (512x512: 4 biomas base + 8 biomas novos)
+  * www/assets/                :   3 arquivos PNG (icon-192.png, icon-512.png, icon_alt_caveira-512.png)
 
 ========================================================================
-2. RETRATOS CLOSE UP DO HUD (www/assets/portraits/ : 26)
+DESTAQUES INTEGRADOS NA v1.0.0 (?v=110)
 ========================================================================
-  * Base + Forma Fera (10): warrior.png, mage.png, rogue.png, warlock_base.png,
-    ranger.png, druid.png, cleric.png, artificer.png, peasant.png, beast_form.png
-  * Prestigios (16): paladin.png, mercenary.png, archmage.png, evoker.png,
-    assassin.png, trickster.png, necromancer.png, warlock.png, hunter.png,
-    warden.png, shaman.png, spirit_guardian.png, priest.png, inquisitor.png,
-    alchemist.png, mechanic.png
-
-========================================================================
-3. RELIQUIAS ETERNAS (www/assets/relics/ : 11)
-========================================================================
-  * ruby_ring.png                (Anel de Rubi)
-  * sapphire_amulet.png          (Amuleto de Safira)
-  * runic_blade.png              (Espada Runica)
-  * iron_buckler.png             (Broquel Antigo)
-  * fortune_coin.png             (Moeda da Fortuna)
-  * sage_tome.png                (Tomo do Sabio)
-  * shadow_cloak.png             (Capa da Sombra : capuz flutuante)
-  * dragon_tooth.png             (Dente de Dragao)
-  * vampire_fang.png             (Presa Vampirica)
-  * cartographer_eye.png         (Olho do Cartografo)
-  * phoenix_heart.png            (Coracao de Fenix)
-
-========================================================================
-4. EQUIPAMENTOS, POCOES, PERGAMINHOS E CRISTAIS (www/assets/items/ : 25)
-========================================================================
-  * Armas (4): item_sword.png, item_dagger.png, item_staff.png, item_mace.png
-  * Armaduras e Capacetes (4): item_helm.png, item_hood.png, item_armor.png, item_robe.png
-  * Acessorios (2): item_amulet.png, item_skull_neck.png
-  * Pocoes (8): item_pot_hp.png, item_pot_hp_major.png, item_pot_mp.png,
-    item_pot_armor.png, item_pot_fire.png, item_pot_water.png,
-    item_pot_poison.png, item_pot_cursed.png
-  * Consumiveis Especiais (4): item_pot_elixir.png, item_bomb.png,
-    item_scroll_spell.png, item_scroll_creature.png
-  * Cristais de Encantamento (3): crystal_red.png, crystal_blue.png, crystal_arcane.png
-
-========================================================================
-5. FUNDOS DE BIOMA E ICONES DO APP (6)
-========================================================================
-  * www/assets/biomes/ (4): biome_stone.png, biome_desert.png,
-    biome_jungle.png, biome_lava.png
-  * www/assets/ (2): icon-192.png, icon-512.png
-
-========================================================================
-6. O QUE AINDA PODE RECEBER ARTE PROPRIA NO FUTURO (OPCIONAL)
-========================================================================
-  * NPC proprio de Ferreiro (hoje a sala de forja usa altar.png / campfire.png)
-  * Icones individuais exclusivos para cada arma de classe e cada peca de set de armadura (hoje agrupados por tipo nos 10 icones base em www/assets/items/)
-  * Sprite sheets multi frame dedicados (idle, ataque, esquiva e dano) para herois e chefes
-  * Artes promocionais para a Play Store (Feature Graphic 1024x500 e icone final 512x512)
+  * 12 Biomas distintos com rotacao embaralhada a cada run (Catacumbas, Deserto, Selva,
+    Forja Infernal, Esgotos, Cripta Congelada, Floresta de Cogumelos, Mina de Cristais,
+    Cemiterio Maldito, Biblioteca Arcana, Templo Submerso e Torre do Relogio).
+  * NPC proprio do Ferreiro (blacksmith.png) na Sala do Ferreiro.
+  * Botao estetico masculino/feminino por classe na tela inicial (26 sprites + 26 retratos femininos).
+  * Icones 64x64 exclusivos para todas as 30 pecas dos 10 sets de armadura, todos os 15 cristais
+    de encantamento e armas da expansao (arco, besta, machado, lanca, grimorio, varinha, etc.).
+  * 30 Chefes distintos (Andares 1 a 30, com Fase 2 nos multiplos de 5) + 7 Chefes Secretos
+    desbloqueaveis em andares altos (Andar 6+), 16 Elites, 60 monstros de expansao/folclore/variantes
+    com selecao curada por run + afinidade por bioma, e Salas Distorcidas (Andar 6+) com 19 encontros
+    especiais raros (anomalias SCP, criptideos, lendas urbanas e easter eggs).

@@ -26,7 +26,9 @@
   * Lutas solo no Andar 1 (com 5% de chance de duplo/elite), duplas a partir do Andar 2 e trios a partir do Andar 3.
   * Até 2 evocações simultâneas com barra de vida própria; habilidade Ultimate recarregável a cada 10 turnos (mantida entre lutas) e ativada diretamente no herói; fuga tática; tooltips detalhados com valores numéricos de cada efeito.
 * **Exploração, Equipamentos e Economia:**
-  * 4 biomas (Catacumbas de Pedra, Ruínas do Deserto, Selva Subterrânea e Forja de Lava) com mapas progressivamente maiores e teleporte por clique em salas já resolvidas.
+  * 12 biomas distintos com rotação por run (Catacumbas, Deserto, Selva, Forja, Esgotos, Cripta Congelada, Floresta de Cogumelos, Mina de Cristais, Cemitério Maldito, Biblioteca Arcana, Templo Submerso e Torre do Relógio), mapas progressivamente maiores, teleporte em salas limpas e **Salas Distorcidas** em andares altos (Andar 6+) com criaturas anômalas/raras.
+  * 30 Chefes distintos (Andares 1 a 30, com Fase 2 nos múltiplos de 5) + 7 **Chefes Secretos** raros em andares altos + 16 Elites + 60 monstros de expansão/folclore/variantes com elenco rotativo por run e afinidade de bioma + 19 Encontros Especiais Raros.
+  * Alternância estética Masculino/Feminino por classe na tela inicial (26 sprites + 26 retratos femininos) sem impacto na jogabilidade.
   * 4 slots de equipamento (arma, capacete, armadura e acessório), 10 conjuntos temáticos (7 elementais/ocultos + 3 neutros), mochila de 10 espaços com empilhamento de consumíveis (até 5), refino até `+3` em forjas com preço escalonado por andar e encantamento livre com 15 cristais raros (incluindo pedras dedicadas de ATQ, MAG, DEF e DEFM).
   * Fogueira garantida antes de cada chefe e opção de descanso longo fora de combate com proteção contra abuso de farm.
 * **Curva de Dificuldade e Longevidade:**
@@ -37,7 +39,7 @@
   * 11 Relíquias Eternas (níveis 1 a 7) na Forja Eterna, recordes salvos por classe, salvamento automático no meio da partida para retomar depois, música ambiente e efeitos sonoros com controles independentes na engrenagem global de configurações, botão de feedback e página de política de privacidade.
 
 ### 2.2 Produção de Arte e Documentação de Apoio
-* **155 assets gráficos em PNG** (`www/assets/`): 87 sprites `64x64`, 26 retratos close-up do HUD `64x64`, 11 ícones exclusivos das Relíquias Eternas `64x64`, 25 ícones de equipamentos/poções/cristais `48x48`, 4 fundos de bioma e 2 ícones de app.
+* **368 assets gráficos em PNG** (`www/assets/`): 178 sprites `64x64` (incluindo NPC do Ferreiro, variantes elementais, folclore brasileiro e monstros raros), 26 retratos masculinos + 26 retratos femininos + 26 sprites femininos, 30 peças exclusivas dos 10 sets, 15 cristais de encantamento exclusivos, 41 itens/armas/poções `64x64`, 11 ícones de Relíquias Eternas, 12 fundos de bioma `512x512` e 3 ícones de app.
 * **4 catálogos visuais para revisão rápida** em `docs/`: `catalogo_imagens_usadas.png`, `catalogo_retratos.png`, `catalogo_reliquias.png` e `catalogo_cenarios_e_equipamentos.png`.
 * **Documentação estratégica pronta** em `docs/`: pesquisa de mercado RPG na Play Store, análise competitiva (*Card Guardians* e similares), bíblia de game design e avaliação de motores, guia completo de classes e ramificações, e mapeamento de burocracia Play Store + AdMob.
 

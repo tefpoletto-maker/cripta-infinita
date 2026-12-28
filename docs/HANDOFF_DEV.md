@@ -1,6 +1,6 @@
 # Handoff Técnico (Desenvolvedor) : Cripta Infinita
 
-**Versão atual:** `v1.0.0 Beta` (cache de assets `?v=109`)  
+**Versão atual:** `v1.0.0 Beta` (cache de assets `?v=110`)  
 **Pacote Android:** `com.criptainfinita.game`  
 **Repositório GitHub:** `https://github.com/tefpoletto-maker/cripta-infinita` (branch `main`)  
 **Beta Web Online (GitHub Pages):** `https://tefpoletto-maker.github.io/cripta-infinita/`  
@@ -29,7 +29,7 @@ O projeto foi construído em **HTML5 + CSS3 + JavaScript ES Modules puro** (sem 
 | `www/js/audio.js` | 383 | Sintetizador Web Audio procedural: música ambiente contínua e SFX de combate/UI, com toggles independentes (`Som Geral`, `Musica Ambiente`, `Efeitos Sonoros`) persistidos em `localStorage` |
 | `www/js/dungeon.js` | 214 | Gerador procedural de labirintos estilo *The Binding of Isaac* (salas conectadas em grade, escalonamento de tamanho por andar, fogueira obrigatória adjacente ao chefe, biomas cíclicos) |
 | `www/js/admob.js` | 114 | Ponte `AdMobBridge`: integra `@capacitor-community/admob` no Android nativo e usa overlay simulador realista (`_showSimulatedAd`) quando executado no navegador |
-| `www/assets/` | 155 PNGs | `sprites/` (87), `portraits/` (26), `items/` (25), `relics/` (11), `biomes/` (4), ícones PWA na raiz (`icon-192.png`, `icon-512.png`). Lista detalhada em `docs/inventario_imagens.txt` |
+| `www/assets/` | 368 PNGs | `sprites/` (178), `portraits/` (26), `sprites_f/` (26), `portraits_f/` (26), `items/` (41), `items/sets/` (30), `items/enchants/` (15), `relics/` (11), `biomes/` (12), ícones raiz (3). Lista detalhada em `docs/inventario_imagens.txt` |
 | `www/manifest.json`, `privacy.html`, `app-ads.txt` | 3 arquivos | Manifesto PWA, Política de Privacidade estática e placeholder de `app-ads.txt` para AdMob |
 
 ## 3. Mecânicas e Regras de Negócio Implementadas

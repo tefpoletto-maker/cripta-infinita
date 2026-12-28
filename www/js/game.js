@@ -5,11 +5,13 @@ import {
   preloadAllSprites,
   getSpriteCanvas,
   getPortraitCanvas,
+  resolveHeroArtKey,
+  getExploreExitButtons,
   drawExploreScene,
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=102';
+} from './sprites.js?v=111';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -21,8 +23,11 @@ import {
   HERO_CLASSES,
   PERMANENT_RELICS,
   MONSTERS,
+  EXPANSION_MONSTERS,
+  RARE_ENCOUNTERS,
   ELITES,
   BOSSES,
+  SECRET_BOSSES,
   RIDDLES,
   TRAPS,
   xpRequiredForLevel,
@@ -36,14 +41,14 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=109';
+} from './data.js?v=110';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=103';
+} from './dungeon.js?v=110';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -102,6 +107,7 @@ function loadSave() {
         adSoulDate: parsed.adSoulDate || '',
         adSoulCount: parsed.adSoulCount ?? 0,
         selectedClassId: parsed.selectedClassId || 'warrior',
+        classGender: parsed.classGender ?? {},
       };
     }
   } catch (e) {
@@ -119,6 +125,7 @@ function loadSave() {
     adSoulDate: '',
     adSoulCount: 0,
     selectedClassId: 'warrior',
+    classGender: {},
   };
 }
 
@@ -388,7 +395,7 @@ function addFloaterAt(text, color, x, y, big = false) {
 }
 
 function itemIconImg(key) {
-  return `<img class="item-icon" src="assets/items/${key}.png" alt="">`;
+  return `<img class="item-icon" src="assets/items/${key}.png?v=110" alt="">`;
 }
 
 function renderTypeBadge(typeId, extraAttrs = '') {
@@ -906,12 +913,33 @@ function renderMenu() {
   HERO_CLASSES.forEach((cls) => {
     const unlocked = isClassUnlocked(cls);
     const cleared = (state.meta.clearedClasses || []).includes(cls.id);
+    const gender = (state.meta.classGender && state.meta.classGender[cls.id]) || 'm';
     const card = document.createElement('div');
     card.className = `class-card ${state.meta.selectedClassId === cls.id ? 'selected' : ''} ${unlocked ? '' : 'locked'}`;
+
+    const spriteWrap = document.createElement('div');
+    spriteWrap.className = 'class-sprite-wrap';
     const c = document.createElement('canvas');
     c.width = 64;
     c.height = 64;
-    c.getContext('2d').drawImage(getSpriteCanvas(cls.sprite), 0, 0);
+    c.getContext('2d').drawImage(getSpriteCanvas(resolveHeroArtKey(cls.sprite, gender)), 0, 0);
+    spriteWrap.appendChild(c);
+
+    const gBtn = document.createElement('button');
+    gBtn.type = 'button';
+    gBtn.className = `gender-swap-btn ${gender === 'f' ? 'is-f' : ''}`;
+    gBtn.title = 'Trocar visual Masculino / Feminino (apenas estetico)';
+    gBtn.setAttribute('aria-label', `Trocar visual de ${cls.name}`);
+    gBtn.textContent = gender === 'f' ? '♀' : '♂';
+    gBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      sfx.click();
+      state.meta.classGender = state.meta.classGender || {};
+      state.meta.classGender[cls.id] = gender === 'f' ? 'm' : 'f';
+      writeSave(state.meta);
+      renderMenu();
+    });
+    spriteWrap.appendChild(gBtn);
 
     const pathsTxt = cls.isPeasant
       ? '5 Oficios livres: Cozinheiro, Ferreiro, Chaveiro, Pai de Pet e Prof.'
@@ -937,7 +965,7 @@ function renderMenu() {
       <div class="class-paths">${pathsTxt}</div>
       <div class="class-stats">HP ${cls.stats.hp} | MP ${cls.stats.mp} | ATQ ${cls.stats.atk}/MAG ${cls.stats.mag ?? cls.stats.atk} | DEF ${cls.stats.def}/DEFM ${cls.stats.mdef ?? cls.stats.def}</div>
     `;
-    card.appendChild(c);
+    card.appendChild(spriteWrap);
     card.appendChild(info);
 
     card.addEventListener('click', () => {
@@ -966,7 +994,7 @@ function renderMenu() {
         const chip = document.createElement('span');
         chip.className = 'relic-chip';
         const lbl = (rel.maxLvl || 1) > 1 ? `${rel.name} Nv.${lvl}` : rel.name;
-        chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=108" alt=""><span>${lbl}</span>`;
+        chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=110" alt=""><span>${lbl}</span>`;
         eq.appendChild(chip);
       }
     });
@@ -1008,7 +1036,7 @@ function renderForge() {
     card.className = `relic-card ${equipped ? 'equipped' : ''}`;
     card.innerHTML = `
       <div class="relic-card-main">
-        <img class="relic-icon" src="assets/relics/${rel.id}.png?v=108" alt="${rel.name}">
+        <img class="relic-icon" src="assets/relics/${rel.id}.png?v=110" alt="${rel.name}">
         <div class="relic-card-text">
           <h4>${rel.name}${owned && maxLvl > 1 ? ` (Nv.${lvl}/${maxLvl})` : ''} ${equipped ? '[EQUIPADA]' : ''}</h4>
           <p>${rel.desc}</p>
@@ -1101,10 +1129,31 @@ function startRun(bonusAdItem = null) {
   const equip = cloneStarterGear(cls.id);
   if (bonusAdItem) equip[bonusAdItem.slot] = bonusAdItem;
 
+  // Rotacao de biomas (Andar 1 sempre Catacumbas; Andares 2 a 12 embaralhados para variedade a cada run!)
+  const restBiomes = FLOOR_THEMES.map((_, i) => i).slice(1).sort(() => Math.random() - 0.5);
+  const biomeOrder = [0, ...restBiomes];
+  // Selecao curada por run: nem todo monstro aparece em todas as runs (16 da expansao por run + base!)
+  const runExtraSprites = [...EXPANSION_MONSTERS]
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 16)
+    .map((m) => m.sprite);
+  const gender = (state.meta.classGender && state.meta.classGender[cls.id]) || 'm';
+
   state.run = {
     cls,
     bonus,
+    gender,
     heroSprite: cls.sprite,
+    biomeOrder,
+    runExtraSprites,
+    rareSpawnsThisRun: 0,
+    rareDefeatedCount: 0,
+    distortionsCleared: 0,
+    seenRareSprites: [],
+    seenSecretBosses: [],
+    isRareEncounter: false,
+    isSecretBoss: false,
+    isDistorted: false,
     level: 0,
     xp: 0,
     xpNext: xpRequiredForLevel(0),
@@ -1258,6 +1307,10 @@ function loadFloor(floorNum) {
 }
 
 function getTheme(floorNum) {
+  const order = state.run && Array.isArray(state.run.biomeOrder) && state.run.biomeOrder.length
+    ? state.run.biomeOrder
+    : null;
+  if (order) return FLOOR_THEMES[order[(floorNum - 1) % order.length]] || FLOOR_THEMES[0];
   return FLOOR_THEMES[(floorNum - 1) % FLOOR_THEMES.length];
 }
 
@@ -1612,7 +1665,7 @@ function processNextLevelUp() {
       []
     );
     document.querySelectorAll('#modal-body canvas[data-sprite]').forEach((c) => {
-      c.getContext('2d').drawImage(getSpriteCanvas(c.dataset.sprite), 0, 0);
+      c.getContext('2d').drawImage(getSpriteCanvas(resolveHeroArtKey(c.dataset.sprite, r.gender || 'm')), 0, 0);
     });
     document.querySelectorAll('#modal-body [data-prestige-pick]').forEach((card) => {
       card.addEventListener('click', () => pickPrestige(card.dataset.prestigePick));
@@ -2446,6 +2499,7 @@ function enterRoom(room, { isTeleport = false } = {}) {
   switch (room.type) {
     case ROOM_TYPES.COMBAT: startCombat(room, 'normal'); break;
     case ROOM_TYPES.ELITE: startCombat(room, 'elite'); break;
+    case ROOM_TYPES.DISTORTION: startCombat(room, 'distortion'); break;
     case ROOM_TYPES.BOSS: startCombat(room, 'boss'); break;
     case ROOM_TYPES.BLACKSMITH: triggerBlacksmithEvent(room); break;
     case ROOM_TYPES.ENCHANTER: room.cleared = true; setLog('Sala vazia.'); updateGameUI(); break;
@@ -2560,9 +2614,11 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
   const atkGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.70 : 0.56);
   const rewardGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.64 : 0.46);
 
-  const isBoss = tier === 'boss';
+  const isBoss = tier === 'boss' || tier === 'secret_boss';
+  const isSecretBoss = tier === 'secret_boss';
   const isElite = tier === 'elite';
-  const visualVariant = isBoss ? 0 : Math.floor(Math.random() * 4);
+  const isRare = tier === 'rare' || tier === 'distortion' || isSecretBoss;
+  const visualVariant = (isBoss || isRare) ? 0 : Math.floor(Math.random() * 4);
   const variantTitles = ['', ' Vet.', ' Blind.', ' Somb.'];
   const displayName = tier === 'normal' && visualVariant > 0 ? `${base.name}${variantTitles[visualVariant]}` : base.name;
 
@@ -2592,6 +2648,9 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
     visualVariant,
     isElite,
     isBoss,
+    isRare,
+    isSecretBoss,
+    rareTag: base.secretTag || base.rareTag || (isRare ? 'RARO' : null),
     evil: Boolean(base.evil || (base.types && base.types.includes('cursed'))),
     trait: base.trait || null,
     pattern: base.pattern || ['attack', 'heavy', 'defend'],
@@ -2629,6 +2688,9 @@ function startCombat(room, tier) {
   r.pkmnSubmenu = 'root';
   r.isBoss = tier === 'boss';
   r.isAmbush = tier === 'ambush';
+  r.isDistorted = tier === 'distortion';
+  r.isRareEncounter = tier === 'distortion';
+  r.isSecretBoss = false;
   r.turnLock = false;
   r.usedItemThisTurn = false;
   r.shield = eff.startShield;
@@ -2648,23 +2710,70 @@ function startCombat(room, tier) {
   if (r.flags.has('hunter_start_wolf')) summonCustomCreature('wolf');
   if (r.flags.has('mech_start_bot')) summonCustomCreature('steam_bot');
 
-  const normalPool = MONSTERS.filter((m) => m.minFloor <= r.floor);
-  const pickNormal = () => normalPool[Math.floor(Math.random() * normalPool.length)];
+  const curBiome = getTheme(r.floor).biomeKey;
+  const runExtraSet = new Set(r.runExtraSprites || []);
+  const activeExp = EXPANSION_MONSTERS.filter((m) => m.minFloor <= r.floor && (runExtraSet.size === 0 || runExtraSet.has(m.sprite) || (m.biomes && m.biomes.includes(curBiome))));
+  const basePool = MONSTERS.filter((m) => m.minFloor <= r.floor);
+  const weightedPool = [];
+  basePool.forEach((m) => weightedPool.push(m));
+  activeExp.forEach((m) => {
+    weightedPool.push(m);
+    if (m.biomes && m.biomes.includes(curBiome)) {
+      weightedPool.push(m, m); // 3x afinidade com o bioma atual!
+    }
+  });
+  const pickNormal = () => weightedPool[Math.floor(Math.random() * weightedPool.length)] || basePool[0];
+  const pickRareFromPool = () => {
+    const seen = new Set(r.seenRareSprites || []);
+    let rPool = RARE_ENCOUNTERS.filter((m) => m.minFloor <= r.floor && !seen.has(m.sprite));
+    if (rPool.length === 0) rPool = RARE_ENCOUNTERS.filter((m) => m.minFloor <= r.floor);
+    if (rPool.length === 0) rPool = RARE_ENCOUNTERS;
+    const chosen = rPool[Math.floor(Math.random() * rPool.length)];
+    r.seenRareSprites = [...(r.seenRareSprites || []), chosen.sprite];
+    return chosen;
+  };
   const enemies = [];
 
   if (tier === 'boss') {
-    const bossBase = BOSSES[(r.floor - 1) % BOSSES.length];
+    let bossBase = BOSSES[(r.floor - 1) % BOSSES.length];
+    let bossTier = 'boss';
+    // Chefes Secretos em andares altos nao multiplos de 5 (Andar 6+), com chance ampliada por Salas Distorcidas, Raros ou Campones!
+    if (r.floor >= 6 && r.floor % 5 !== 0) {
+      const seenSec = new Set(r.seenSecretBosses || []);
+      const secPool = SECRET_BOSSES.filter((b) => b.minFloor <= r.floor && !seenSec.has(b.sprite));
+      if (secPool.length > 0) {
+        const secChance = Math.min(0.62, 0.08 + (r.distortionsCleared || 0) * 0.18 + (r.rareDefeatedCount || 0) * 0.10 + (r.cls.isPeasant ? 0.22 : 0));
+        if (Math.random() < secChance) {
+          const boosted = r.cls.isPeasant ? secPool.filter((b) => b.peasantBoost) : [];
+          bossBase = (boosted.length && Math.random() < 0.6)
+            ? boosted[Math.floor(Math.random() * boosted.length)]
+            : secPool[Math.floor(Math.random() * secPool.length)];
+          bossTier = 'secret_boss';
+          r.isSecretBoss = true;
+          r.isDistorted = true;
+          r.seenSecretBosses = [...(r.seenSecretBosses || []), bossBase.sprite];
+        }
+      }
+    }
     if (r.floor >= 3) {
       // Boss acompanhado de 1 lacaio inicial a partir do Andar 3 (Andares 1 e 2 comecam solo e invocam no max 3!)
-      enemies.push(makeEnemyInstance(bossBase, r.floor, 'boss', 1));
+      enemies.push(makeEnemyInstance(bossBase, r.floor, bossTier, 1));
       const minion = makeEnemyInstance(pickNormal(), r.floor, 'normal', 2);
       enemies.push(minion);
     } else {
-      enemies.push(makeEnemyInstance(bossBase, r.floor, 'boss', 1));
+      enemies.push(makeEnemyInstance(bossBase, r.floor, bossTier, 1));
+    }
+  } else if (tier === 'distortion') {
+    // Sala Distorcida (Andares 6+): 1 ou 2 criaturas anomalas/raras das fendas dimensionais!
+    const distCount = (r.floor >= 10 && Math.random() < 0.45) ? 2 : 1;
+    for (let i = 0; i < distCount; i++) {
+      enemies.push(makeEnemyInstance(pickRareFromPool(), r.floor, 'distortion', distCount));
     }
   } else if (tier === 'elite') {
     const ePool = ELITES.filter((m) => m.minFloor <= r.floor);
-    const eBase = ePool[Math.floor(Math.random() * ePool.length)];
+    const biomeElites = ePool.filter((m) => m.biomes && m.biomes.includes(curBiome));
+    const chosenPool = (biomeElites.length > 0 && Math.random() < 0.65) ? biomeElites : ePool;
+    const eBase = chosenPool[Math.floor(Math.random() * chosenPool.length)] || ELITES[0];
     if (r.floor >= 2) {
       enemies.push(makeEnemyInstance(eBase, r.floor, 'elite', 1));
       enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', 2));
@@ -2693,20 +2802,27 @@ function startCombat(room, tier) {
       enemies.push(amb);
     }
   } else {
-    // Andar 1: 1x1 (com 5% das partidas tendo 1 encontro duplo surpresa) | Andar 2: 1x1 e duplas | Andar 3+: ate trios!
-    const roll = Math.random();
-    let count = 1;
-    if (r.floor === 1) {
-      if (r.floor1HasDuo && !r.floor1DuoSpawned) {
-        count = 2;
-        r.floor1DuoSpawned = true;
-      } else {
-        count = 1;
+    // Chance rara (5% a partir do Andar 3, max 2/run) de um Encontro Especial Raro fora das Salas Distorcidas!
+    if (r.floor >= 3 && (r.rareSpawnsThisRun || 0) < 2 && Math.random() < 0.05) {
+      r.rareSpawnsThisRun = (r.rareSpawnsThisRun || 0) + 1;
+      r.isRareEncounter = true;
+      enemies.push(makeEnemyInstance(pickRareFromPool(), r.floor, 'rare', 1));
+    } else {
+      // Andar 1: 1x1 (com 5% das partidas tendo 1 encontro duplo surpresa) | Andar 2: 1x1 e duplas | Andar 3+: ate trios!
+      const roll = Math.random();
+      let count = 1;
+      if (r.floor === 1) {
+        if (r.floor1HasDuo && !r.floor1DuoSpawned) {
+          count = 2;
+          r.floor1DuoSpawned = true;
+        } else {
+          count = 1;
+        }
+      } else if (r.floor === 2) count = roll < 0.35 ? 1 : 2;
+      else count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
+      for (let i = 0; i < count; i++) {
+        enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', count));
       }
-    } else if (r.floor === 2) count = roll < 0.35 ? 1 : 2;
-    else count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
-    for (let i = 0; i < count; i++) {
-      enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', count));
     }
   }
 
@@ -2718,7 +2834,17 @@ function startCombat(room, tier) {
 
   if (tier === 'boss') {
     sfx.bossRoar();
-    setLog(`CHEFE DO ANDAR: ${enemies[0].name}${enemies.length > 1 ? ` e ${enemies[1].name}` : ''}!`);
+    if (r.isSecretBoss) {
+      setLog(`★ CHEFE SECRETO [${enemies[0].rareTag || 'SECRETO'}]: ${enemies[0].name} rasgou a realidade! Recompensa Lendaria garantida!`);
+    } else {
+      setLog(`CHEFE DO ANDAR ${r.floor}: ${enemies[0].name}${enemies.length > 1 ? ` e ${enemies[1].name}` : ''}!`);
+    }
+  } else if (tier === 'distortion') {
+    sfx.bossRoar();
+    setLog(`◈ SALA DISTORCIDA! Anomalia dimensional detectada: ${enemies.map((x) => x.name).join(' + ')}! Garante Pedra de Encantamento e loot raro!`);
+  } else if (r.isRareEncounter) {
+    sfx.bossRoar();
+    setLog(`★ ENCONTRO ESPECIAL RARO [${enemies[0].rareTag || 'RARO'}]: ${enemies[0].name} surgiu! Recompensas especiais garantidas!`);
   } else if (tier === 'ambush') {
     sfx.bossRoar();
     const esc = (r.floorLongRests || 0) >= 2;
@@ -4420,6 +4546,9 @@ function winCombat() {
 
   const wasAmbush = Boolean(r.isAmbush);
   const wasBoss = !wasAmbush && room.type === ROOM_TYPES.BOSS;
+  const wasSecretBoss = wasBoss && Boolean(r.isSecretBoss);
+  const wasDistortion = !wasAmbush && room.type === ROOM_TYPES.DISTORTION;
+  const wasRare = !wasAmbush && (Boolean(r.isRareEncounter) || wasDistortion);
   const wasElite = !wasAmbush && room.type === ROOM_TYPES.ELITE;
 
   const gold = Math.round(sumGold * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
@@ -4429,8 +4558,8 @@ function winCombat() {
   const baseTierSouls = wasAmbush
     ? 0
     : (wasBoss
-      ? Math.max(2, Math.round(floorCap * 0.42))
-      : (wasElite ? Math.max(1, Math.round(floorCap * 0.22)) : Math.max(1, Math.round(floorCap * 0.10))));
+      ? Math.max(2, Math.round(floorCap * (wasSecretBoss ? 0.55 : 0.42)))
+      : ((wasElite || wasRare) ? Math.max(1, Math.round(floorCap * 0.25)) : Math.max(1, Math.round(floorCap * 0.10))));
   const souls = wasAmbush
     ? 0
     : grantRunSouls(Math.round(baseTierSouls * (1 + r.bonus.goldPct * 0.5) * (fMod.goldMult || 1)));
@@ -4440,6 +4569,9 @@ function winCombat() {
   if (eff.postCombatHealPct > 0) r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * eff.postCombatHealPct));
 
   r.isAmbush = false;
+  r.isDistorted = false;
+  r.isRareEncounter = false;
+  r.isSecretBoss = false;
   r.usedItemThisTurn = false;
   r.enemies = [];
   r.summons = [];
@@ -4469,6 +4601,17 @@ function winCombat() {
         clearMsg = ` Marco 5o Andar concluido com ${r.cls.name}!`;
       }
     }
+    if (wasSecretBoss) {
+      const crys = rollRandomCrystal();
+      const addedCrys = addToBackpack(r, crys);
+      const leg = generateEquipment(r.floor + 1, 3, null, r.cls.id);
+      setLog(`★ CHEFE SECRETO DERROTADO! +${gold} Ouro, +${souls} Almas, +${xp} XP${addedCrys ? ` + ${crys.name}` : ''}!${clearMsg}`);
+      gainXp(xp, () => offerEquipmentDrop(leg, 'CHEFE SECRETO (LENDARIO)', () => {
+        if (!addedCrys) lootOrSwapItem(crys, 'CHEFE SECRETO', () => openPortalEvent());
+        else openPortalEvent();
+      }));
+      return;
+    }
     setLog(`CHEFE DERROTADO! +${gold} Ouro, +${souls} Almas e +${xp} XP!${clearMsg}`);
     gainXp(xp, () => openBossChestModal(souls));
     return;
@@ -4490,7 +4633,12 @@ function winCombat() {
   let extraNote = '';
   const dropBonus = (r.floorMod && r.floorMod.dropBonus) || 0;
   const stoneMult = r.flags.has('peasant_stone_find') ? 2 : 1;
-  if (wasElite) {
+  if (wasRare) {
+    if (wasDistortion) r.distortionsCleared = (r.distortionsCleared || 0) + 1;
+    r.rareDefeatedCount = (r.rareDefeatedCount || 0) + 1;
+    extraItem = rollRandomCrystal();
+    if (Math.random() < (wasDistortion ? 0.72 : 0.65)) droppedEquip = generateEquipment(r.floor, 2, null, r.cls.id);
+  } else if (wasElite) {
     droppedEquip = generateEquipment(r.floor, 1, null, r.cls.id);
     if (Math.random() < (0.15 + dropBonus * 0.5) * stoneMult) extraItem = rollRandomCrystal();
     else if (Math.random() < 0.22 + dropBonus) extraItem = rollRandomConsumable(r.floor, true);
@@ -4507,12 +4655,13 @@ function winCombat() {
     else pendingSwapItem = extraItem;
   }
 
-  setLog(`Vitoria! +${gold} Ouro, +${souls} Almas e +${xp} XP.${extraNote}`);
+  const srcLbl = wasDistortion ? 'Sala Distorcida' : (wasRare ? 'Encontro Raro' : (wasElite ? 'Elite' : 'Combate'));
+  setLog(`${wasDistortion ? '◈ Fenda Estabilizada! ' : (wasRare ? '★ Encontro Raro vencido! ' : 'Vitoria! ')}+${gold} Ouro, +${souls} Almas e +${xp} XP.${extraNote}`);
   gainXp(xp, () => {
     const showSwap = () => {
-      if (pendingSwapItem) lootOrSwapItem(pendingSwapItem, wasElite ? 'Elite' : 'Combate');
+      if (pendingSwapItem) lootOrSwapItem(pendingSwapItem, srcLbl);
     };
-    if (droppedEquip) offerEquipmentDrop(droppedEquip, wasElite ? 'Elite' : 'Combate', showSwap);
+    if (droppedEquip) offerEquipmentDrop(droppedEquip, srcLbl, showSwap);
     else showSwap();
   });
 }
@@ -4592,7 +4741,7 @@ function finishEvent(room, msg) {
 
 function triggerBlacksmithEvent(room) {
   room.cleared = true;
-  setEventUI('campfire', 'Sala do Ferreiro', 'A bigorna arde em brasas. Aqui voce pode melhorar seus equipamentos pagando Ouro.', [
+  setEventUI('blacksmith', 'Sala do Ferreiro', 'A bigorna arde em brasas. Aqui voce pode melhorar seus equipamentos pagando Ouro.', [
     { label: 'Abrir Bigorna do Ferreiro', cls: 'btn-gold', onClick: () => openBlacksmithModal(() => triggerBlacksmithEvent(room)) },
     { label: 'Sair da Forjaria', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Voce saiu da sala do Ferreiro.') },
   ]);
@@ -5515,7 +5664,7 @@ function updateGameUI() {
   if (!r) return;
   const eff = getEffectiveStats(r);
 
-  const activeHeroSprite = r.beastTurns > 0 ? 'beast_form' : r.heroSprite;
+  const activeHeroSprite = resolveHeroArtKey(r.beastTurns > 0 ? 'beast_form' : r.heroSprite, r.gender || 'm');
   const pCtx = $('hud-portrait').getContext('2d');
   pCtx.imageSmoothingEnabled = false;
   pCtx.clearRect(0, 0, 64, 64);
@@ -5622,6 +5771,7 @@ function updateGameUI() {
             <span class="pkmn-name">${selected ? '▶ ' : ''}${e.name}</span>
             <div class="type-pills">
               ${typesHtml}
+              ${e.isSecretBoss ? '<span class="rare-tag">★ SECRETO</span>' : (e.isRare ? '<span class="rare-tag">◈ RARO</span>' : '')}
               ${e.isElite ? '<span class="elite-tag tt-trigger" data-tt-kind="status" data-tt-key="elite">EL</span>' : ''}
             </div>
           </div>
@@ -5908,6 +6058,15 @@ const ISAAC_ROOM_ICONS = {
     '..KMK..',
     '...K...',
   ],
+  distortion: [
+    '...K...',
+    '..KPK..',
+    '.KPCKP.',
+    'KPCWCPK',
+    '.KPMKP.',
+    '..KMK..',
+    '...K...',
+  ],
   elite: [
     'K.KKKKK.K',
     'KKRRRRRKK',
@@ -6107,9 +6266,10 @@ function animationLoop() {
     const payload = {
       theme: getTheme(state.run.floor),
       room: currRoom,
-      heroSprite: state.run.beastTurns > 0 ? 'beast_form' : state.run.heroSprite,
+      heroSprite: resolveHeroArtKey(state.run.beastTurns > 0 ? 'beast_form' : state.run.heroSprite, state.run.gender || 'm'),
       entitySprite: state.run.entitySprite,
       isBoss: state.run.isBoss,
+      isDistorted: Boolean(state.run.isDistorted || (currRoom && currRoom.type === ROOM_TYPES.DISTORTION)),
       enemies: state.run.enemies,
       selectedEnemyIdx: state.run.selectedEnemyIdx,
       summons: state.run.summons,
@@ -6132,11 +6292,27 @@ function animationLoop() {
 // ==========================================
 $('scene-canvas').addEventListener('click', (ev) => {
   const r = state.run;
-  if (!r || r.mode !== 'combat') return;
+  if (!r) return;
   const canvas = $('scene-canvas');
   const rect = canvas.getBoundingClientRect();
   const cx = ((ev.clientX - rect.left) / rect.width) * canvas.width;
   const cy = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+
+  // Clique nos botoes de seta uniformes (38x38) para mudar de sala durante a exploracao
+  if (r.mode === 'explore') {
+    const currRoom = r.maze && r.maze.rooms.get(r.maze.currentKey);
+    if (!currRoom) return;
+    for (const btn of getExploreExitButtons(canvas.width, canvas.height)) {
+      if (!currRoom.exits[btn.dir]) continue;
+      if (cx >= btn.x - 4 && cx <= btn.x + btn.w + 4 && cy >= btn.y - 4 && cy <= btn.y + btn.h + 4) {
+        moveDir(btn.dir);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (r.mode !== 'combat') return;
 
   // Clique direto no Heroi ativa a Ultimate quando carregada (10/10 + aura dourada)!
   if (cx >= 24 && cx <= 166 && cy >= 136 && cy <= 296) {
