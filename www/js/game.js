@@ -4307,17 +4307,12 @@ function executeSingleEnemyAction(idx) {
     addFloaterAt(`+${intent.shield} ESC`, '#59a6ff', ePt.x, ePt.y);
   }
 
-  // Chance do inimigo mirar uma EVOCACAO viva no lugar do jogador!
+  // Sorteio uniforme entre o Jogador e todas as evocacoes vivas (mesma chance para cada alvo em campo!)
   const livingSummons = r.summons.map((s, i) => ({ s, i })).filter((x) => x.s && x.s.hp > 0);
   if (livingSummons.length > 0) {
-    const baseAggro = livingSummons.length >= 2 ? 0.46 : livingSummons[0].s.tauntChance;
-    const hasGolem = livingSummons.some((x) => x.s.element === 'earth');
-    const aggroChance = Math.min(0.68, baseAggro + (hasGolem ? 0.12 : 0));
-    if (Math.random() < aggroChance) {
-      // Prefere Golem se houver, senao sorteia entre evocacoes vivas
-      const chosen = hasGolem
-        ? (livingSummons.find((x) => x.s.element === 'earth') || livingSummons[0])
-        : livingSummons[Math.floor(Math.random() * livingSummons.length)];
+    const targetPick = Math.floor(Math.random() * (livingSummons.length + 1)); // 0 = Jogador, 1..N = Evocacao
+    if (targetPick > 0) {
+      const chosen = livingSummons[targetPick - 1];
       const sm = chosen.s;
       const sPt = getSummonPoint(chosen.i);
       const hits = intent.hits || 1;
@@ -5889,7 +5884,7 @@ function updateGameUI() {
       smBar.innerHTML = r.summons.map((sm) => {
         const pct = Math.max(0, Math.min(100, (sm.hp / sm.maxHp) * 100));
         const tName = COMBAT_TYPES[sm.element].name;
-        const detail = `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Ataca automaticamente todo turno e tem chance de receber golpes no seu lugar.`;
+        const detail = `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Ataca automaticamente todo turno e tem a mesma chance que voce de ser alvo dos inimigos.`;
         return `<div class="summon-chip tt-trigger" data-tt-kind="summon" data-tt-title="${sm.name}" data-tt-detail="${detail}">
           <span class="summon-chip-name">${sm.name.split(' ')[0]}</span>
           <div class="summon-hp-track"><div class="summon-hp-fill" style="width:${pct}%"></div></div>
