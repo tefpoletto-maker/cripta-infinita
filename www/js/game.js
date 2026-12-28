@@ -11,7 +11,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=111';
+} from './sprites.js?v=117';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
