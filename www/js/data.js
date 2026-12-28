@@ -117,7 +117,7 @@ export function getTypeMultiplier(rawAtkType, rawDefTypes) {
 export const STATUS_TOOLTIPS = {
   shield: {
     title: 'Barreira (ESC)',
-    desc: 'Absorve dano direto antes de reduzir a Vida (HP). Parte ou toda a barreira pode ser quebrada por ataques.',
+    desc: 'Absorve dano direto antes de reduzir a Vida (HP). Barreira nao utilizada se deteriora ao fim de cada turno, perdendo 50% + 5.',
   },
   poison: {
     title: 'Veneno (VEN)',

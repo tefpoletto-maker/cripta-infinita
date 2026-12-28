@@ -41,7 +41,7 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=112';
+} from './data.js?v=113';
 import {
   ROOM_TYPES,
   ROOM_META,
@@ -4444,6 +4444,17 @@ function finishTurnCycle() {
   r.evasiveTurn = 0;
   r.guardDmgReduction = 0;
   r.evadeBonusTurn = 0;
+  // Barreira nao utilizada se deteriora ao fim do turno: perde 50% + 5
+  if (r.shield > 0) {
+    const prevSh = r.shield;
+    const decay = Math.ceil(prevSh * 0.5) + 5;
+    r.shield = Math.max(0, prevSh - decay);
+    const lost = prevSh - r.shield;
+    if (lost > 0) {
+      const hPt = getHeroPoint();
+      addFloaterAt(`-${lost} ESC`, '#8ea6d9', hPt.x, hPt.y - 18, false);
+    }
+  }
   if (r.beastTurns > 0) r.beastTurns -= 1;
   if (r.ultimate && (r.ultCharge || 0) < MAX_ULT_CHARGE) {
     r.ultCharge = Math.min(MAX_ULT_CHARGE, (r.ultCharge || 0) + 1);
@@ -5813,7 +5824,7 @@ function updateGameUI() {
         hStatus.push(renderStatusBadge('ultProg', `ULT ${ch}/${MAX_ULT_CHARGE}`, `Carrega ${ch}/${MAX_ULT_CHARGE} turnos (persiste entre combates).`));
       }
     }
-    if (r.shield > 0) hStatus.push(renderStatusBadge('shield', `ESC ${r.shield}`, `Absorve ate ${r.shield} de dano antes da Vida.`));
+    if (r.shield > 0) hStatus.push(renderStatusBadge('shield', `ESC ${r.shield}`, `Absorve ate ${r.shield} de dano antes da Vida. Barreira nao usada perde 50% + 5 ao fim do turno.`));
     if (r.guardDmgReduction > 0) hStatus.push(renderStatusBadge('guard', `GUARDA -${Math.round(r.guardDmgReduction * 100)}%`, `Reduz ${Math.round(r.guardDmgReduction * 100)}% do dano recebido neste turno.`));
     if (r.evadeBonusTurn > 0) hStatus.push(renderStatusBadge('evade', `EVASAO +${Math.round(r.evadeBonusTurn * 100)}%`, `Aumenta sua Esquiva em +${Math.round(r.evadeBonusTurn * 100)}% neste turno.`));
     if (r.combatArmorBonus > 0) hStatus.push(renderStatusBadge('armorBuff', `ARM +${r.combatArmorBonus}`, `Buff de Pocao de Armadura: +${r.combatArmorBonus} DEF ate o fim da luta.`));

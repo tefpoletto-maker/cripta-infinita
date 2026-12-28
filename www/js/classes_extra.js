@@ -961,7 +961,7 @@ export const EXTRA_HERO_CLASSES = [
             skill: {
               id: 'tc_1', name: 'Raio de Giz', mp: 5, type: 'attack_regen', category: 'magic',
               attackType: 'lightning', targetMode: 'single', mult: 1.22, mpGain: 7,
-              desc: 'Magia basica precisa de Raio que ainda devolve 10 MP!',
+              desc: 'Magia basica precisa de Raio que ainda devolve 7 MP!',
             },
           },
           2: { name: 'Mestre das Pedras', summary: 'Passiva: +3 MAG, +3 DEFM e 2x mais chance de achar Pedras de Encantamento!', passiveBonus: { mag: 3, mdef: 3 }, flag: 'peasant_stone_find' },
