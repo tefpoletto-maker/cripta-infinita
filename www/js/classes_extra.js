@@ -964,7 +964,7 @@ export const EXTRA_HERO_CLASSES = [
               desc: 'Magia basica precisa de Raio que ainda devolve 10 MP!',
             },
           },
-          2: { name: 'Encantamento Proprio', summary: 'Passiva: libera Encantar Proprio Equipamento direto no EQP sem precisar da sala!', flag: 'peasant_enchanter' },
+          2: { name: 'Mestre das Pedras', summary: 'Passiva: +3 MAG, +3 DEFM e 2x mais chance de achar Pedras de Encantamento!', passiveBonus: { mag: 3, mdef: 3 }, flag: 'peasant_stone_find' },
           3: {
             name: 'Aula de Quimica', summary: 'Ativa (Veneno, 2 Alvos): mistura quimica que envenena e congela 2 alvos + +25% XP!',
             passiveBonus: { xpPct: 0.25 },
@@ -974,7 +974,7 @@ export const EXTRA_HERO_CLASSES = [
               desc: 'Reacao quimica em ate 2 inimigos aplicando Veneno e Gelo.',
             },
           },
-          4: { name: 'Didatica Arcana', summary: 'Passiva: -2 custo de MP, +22% dano de habilidades e encantamento proprio GRATIS (0 ouro)!', passiveBonus: { mpDiscount: 2, skillDmgPct: 0.22 }, flag: 'peasant_free_enchant' },
+          4: { name: 'Didatica Arcana', summary: 'Passiva: -2 custo de MP, +22% dano de habilidades e +1 slot de encantamento em equipamentos!', passiveBonus: { mpDiscount: 2, skillDmgPct: 0.22 }, flag: 'peasant_extra_enchant' },
           5: {
             name: 'Prova Final ★', summary: 'Estrela (Agua, TODOS, Recarga 2t): magia suprema em TODOS + +24 MP Max!',
             passiveBonus: { maxMp: 24, turnMpRegen: 3 },

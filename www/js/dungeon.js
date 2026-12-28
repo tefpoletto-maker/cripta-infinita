@@ -156,14 +156,13 @@ export function generateFloorMaze(floorNum, extraTreasure = false) {
   const specialTypes = [
     ROOM_TYPES.TREASURE,
     ROOM_TYPES.BLACKSMITH, // Ferreiro dedicado!
-    ROOM_TYPES.ENCHANTER,  // Encantador dedicado!
     ROOM_TYPES.MERCHANT,
   ];
   if (extraTreasure || floorNum >= 5) specialTypes.push(ROOM_TYPES.TREASURE);
   if (!bossParent) specialTypes.push(ROOM_TYPES.REST);
   for (let i = 0; i < eliteCount; i++) specialTypes.push(ROOM_TYPES.ELITE);
 
-  const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.RIDDLE, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];
+  const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];
   const eventSlots = floorNum >= 5 ? 3 : 2;
 
   specialSlots.forEach((room, idx) => {

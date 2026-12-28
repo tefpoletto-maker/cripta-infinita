@@ -36,14 +36,14 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=100';
+} from './data.js?v=103';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=100';
+} from './dungeon.js?v=103';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -286,11 +286,9 @@ function resumeSavedRun() {
     if (currRoom.type === ROOM_TYPES.BOSS && currRoom.cleared) openPortalEvent();
     else if (currRoom.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.BLACKSMITH) triggerBlacksmithEvent(currRoom);
-    else if (currRoom.type === ROOM_TYPES.ENCHANTER) triggerEnchanterEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.REST && !currRoom.cleared) triggerRestEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.TRAP && !currRoom.cleared) triggerTrapEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.TREASURE && !currRoom.cleared) triggerTreasureEvent(currRoom);
-    else if (currRoom.type === ROOM_TYPES.RIDDLE && !currRoom.cleared) triggerRiddleEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.ALTAR && !currRoom.cleared) triggerAltarEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.FOUNTAIN && !currRoom.cleared) triggerFountainEvent(currRoom);
     else {
@@ -1832,7 +1830,7 @@ function openEquipModal() {
     const setObj = item.setId ? ARMOR_SETS[item.setId] : null;
     const icon = getEquipIconKey(item);
     const enchList = getItemEnchants(item);
-    const maxEnch = getMaxEnchants(item);
+    const maxEnch = getMaxEnchants(item) + (r.flags.has('peasant_extra_enchant') ? 1 : 0);
     return `
       <div class="equip-slot-card" style="border-color:${rar.color}">
         <div class="equip-top-row">
@@ -1894,7 +1892,8 @@ function openEquipModal() {
           </div>
         </div>
         <div class="bp-card-acts">
-          <button class="icon-btn bp-drop-btn" data-idx="${idx}">DESCARTAR</button>
+          <button class="icon-btn gold-btn bp-enchant-btn" data-idx="${idx}">ENCANTAR</button>
+          <button class="icon-btn bp-drop-btn" data-idx="${idx}">LIXO</button>
         </div>
       </div>`);
     } else {
@@ -1932,6 +1931,14 @@ function openEquipModal() {
   `;
 
   const modalActs = [];
+  const crysCount = countBackpackKind(r, 'crystal');
+  if (crysCount > 0) {
+    modalActs.push({
+      label: `Aplicar Encantamento (${crysCount} ${crysCount === 1 ? 'pedra' : 'pedras'})`,
+      cls: 'btn-primary',
+      onClick: () => openEnchanterModal(() => openEquipModal(), 0),
+    });
+  }
   const smithCap = r.flags.has('peasant_smith_3') ? 3 : (r.flags.has('peasant_smith_2') ? 2 : (r.flags.has('peasant_smith_1') ? 1 : 0));
   if (smithCap > 0 && r.mode !== 'combat') {
     const disc = smithCap >= 3 ? 0.4 : (smithCap >= 2 ? 0.25 : 0);
@@ -1941,17 +1948,19 @@ function openEquipModal() {
       onClick: () => openBlacksmithModal(() => openEquipModal(), smithCap, disc),
     });
   }
-  if (r.flags.has('peasant_enchanter') && r.mode !== 'combat') {
-    const free = r.flags.has('peasant_free_enchant');
-    modalActs.push({
-      label: `Oficio Professor: Encantar Proprio Item (${free ? 'GRATIS' : '34g'})`,
-      cls: 'btn-primary',
-      onClick: () => openEnchanterModal(() => openEquipModal(), free ? 0 : 34),
-    });
-  }
   modalActs.push({ label: 'Fechar', cls: 'btn-secondary', onClick: closeModal });
 
   openModal(`Equipamentos e Mochila (${r.backpack.length}/${MAX_BACKPACK})`, bodyHtml, modalActs);
+
+  document.querySelectorAll('.bp-enchant-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      const item = r.backpack[idx];
+      if (!item || item.itemKind !== 'crystal') return;
+      sfx.click();
+      openEnchanterModal(() => openEquipModal(), 0, idx);
+    });
+  });
 
   document.querySelectorAll('.bp-equip-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2092,29 +2101,33 @@ function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discou
   });
 }
 
-function openEnchanterModal(afterClose = null, feeOverride = 34) {
+function openEnchanterModal(afterClose = null, feeOverride = 0, crystalIdx = null) {
   const r = state.run;
   const crystals = r.backpack.map((it, idx) => ({ it, idx })).filter((x) => x.it.itemKind === 'crystal');
   const fee = feeOverride;
 
   if (crystals.length === 0) {
     openModal(
-      `Encantador Arcano (Ouro: ${r.gold}g)`,
+      'Aplicar Encantamento',
       '<p>Sem <strong>Pedras de Encantamento</strong> na mochila.</p>',
       [{ label: 'Voltar', cls: 'btn-secondary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
     );
     return;
   }
 
-  const c = crystals[0];
+  const c = (crystalIdx !== null && r.backpack[crystalIdx] && r.backpack[crystalIdx].itemKind === 'crystal')
+    ? { it: r.backpack[crystalIdx], idx: crystalIdx }
+    : crystals[0];
+  const extraSlot = r.flags.has('peasant_extra_enchant') ? 1 : 0;
   const slotBtns = EQUIP_SLOTS.map((slot) => {
     const item = r.equipment[slot.id];
     if (!item) return null;
     const enchList = getItemEnchants(item);
-    const maxSlots = getMaxEnchants(item);
+    const maxSlots = getMaxEnchants(item) + extraSlot;
     const isFull = enchList.length >= maxSlots;
     const hasSame = enchList.some((e) => e.tag === c.it.tag);
-    const statusTxt = isFull ? `CHEIO ${enchList.length}/${maxSlots}` : (hasSame ? 'JA POSSUI' : `${enchList.length}/${maxSlots} | ${fee}g`);
+    const costTag = fee > 0 ? ` | ${fee}g` : '';
+    const statusTxt = isFull ? `CHEIO ${enchList.length}/${maxSlots}` : (hasSame ? 'JA POSSUI' : `${enchList.length}/${maxSlots}${costTag}`);
     return {
       label: `${slot.label}: ${item.name} (${statusTxt})`,
       cls: isFull || hasSame ? 'btn-secondary' : 'btn-primary',
@@ -2140,15 +2153,20 @@ function openEnchanterModal(afterClose = null, feeOverride = 34) {
         vfx.spawnEffect('summon', hPt.x, hPt.y, hPt.x, hPt.y);
         updateGameUI();
         setLog(`${item.name} recebeu [${c.it.tag}] (${item.enchants.length}/${maxSlots})!${typeNote}`);
-        openEnchanterModal(afterClose, feeOverride);
+        if (r.backpack.some((x) => x && x.itemKind === 'crystal')) {
+          openEnchanterModal(afterClose, feeOverride, null);
+        } else {
+          closeModal();
+          if (afterClose) afterClose();
+        }
       },
     };
   }).filter(Boolean);
 
-  slotBtns.push({ label: 'Fechar', cls: 'btn-secondary', onClick: () => { closeModal(); if (afterClose) afterClose(); } });
+  slotBtns.push({ label: 'Voltar', cls: 'btn-secondary', onClick: () => { closeModal(); if (afterClose) afterClose(); } });
 
   openModal(
-    `Encantador Arcano (Ouro: ${r.gold}g)`,
+    'Aplicar Encantamento',
     `<div class="bp-row" style="border-color:#c77dff">
        <div class="bp-info">
          ${itemIconImg(c.it.icon)}
@@ -2158,7 +2176,7 @@ function openEnchanterModal(afterClose = null, feeOverride = 34) {
          </div>
        </div>
      </div>
-     <p>Escolha um equipamento (taxa: ${fee}g):</p>`,
+     <p>Escolha o equipamento para encantar${fee > 0 ? ` (taxa: ${fee}g)` : ''}:</p>`,
     slotBtns
   );
 }
@@ -2383,7 +2401,6 @@ function enterRoom(room, { isTeleport = false } = {}) {
     r.entitySprite = room.type === ROOM_TYPES.BOSS ? 'portal' : (room.isBossAntechamber ? 'campfire' : null);
     if (room.type === ROOM_TYPES.BOSS) openPortalEvent();
     else if (room.type === ROOM_TYPES.BLACKSMITH) triggerBlacksmithEvent(room);
-    else if (room.type === ROOM_TYPES.ENCHANTER) triggerEnchanterEvent(room);
     else if (room.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(room);
     else if (room.isBossAntechamber) {
       const dirNames = { N: 'Norte (▲)', S: 'Sul (▼)', E: 'Leste (▶)', W: 'Oeste (◀)' };
@@ -2403,10 +2420,10 @@ function enterRoom(room, { isTeleport = false } = {}) {
     case ROOM_TYPES.ELITE: startCombat(room, 'elite'); break;
     case ROOM_TYPES.BOSS: startCombat(room, 'boss'); break;
     case ROOM_TYPES.BLACKSMITH: triggerBlacksmithEvent(room); break;
-    case ROOM_TYPES.ENCHANTER: triggerEnchanterEvent(room); break;
+    case ROOM_TYPES.ENCHANTER: room.cleared = true; setLog('Sala vazia.'); updateGameUI(); break;
     case ROOM_TYPES.TRAP: triggerTrapEvent(room); break;
     case ROOM_TYPES.TREASURE: triggerTreasureEvent(room); break;
-    case ROOM_TYPES.RIDDLE: triggerRiddleEvent(room); break;
+    case ROOM_TYPES.RIDDLE: room.cleared = true; setLog('Sala vazia.'); updateGameUI(); break;
     case ROOM_TYPES.REST: triggerRestEvent(room); break;
     case ROOM_TYPES.ALTAR: triggerAltarEvent(room); break;
     case ROOM_TYPES.MERCHANT: triggerMerchantEvent(room); break;
@@ -4439,14 +4456,15 @@ function winCombat() {
   let extraItem = null;
   let extraNote = '';
   const dropBonus = (r.floorMod && r.floorMod.dropBonus) || 0;
+  const stoneMult = r.flags.has('peasant_stone_find') ? 2 : 1;
   if (wasElite) {
     droppedEquip = generateEquipment(r.floor, 1, null, r.cls.id);
-    if (Math.random() < 0.15 + dropBonus * 0.5) extraItem = rollRandomCrystal();
+    if (Math.random() < (0.15 + dropBonus * 0.5) * stoneMult) extraItem = rollRandomCrystal();
     else if (Math.random() < 0.22 + dropBonus) extraItem = rollRandomConsumable(r.floor, true);
   } else {
     const lootRoll = Math.random();
     if (lootRoll < 0.14 + dropBonus * 0.5) droppedEquip = generateEquipment(r.floor, 0, null, r.cls.id);
-    else if (lootRoll < 0.16 + dropBonus * 0.6) extraItem = rollRandomCrystal();
+    else if (lootRoll < 0.14 + dropBonus * 0.5 + (0.02 + dropBonus * 0.1) * stoneMult) extraItem = rollRandomCrystal();
     else if (lootRoll < 0.28 + dropBonus) extraItem = rollRandomConsumable(r.floor, false);
   }
 
@@ -4813,7 +4831,7 @@ function triggerTreasureEvent(room) {
         vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.treasure();
         let extra = '';
         let pendingExtra = null;
-        const stoneChance = r.flags.has('peasant_chest_stone') ? 0.36 : 0.12;
+        const stoneChance = (r.flags.has('peasant_chest_stone') ? 0.36 : 0.12) * (r.flags.has('peasant_stone_find') ? 2 : 1);
         if (Math.random() < stoneChance) {
           const c = rollRandomCrystal();
           if (addToBackpack(r, c)) extra = ` + RARO: ${c.name}!`;
