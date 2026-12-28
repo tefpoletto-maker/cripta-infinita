@@ -4786,6 +4786,18 @@ function triggerMerchantEvent(room) {
   updateGameUI();
 }
 
+const CLASS_TRAP_ODDS = {
+  artificer: { disarm: 0.85, jumpBase: 0.36, bracePct: 0.45 },
+  rogue:     { disarm: 0.82, jumpBase: 0.50, bracePct: 0.55 },
+  ranger:    { disarm: 0.76, jumpBase: 0.48, bracePct: 0.52 },
+  mage:      { disarm: 0.62, jumpBase: 0.32, bracePct: 0.55 },
+  druid:     { disarm: 0.58, jumpBase: 0.40, bracePct: 0.46 },
+  bruxo:     { disarm: 0.54, jumpBase: 0.34, bracePct: 0.54 },
+  cleric:    { disarm: 0.50, jumpBase: 0.30, bracePct: 0.42 },
+  warrior:   { disarm: 0.44, jumpBase: 0.32, bracePct: 0.36 },
+  peasant:   { disarm: 0.38, jumpBase: 0.34, bracePct: 0.52 },
+};
+
 function triggerTrapEvent(room) {
   const r = state.run;
   const eff = getEffectiveStats(r);
@@ -4793,26 +4805,65 @@ function triggerTrapEvent(room) {
   const dmg = Math.round(16 + r.floor * 6);
   const hPt = getHeroPoint();
   const isLocksmith = r.flags.has('peasant_trap_immune');
-  const disarmPct = isLocksmith ? 100 : 60;
-  const jumpPct = isLocksmith ? 100 : Math.min(95, Math.round((0.4 + eff.dodge) * 100));
+  const odds = CLASS_TRAP_ODDS[r.cls.id] || { disarm: 0.55, jumpBase: 0.35, bracePct: 0.48 };
+  const disarmChance = isLocksmith ? 1.0 : odds.disarm;
+  const jumpChance = isLocksmith ? 1.0 : Math.min(0.95, odds.jumpBase + eff.dodge);
+  const disarmPct = Math.round(disarmChance * 100);
+  const jumpPct = Math.round(jumpChance * 100);
+  const braceDmg = Math.round(dmg * odds.bracePct);
   setEventUI('trap', `Armadilha: ${trap.name}`, trap.desc, [
     {
       label: `Desarmar com cuidado (${disarmPct}% sucesso)`, cls: 'btn-primary',
       onClick: () => {
-        if (isLocksmith || Math.random() < 0.6) { vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.equip(); finishEvent(room, 'Armadilha desarmada! +24 XP.'); gainXp(24); }
-        else { r.hp = Math.max(0, r.hp - dmg); playHeroAnim('hurt', 22); vfx.spawnEffect('trap_spikes', hPt.x, hPt.y, hPt.x, hPt.y); vfx.addTrauma(0.5); sfx.trapSpring(); addFloaterAt(`-${dmg}`, '#e33b4f', hPt.x, hPt.y, true); if (r.hp <= 0) return handleHeroDeath(); finishEvent(room, `Falha! Sofreu ${dmg} de dano.`); }
+        if (Math.random() < disarmChance) {
+          vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y);
+          sfx.equip();
+          finishEvent(room, 'Armadilha desarmada em seguranca!');
+        } else {
+          r.hp = Math.max(0, r.hp - dmg);
+          playHeroAnim('hurt', 22);
+          vfx.spawnEffect('trap_spikes', hPt.x, hPt.y, hPt.x, hPt.y);
+          vfx.addTrauma(0.5);
+          sfx.trapSpring();
+          addFloaterAt(`-${dmg}`, '#e33b4f', hPt.x, hPt.y, true);
+          if (r.hp <= 0) return handleHeroDeath();
+          finishEvent(room, `Falha! Sofreu ${dmg} de dano.`);
+        }
       },
     },
     {
       label: `Saltar rapido (${jumpPct}% chance)`, cls: 'btn-secondary',
       onClick: () => {
-        if (isLocksmith || Math.random() < 0.4 + eff.dodge) { r.gold += 16; playHeroAnim('dodge', 22); vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y); sfx.dodge(); addFloaterAt('+16 OURO', '#f7d547', hPt.x, hPt.y); finishEvent(room, 'Salto agil! +16 Ouro.'); }
-        else { const half = Math.round(dmg * 0.75); r.hp = Math.max(0, r.hp - half); playHeroAnim('hurt', 20); vfx.spawnEffect('trap_spikes', hPt.x, hPt.y, hPt.x, hPt.y); vfx.addTrauma(0.4); sfx.trapSpring(); addFloaterAt(`-${half}`, '#e33b4f', hPt.x, hPt.y); if (r.hp <= 0) return handleHeroDeath(); finishEvent(room, `Levou ${half} de dano.`); }
+        if (Math.random() < jumpChance) {
+          r.gold += 10;
+          playHeroAnim('dodge', 22);
+          vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y);
+          sfx.dodge();
+          addFloaterAt('+10 OURO', '#f7d547', hPt.x, hPt.y);
+          finishEvent(room, 'Salto agil! Escapou ileso (+10 Ouro).');
+        } else {
+          const half = Math.round(dmg * 0.75);
+          r.hp = Math.max(0, r.hp - half);
+          playHeroAnim('hurt', 20);
+          vfx.spawnEffect('trap_spikes', hPt.x, hPt.y, hPt.x, hPt.y);
+          vfx.addTrauma(0.4);
+          sfx.trapSpring();
+          addFloaterAt(`-${half}`, '#e33b4f', hPt.x, hPt.y);
+          if (r.hp <= 0) return handleHeroDeath();
+          finishEvent(room, `Levou ${half} de dano.`);
+        }
       },
     },
     {
-      label: `Segurar impacto (-${Math.round(dmg * 0.48)} HP)`, cls: 'btn-gold',
-      onClick: () => { const red = Math.round(dmg * 0.48); r.hp = Math.max(1, r.hp - red); playHeroAnim('hurt', 16); vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y); sfx.shield(); addFloaterAt(`-${red}`, '#f08c2e', hPt.x, hPt.y); finishEvent(room, `Dano reduzido para ${red} HP.`); },
+      label: `Segurar impacto (-${braceDmg} HP)`, cls: 'btn-gold',
+      onClick: () => {
+        r.hp = Math.max(1, r.hp - braceDmg);
+        playHeroAnim('hurt', 16);
+        vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+        sfx.shield();
+        addFloaterAt(`-${braceDmg}`, '#f08c2e', hPt.x, hPt.y);
+        finishEvent(room, `Dano reduzido para ${braceDmg} HP.`);
+      },
     },
   ]);
 }
