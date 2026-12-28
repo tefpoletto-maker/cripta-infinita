@@ -875,7 +875,7 @@ export function getMaxEnchants(item) {
   return r ? r.maxEnchants : 1;
 }
 
-// 7 Conjuntos de Armadura (Capacete + Armadura definem os tipos defensivos do jogador!)
+// 10 Conjuntos de Armadura (7 elementais/ocultos + 3 neutros; Capacete + Armadura definem tipos defensivos!)
 export const ARMOR_SETS = {
   gargoyle: {
     id: 'gargoyle', name: 'Gargula', elementType: 'earth', color: '#deb887',
@@ -918,6 +918,24 @@ export const ARMOR_SETS = {
     pieces: { helmet: 'Cranio Coroado', armor: 'Costelas de Osso', accessory: 'Colar Necrotico' },
     bonus2: '+10% Critico e +8% Esquiva',
     bonus3: 'Pacto Osseo (revive 1x por andar com 30% de Vida)',
+  },
+  gladiator: {
+    id: 'gladiator', name: 'Gladiador', elementType: 'neutral', color: '#d9b589',
+    pieces: { helmet: 'Elmo de Gladiador', armor: 'Couraca de Arena', accessory: 'Colar do Campeao' },
+    bonus2: '+4 ATQ Fisico e +10% Critico',
+    bonus3: 'Furia da Arena (+25% Penetracao de Armadura e +12% Roubo de Vida)',
+  },
+  sentinel: {
+    id: 'sentinel', name: 'Sentinela', elementType: 'neutral', color: '#b8c4d8',
+    pieces: { helmet: 'Elmo de Aco Real', armor: 'Armadura de Placas', accessory: 'Medalhao da Guarda' },
+    bonus2: '+4 DEF, +4 DEFM e +18 HP Max',
+    bonus3: 'Baluarte Inabalavel (+22 Barreira inicial e -14% dano recebido)',
+  },
+  wanderer: {
+    id: 'wanderer', name: 'Andarilho', elementType: 'neutral', color: '#c9b79c',
+    pieces: { helmet: 'Capuz do Andarilho', armor: 'Manto do Andarilho', accessory: 'Amuleto da Estrada' },
+    bonus2: '+10% Esquiva, +15% Efeito de Pocoes e +14 MP Max',
+    bonus3: 'Instinto de Sobrevivencia (+25% preservar pocao, cura 10% HP ao vencer e +4 MP/turno)',
   },
 };
 
@@ -1019,7 +1037,7 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
   const stats = {};
 
   const isMagicSet = setId === 'arcane' || setId === 'seraph' || setId === 'phoenix';
-  const isPhysSet = setId === 'gargoyle' || setId === 'skeleton';
+  const isPhysSet = setId === 'gargoyle' || setId === 'skeleton' || setId === 'gladiator';
   if (slot === 'helmet') {
     stats.def = Math.max(1, Math.round((isPhysSet ? 1.8 : (isMagicSet ? 1.0 : 1.4)) * power));
     stats.mdef = Math.max(1, Math.round((isMagicSet ? 1.8 : (isPhysSet ? 1.0 : 1.4)) * power));
@@ -1032,12 +1050,13 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
   } else {
     stats.crit = Number(Math.min(0.16, 0.03 + 0.02 * power).toFixed(2));
     stats.dodge = Number(Math.min(0.16, 0.03 + 0.02 * power).toFixed(2));
-    if (setId === 'arcane' || setId === 'glacier') stats.maxMp = Math.round(10 * power);
-    if (setId === 'gargoyle') stats.startShield = Math.round(6 * power);
+    if (setId === 'arcane' || setId === 'glacier' || setId === 'wanderer') stats.maxMp = Math.round(10 * power);
+    if (setId === 'gargoyle' || setId === 'sentinel') stats.startShield = Math.round(6 * power);
     if (setId === 'phoenix' || setId === 'seraph') stats.maxHp = Math.round(8 * power);
+    if (setId === 'gladiator') stats.atk = Math.max(1, Math.round(1.2 * power));
   }
 
-  const hasArmorType = (slot === 'helmet' || slot === 'armor') && Math.random() < typedChance;
+  const hasArmorType = (slot === 'helmet' || slot === 'armor') && setObj.elementType !== 'neutral' && Math.random() < typedChance;
 
   return {
     id: `eq_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
@@ -1077,9 +1096,13 @@ export function formatEquipStats(stats) {
 
 export const ENCHANT_CRYSTALS = [
   { id: 'crys_fury', name: 'Pedra da Furia', kind: 'offensive', icon: 'crystal_red', desc: '+3 ATQ Fisico e +3 MAG.', bonus: { atk: 3, mag: 3 }, tag: 'Furia', effect: null, sell: 32 },
+  { id: 'crys_might', name: 'Pedra da Forca', kind: 'offensive', icon: 'crystal_red', desc: '+5 ATQ Fisico.', bonus: { atk: 5 }, tag: 'Forca', effect: null, sell: 34 },
+  { id: 'crys_wisdom', name: 'Pedra da Sabedoria', kind: 'offensive', icon: 'crystal_arcane', desc: '+5 MAG (Ataque Magico).', bonus: { mag: 5 }, tag: 'Sabedoria', effect: null, sell: 34 },
   { id: 'crys_blood', name: 'Pedra Sanguinaria', kind: 'offensive', icon: 'crystal_red', desc: '+6% Critico e aplica Sangramento.', bonus: { crit: 0.06 }, tag: 'Sanguinario', effect: 'bleed', sell: 36 },
   { id: 'crys_arcane', name: 'Pedra Arcana', kind: 'offensive', icon: 'crystal_arcane', desc: '+14 MP Max, +2 MAG e +12% dano em habilidades.', bonus: { maxMp: 14, mag: 2, skillDmgPct: 0.12 }, tag: 'Arcano', effect: null, sell: 36 },
   { id: 'crys_wall', name: 'Pedra da Muralha', kind: 'defensive', icon: 'crystal_blue', desc: '+3 DEF, +3 DEFM e +10 Barreira inicial.', bonus: { def: 3, mdef: 3, startShield: 10 }, tag: 'Muralha', effect: null, sell: 32 },
+  { id: 'crys_iron', name: 'Pedra de Ferro', kind: 'defensive', icon: 'crystal_blue', desc: '+5 DEF Fisica.', bonus: { def: 5 }, tag: 'Ferro', effect: null, sell: 34 },
+  { id: 'crys_ward', name: 'Pedra do Aegis', kind: 'defensive', icon: 'crystal_blue', desc: '+5 DEFM (Defesa Magica).', bonus: { mdef: 5 }, tag: 'Aegis', effect: null, sell: 34 },
   { id: 'crys_vital', name: 'Pedra Vital', kind: 'defensive', icon: 'crystal_blue', desc: '+22 HP Maximo e -6% dano recebido.', bonus: { maxHp: 22, dmgReduction: 0.06 }, tag: 'Vital', effect: null, sell: 36 },
   { id: 'crys_ghost', name: 'Pedra Espectral', kind: 'defensive', icon: 'crystal_arcane', desc: '+8% Esquiva.', bonus: { dodge: 0.08 }, tag: 'Espectral', effect: null, sell: 32 },
   { id: 'crys_vamp', name: 'Pedra da Graca', kind: 'defensive', icon: 'crystal_blue', desc: '+7% Roubo de Vida, +2 DEF e +2 DEFM.', bonus: { lifesteal: 0.07, def: 2, mdef: 2 }, tag: 'Vampirico', effect: null, sell: 38 },
@@ -1110,10 +1133,10 @@ export function getEquipIconKey(item) {
     return 'item_sword';
   }
   if (item.slot === 'helmet') {
-    return (item.setId === 'shadow' || item.setId === 'arcane') ? 'item_hood' : 'item_helm';
+    return (item.setId === 'shadow' || item.setId === 'arcane' || item.setId === 'wanderer') ? 'item_hood' : 'item_helm';
   }
   if (item.slot === 'armor') {
-    return (item.setId === 'arcane' || item.setId === 'phoenix' || item.setId === 'shadow') ? 'item_robe' : 'item_armor';
+    return (item.setId === 'arcane' || item.setId === 'phoenix' || item.setId === 'shadow' || item.setId === 'wanderer') ? 'item_robe' : 'item_armor';
   }
   return item.setId === 'skeleton' ? 'item_skull_neck' : 'item_amulet';
 }

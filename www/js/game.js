@@ -36,7 +36,7 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=105';
+} from './data.js?v=109';
 import {
   ROOM_TYPES,
   ROOM_META,
@@ -705,6 +705,7 @@ function getEffectiveStats(r) {
     startShield: 0, lifesteal: 0, revealAdjacent: 0, turnMpRegen: 0,
     skillDmgPct: 0, postCombatHealPct: 0, dmgReduction: 0, reflectPct: 0,
     mpDiscount: 0, startIllusions: 0, armorPierce: 0, healPower: 0,
+    potionPower: 0, potionSaveChance: 0,
     skeletonRevive: false, phoenixBurn: false, glacierChill: false, seraphPurify: false,
     weaponEffect: null, weaponType: 'neutral', enchantEffects: new Set(),
   };
@@ -758,6 +759,15 @@ function getEffectiveStats(r) {
   if ((sets.arcane || 0) >= 2) { eq.maxMp += 22; eq.turnMpRegen += 5; eq.mdef += 2; }
   if ((sets.arcane || 0) >= 3) { eq.mpDiscount += 2; eq.skillDmgPct += 0.2; }
 
+  if ((sets.gladiator || 0) >= 2) { eq.atk += 4; eq.crit += 0.10; }
+  if ((sets.gladiator || 0) >= 3) { eq.armorPierce += 0.25; eq.lifesteal += 0.12; }
+
+  if ((sets.sentinel || 0) >= 2) { eq.def += 4; eq.mdef += 4; eq.maxHp += 18; }
+  if ((sets.sentinel || 0) >= 3) { eq.startShield += 22; eq.dmgReduction += 0.14; }
+
+  if ((sets.wanderer || 0) >= 2) { eq.dodge += 0.10; eq.potionPower += 0.15; eq.maxMp += 14; }
+  if ((sets.wanderer || 0) >= 3) { eq.potionSaveChance += 0.25; eq.postCombatHealPct += 0.10; eq.turnMpRegen += 4; }
+
   const maxHp = r.baseMaxHp + eq.maxHp;
   const maxMp = r.baseMaxMp + eq.maxMp;
   const baseMagVal = r.baseMag ?? r.baseAtk;
@@ -784,8 +794,8 @@ function getEffectiveStats(r) {
     mpDiscount: (r.passives.mpDiscount || 0) + eq.mpDiscount,
     startIllusions: (r.passives.startIllusions || 0) + eq.startIllusions,
     healPower: (r.passives.healPower || 0) + eq.healPower,
-    potionPower: r.passives.potionPower || 0,
-    potionSaveChance: Math.min(0.60, r.passives.potionSaveChance || 0),
+    potionPower: (r.passives.potionPower || 0) + eq.potionPower,
+    potionSaveChance: Math.min(0.60, (r.passives.potionSaveChance || 0) + eq.potionSaveChance),
     revealAdjacent: (r.bonus.revealAdjacent || 0) + eq.revealAdjacent + (r.flags.has('peasant_map_vision') ? 1 : 0),
     postCombatHealPct: eq.postCombatHealPct,
     reflectPct: eq.reflectPct,
