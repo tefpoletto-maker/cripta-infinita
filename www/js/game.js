@@ -4,11 +4,12 @@ import { VfxEngine } from './vfx.js?v=100';
 import {
   preloadAllSprites,
   getSpriteCanvas,
+  getPortraitCanvas,
   drawExploreScene,
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=100';
+} from './sprites.js?v=101';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -5416,7 +5417,7 @@ function updateGameUI() {
   const pCtx = $('hud-portrait').getContext('2d');
   pCtx.imageSmoothingEnabled = false;
   pCtx.clearRect(0, 0, 64, 64);
-  pCtx.drawImage(getSpriteCanvas(activeHeroSprite), 0, 0);
+  pCtx.drawImage(getPortraitCanvas(activeHeroSprite), 0, 0);
 
   $('hud-class').textContent = getHeroDisplayName();
   const branchTag = r.cls.isPeasant
@@ -6300,6 +6301,16 @@ document.querySelectorAll('[data-open-settings]').forEach((btn) => {
 if ($('btn-sound-menu')) $('btn-sound-menu').addEventListener('click', () => { sfx.toggle(); renderMenu(); });
 if ($('btn-sound-game')) $('btn-sound-game').addEventListener('click', () => { sfx.toggle(); updateGameUI(); });
 $('btn-open-tree').addEventListener('click', () => { sfx.click(); openTreeModal(); });
+if ($('hud-portrait-box')) {
+  $('hud-portrait-box').addEventListener('click', () => { sfx.click(); openTreeModal(); });
+  $('hud-portrait-box').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      sfx.click();
+      openTreeModal();
+    }
+  });
+}
 $('btn-open-equip').addEventListener('click', () => { sfx.click(); openEquipModal(); });
 $('btn-open-types').addEventListener('click', () => { sfx.click(); openTypeChartModal(); });
 $('btn-bag').addEventListener('click', () => { sfx.click(); openEquipModal(); });

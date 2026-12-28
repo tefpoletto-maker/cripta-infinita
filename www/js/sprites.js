@@ -29,7 +29,17 @@ const SPRITE_KEYS = [
 
 const BIOME_KEYS = ['biome_stone', 'biome_desert', 'biome_jungle', 'biome_lava'];
 
+const PORTRAIT_KEYS = [
+  'warrior', 'mage', 'rogue',
+  'warlock_base', 'ranger', 'druid', 'cleric', 'artificer', 'peasant', 'beast_form',
+  'paladin', 'mercenary', 'archmage', 'evoker', 'assassin', 'trickster',
+  'necromancer', 'warlock', 'hunter', 'warden', 'shaman', 'spirit_guardian', 'priest', 'inquisitor',
+  'alchemist', 'mechanic',
+];
+
 const rawImages = new Map();
+const portraitImages = new Map();
+const portraitCache = new Map();
 const biomeImages = new Map();
 const variantCache = new Map();
 const whiteCache = new Map();
@@ -45,14 +55,32 @@ function loadImage(src) {
 
 export async function preloadAllSprites() {
   const spTasks = SPRITE_KEYS.map(async (k) => {
-    const img = await loadImage(`assets/sprites/${k}.png?v=100`);
+    const img = await loadImage(`assets/sprites/${k}.png?v=101`);
     if (img) rawImages.set(k, img);
+  });
+  const ptTasks = PORTRAIT_KEYS.map(async (k) => {
+    const img = await loadImage(`assets/portraits/${k}.png?v=101`);
+    if (img) portraitImages.set(k, img);
   });
   const bmTasks = BIOME_KEYS.map(async (k) => {
     const img = await loadImage(`assets/biomes/${k}.png`);
     if (img) biomeImages.set(k, img);
   });
-  await Promise.all([...spTasks, ...bmTasks]);
+  await Promise.all([...spTasks, ...ptTasks, ...bmTasks]);
+}
+
+export function getPortraitCanvas(key) {
+  if (portraitCache.has(key)) return portraitCache.get(key);
+  const img = portraitImages.get(key);
+  if (!img) return getSpriteCanvas(key);
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0, 64, 64);
+  portraitCache.set(key, c);
+  return c;
 }
 
 function makeFallback64() {

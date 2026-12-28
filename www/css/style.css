@@ -398,8 +398,15 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.14s, box-shadow 0.14s, transform 0.1s;
 }
-.portrait-box canvas { width: 54px; height: 54px; image-rendering: pixelated; }
+.portrait-box:hover {
+  border-color: #fff2a8;
+  box-shadow: 0 0 10px rgba(247, 213, 71, 0.55);
+}
+.portrait-box:active { transform: translateY(1px); }
+.portrait-box canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
 .lvl-pill {
   position: absolute;
   bottom: -4px;

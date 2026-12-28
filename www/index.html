@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css?v=100">
+  <link rel="stylesheet" href="css/style.css?v=101">
 </head>
 <body>
   <div id="app" class="phone-shell">
@@ -64,7 +64,7 @@
     <!-- TELA DO JOGO (HUD ELABORADO + PALCO + PAINEL DINAMICO) -->
     <section id="screen-game" class="screen">
       <header class="rpg-hud">
-        <div class="portrait-box">
+        <div id="hud-portrait-box" class="portrait-box" role="button" tabindex="0" title="Abrir Arvore de Habilidades" aria-label="Abrir Arvore de Habilidades">
           <canvas id="hud-portrait" width="64" height="64"></canvas>
           <span id="hud-lvl" class="lvl-pill">Nv.0</span>
         </div>
@@ -213,6 +213,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js?v=100"></script>
+  <script type="module" src="js/game.js?v=101"></script>
 </body>
 </html>
