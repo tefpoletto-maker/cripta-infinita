@@ -956,7 +956,7 @@ function renderMenu() {
         const chip = document.createElement('span');
         chip.className = 'relic-chip';
         const lbl = (rel.maxLvl || 1) > 1 ? `${rel.name} Nv.${lvl}` : rel.name;
-        chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=107" alt=""><span>${lbl}</span>`;
+        chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=108" alt=""><span>${lbl}</span>`;
         eq.appendChild(chip);
       }
     });
@@ -998,7 +998,7 @@ function renderForge() {
     card.className = `relic-card ${equipped ? 'equipped' : ''}`;
     card.innerHTML = `
       <div class="relic-card-main">
-        <img class="relic-icon" src="assets/relics/${rel.id}.png?v=107" alt="${rel.name}">
+        <img class="relic-icon" src="assets/relics/${rel.id}.png?v=108" alt="${rel.name}">
         <div class="relic-card-text">
           <h4>${rel.name}${owned && maxLvl > 1 ? ` (Nv.${lvl}/${maxLvl})` : ''} ${equipped ? '[EQUIPADA]' : ''}</h4>
           <p>${rel.desc}</p>
