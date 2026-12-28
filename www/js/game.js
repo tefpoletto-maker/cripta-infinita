@@ -9,7 +9,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=101';
+} from './sprites.js?v=102';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,

@@ -59,7 +59,7 @@ export async function preloadAllSprites() {
     if (img) rawImages.set(k, img);
   });
   const ptTasks = PORTRAIT_KEYS.map(async (k) => {
-    const img = await loadImage(`assets/portraits/${k}.png?v=101`);
+    const img = await loadImage(`assets/portraits/${k}.png?v=102`);
     if (img) portraitImages.set(k, img);
   });
   const bmTasks = BIOME_KEYS.map(async (k) => {
