@@ -43,17 +43,29 @@ const DIRS = [
   { key: 'W', dx: -1, dy: 0, opp: 'E' },
 ];
 
-export function generateFloorMaze(floorNum, extraTreasure = false) {
-  // Mapas progressivamente maiores conforme o andar sobe (5x5 -> 6x6 -> 7x7 -> 8x8!)
-  const size = floorNum <= 2 ? 5 : (floorNum <= 4 ? 6 : (floorNum <= 6 ? 7 : 8));
-  const baseRooms = floorNum === 1 ? 11
-    : (floorNum === 2 ? 14
-      : (floorNum === 3 ? 18
-        : (floorNum === 4 ? 21
-          : (floorNum === 5 ? 25
-            : Math.min(40, 25 + (floorNum - 5) * 3)))));
-  const rngVar = Math.floor(Math.random() * 3) - 1; // -1, 0 ou +1 sala (fator RNG)
-  const targetRooms = Math.max(10, Math.min(size * size - 3, baseRooms + rngVar));
+export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode = false) {
+  const isInfinite = Boolean(infiniteMode || floorNum > 30);
+  // Mantem o numero inicial nos primeiros andares (11, 13, 15, 17, 18) e reduz o teto nos andares altos ate ~26 salas (max 27 em 7x7)!
+  const size = isInfinite
+    ? 7
+    : (floorNum <= 2 ? 5 : (floorNum <= 8 ? 6 : 7));
+  let baseRooms;
+  if (isInfinite) {
+    baseRooms = 20 + Math.floor(Math.random() * 9); // 20 a 28 salas livremente randomizadas no Modo Infinito
+  } else if (floorNum === 1) baseRooms = 11;
+  else if (floorNum === 2) baseRooms = 13;
+  else if (floorNum === 3) baseRooms = 15;
+  else if (floorNum === 4) baseRooms = 17;
+  else if (floorNum === 5) baseRooms = 18;
+  else if (floorNum <= 10) baseRooms = 19 + Math.floor((floorNum - 6) * 0.4); // 19 a 20 salas (Ato 2)
+  else if (floorNum <= 15) baseRooms = 21 + Math.floor((floorNum - 11) * 0.35); // 21 a 22 salas (Ato 3)
+  else if (floorNum <= 20) baseRooms = 22 + Math.floor((floorNum - 16) * 0.35); // 22 a 23 salas (Ato 4)
+  else if (floorNum <= 25) baseRooms = 24 + Math.floor((floorNum - 21) * 0.35); // 24 a 25 salas (Ato 5)
+  else baseRooms = 26; // Teto enxuto de 25 a 27 salas no Ato 6 (Andares 26 a 30)
+
+  const rngVar = isInfinite ? 0 : (Math.floor(Math.random() * 3) - 1); // -1, 0 ou +1 sala
+  const maxCap = isInfinite ? 28 : 27;
+  const targetRooms = Math.max(10, Math.min(maxCap, size * size - 4, baseRooms + rngVar));
   const rooms = new Map();
 
   const keyOf = (x, y) => `${x},${y}`;
@@ -158,22 +170,40 @@ export function generateFloorMaze(floorNum, extraTreasure = false) {
   const specialSlots = [...deadEnds, ...corridors.sort(() => Math.random() - 0.5)]
     .filter((r) => (!bossParent || r.key !== bossParent.key) && (!reservedCombat || r.key !== reservedCombat.key));
 
-  // Andar 1 tem 5% de chance rara de gerar 1 Elite! Andares seguintes crescem de 1 ate 4 Elites.
-  const eliteCount = floorNum === 1 ? (Math.random() < 0.05 ? 1 : 0) : (floorNum === 2 ? 1 : (floorNum <= 4 ? 2 : (floorNum <= 6 ? 3 : 4)));
+  // Distribuicao semiscriptada calibrada para o teto enxuto de ate 27 salas (mantem corredores de combate equilibrados!)
+  let eliteCount;
+  if (isInfinite) {
+    eliteCount = 2 + Math.floor(Math.random() * 3); // 2 a 4 Elites aleatorios no Modo Infinito
+  } else if (floorNum === 1) eliteCount = Math.random() < 0.05 ? 1 : 0;
+  else if (floorNum === 2) eliteCount = 1;
+  else if (floorNum <= 12) eliteCount = 2;
+  else eliteCount = 3;
+
   const specialTypes = [
     ROOM_TYPES.TREASURE,
     ROOM_TYPES.BLACKSMITH, // Ferreiro dedicado!
     ROOM_TYPES.MERCHANT,
   ];
-  if (extraTreasure || floorNum >= 5) specialTypes.push(ROOM_TYPES.TREASURE);
+  if (extraTreasure || (isInfinite ? Math.random() < 0.75 : floorNum >= 5)) specialTypes.push(ROOM_TYPES.TREASURE);
   if (!bossParent) specialTypes.push(ROOM_TYPES.REST);
-  // Salas Distorcidas em andares altos (Andar 6+): abrigam criaturas raras/anomalia e desbloqueiam Chefes Secretos!
-  const hasDistortion = floorNum >= 6 && Math.random() < (floorNum >= 12 ? 0.65 : 0.42);
+
+  // Salas Distorcidas (Andares 6+): 1a fenda garantida no Andar 7 e garantida nos Andares 28 e 29
+  let hasDistortion = false;
+  if (isInfinite) {
+    hasDistortion = Math.random() < 0.75;
+  } else if (floorNum === 7 || floorNum === 28 || floorNum === 29) {
+    hasDistortion = true;
+  } else if (floorNum >= 6) {
+    const distChance = floorNum <= 10 ? 0.38 : (floorNum <= 15 ? 0.55 : (floorNum <= 22 ? 0.65 : 0.80));
+    hasDistortion = Math.random() < distChance;
+  }
   if (hasDistortion) specialTypes.push(ROOM_TYPES.DISTORTION);
   for (let i = 0; i < eliteCount; i++) specialTypes.push(ROOM_TYPES.ELITE);
 
   const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];
-  const eventSlots = floorNum >= 5 ? 3 : 2;
+  const eventSlots = isInfinite
+    ? (2 + Math.floor(Math.random() * 2))
+    : (floorNum >= 10 ? 3 : 2);
 
   specialSlots.forEach((room, idx) => {
     if (idx < specialTypes.length) {

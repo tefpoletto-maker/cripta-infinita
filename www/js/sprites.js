@@ -24,7 +24,7 @@ const SPRITE_KEYS = [
   'elite_minotaur', 'elite_goblin_champ', 'elite_shadow_wraith', 'elite_demon_lord',
   'boss_goblin', 'boss_lich', 'boss_minotaur', 'boss_golem', 'boss_dragon', 'boss_dragon_phase2', 'boss_abyss',
   'chest', 'campfire', 'blacksmith', 'trap', 'altar', 'merchant', 'fountain', 'portal',
-  'torch', 'banner_red', 'banner_blue', 'banner_purple',
+  'torch', 'banner_red', 'banner_blue', 'banner_purple', 'crown_master',
 ];
 
 const EXTRA_SPRITE_KEYS = [
@@ -57,7 +57,7 @@ const PORTRAIT_KEYS = [
   'alchemist', 'mechanic',
 ];
 
-const ART_VER = '119';
+const ART_VER = '123';
 const rawImages = new Map();
 const loadingSprites = new Set();
 const portraitImages = new Map();

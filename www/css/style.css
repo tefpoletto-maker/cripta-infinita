@@ -237,6 +237,32 @@ html, body {
   flex-shrink: 0;
 }
 
+.class-sprite-wrap.conquered-30 canvas {
+  box-shadow: 0 0 0 2px #f7d547, 0 0 10px rgba(247, 213, 71, 0.55);
+  border-radius: 4px;
+}
+
+.class-conquest-seal {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  line-height: 1;
+  color: #2b1700;
+  background: radial-gradient(circle at 32% 30%, #fff7b8 0%, #f7c93e 55%, #b8730a 100%);
+  border: 2px solid #fff3b0;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.85), 0 0 8px rgba(247, 213, 71, 0.65);
+  z-index: 3;
+  pointer-events: auto;
+}
+
 .gender-swap-btn {
   position: absolute;
   right: -4px;
@@ -447,6 +473,19 @@ html, body {
   box-shadow: 0 0 8px rgba(247, 213, 71, 0.35);
 }
 .relic-card.equipped { border-color: var(--border-gold); background: linear-gradient(180deg, #332a24 0%, #1f1916 100%); }
+.relic-card.locked-relic { opacity: 0.74; border-color: #4b3d59; background: linear-gradient(180deg, #1b1724 0%, #120f18 100%); }
+.relic-card.locked-relic .relic-icon { filter: grayscale(0.85) brightness(0.75); }
+.relic-lock-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: bold;
+  color: #ffd085;
+  background: #2f1f3a;
+  border: 1px solid #9c62c9;
+  border-radius: 3px;
+}
 .relic-card h4 { margin: 0 0 2px; font-size: 13px; color: #fff5d6; }
 .relic-card p { margin: 0; font-size: 11px; color: var(--muted); }
 
@@ -849,8 +888,29 @@ html, body {
   max-width: 100%;
   display: block;
   image-rendering: pixelated;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.minimap-canvas.dragging { cursor: grabbing; }
+.minimap-zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+.minimap-zoom-btn {
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: bold;
+  color: #f7e6a8;
+  background: #1d2133;
+  border: 1px solid #63709c;
+  border-radius: 3px;
   cursor: pointer;
 }
+.minimap-zoom-btn:hover { background: #2b324d; border-color: var(--gold); }
 
 .dpad-wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .dpad-mid { display: flex; gap: 5px; align-items: center; }
@@ -1226,3 +1286,34 @@ html, body {
 }
 .ui-hit-pulse { animation: hitShakeUi 0.24s ease-in-out; }
 .ui-heal-pulse { animation: healPulseUi 0.35s ease-in-out; }
+
+/* === SELO DE COROA SOBERANA (TOPO DO MENU, ACIMA DO LOGO) === */
+.master-crown-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 0 auto 4px;
+}
+.master-crown-img {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 6px rgba(247, 213, 71, 0.72));
+  animation: masterCrownGlow 2.4s ease-in-out infinite;
+}
+.master-crown-label {
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  color: #fff2a6;
+  background: linear-gradient(180deg, #4b3510 0%, #261a08 100%);
+  border: 1px solid var(--gold);
+  padding: 1px 7px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+@keyframes masterCrownGlow {
+  0%, 100% { transform: translateY(0); filter: drop-shadow(0 2px 5px rgba(247, 213, 71, 0.58)); }
+  50% { transform: translateY(-2px); filter: drop-shadow(0 3px 10px rgba(255, 226, 102, 0.95)); }
+}

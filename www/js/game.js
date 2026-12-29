@@ -11,7 +11,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=119';
+} from './sprites.js?v=123';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -26,6 +26,8 @@ import {
   EXPANSION_MONSTERS,
   RARE_ENCOUNTERS,
   ELITES,
+  MILESTONE_BOSSES,
+  BOSS_BLOCKS,
   BOSSES,
   SECRET_BOSSES,
   RIDDLES,
@@ -41,14 +43,14 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=119';
+} from './data.js?v=123';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=119';
+} from './dungeon.js?v=123';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -96,15 +98,25 @@ function loadSave() {
       const parsed = JSON.parse(raw);
       const validIds = HERO_CLASSES.map((c) => c.id);
       if (!validIds.includes(parsed.selectedClassId)) parsed.selectedClassId = 'warrior';
+      const bestByCls = parsed.bestFloorByClass ?? {};
+      const migratedF10 = Array.isArray(parsed.clearedFloor10Classes)
+        ? parsed.clearedFloor10Classes
+        : Object.entries(bestByCls).filter(([cid, fl]) => cid !== 'peasant' && fl >= 11).map(([cid]) => cid);
+      const migratedF30 = Array.isArray(parsed.conqueredFloor30Classes)
+        ? parsed.conqueredFloor30Classes
+        : Object.entries(bestByCls).filter(([, fl]) => fl >= 31).map(([cid]) => cid);
       return {
         souls: parsed.souls ?? 10,
         bestFloor: parsed.bestFloor ?? 1,
-        bestFloorByClass: parsed.bestFloorByClass ?? {},
+        highestClearedFloor: Math.max(parsed.highestClearedFloor ?? 0, Math.max(0, (parsed.bestFloor ?? 1) - 1)),
+        bestFloorByClass: bestByCls,
         ownedRelics: parsed.ownedRelics ?? [],
         equippedRelics: parsed.equippedRelics ?? [],
         relicLevels: parsed.relicLevels ?? {},
         unlockedClasses: parsed.unlockedClasses ?? ['warrior', 'mage', 'rogue'],
         clearedClasses: parsed.clearedClasses ?? [],
+        clearedFloor10Classes: migratedF10,
+        conqueredFloor30Classes: migratedF30,
         adSoulDate: parsed.adSoulDate || '',
         adSoulCount: parsed.adSoulCount ?? 0,
         selectedClassId: parsed.selectedClassId || 'warrior',
@@ -117,12 +129,15 @@ function loadSave() {
   return {
     souls: 10,
     bestFloor: 1,
+    highestClearedFloor: 0,
     bestFloorByClass: {},
     ownedRelics: [],
     equippedRelics: [],
     relicLevels: {},
     unlockedClasses: ['warrior', 'mage', 'rogue'],
     clearedClasses: [],
+    clearedFloor10Classes: [],
+    conqueredFloor30Classes: [],
     adSoulDate: '',
     adSoulCount: 0,
     selectedClassId: 'warrior',
@@ -225,7 +240,9 @@ function resumeSavedRun() {
     beastTurns: parsed.beastTurns || 0,
     hunterAmmo: parsed.hunterAmmo || 'fire',
     merchantConsumables: Array.isArray(parsed.merchantConsumables) ? parsed.merchantConsumables : [],
-    biomeOrder: Array.isArray(parsed.biomeOrder) && parsed.biomeOrder.length ? parsed.biomeOrder : FLOOR_THEMES.map((_, i) => i),
+    biomeOrder: Array.isArray(parsed.biomeOrder) && parsed.biomeOrder.length ? parsed.biomeOrder : buildSemiScriptedBiomeOrder(),
+    blockBossSchedule: parsed.blockBossSchedule || buildSemiScriptedBossSchedule(),
+    usedBlockBossSprites: parsed.usedBlockBossSprites || {},
     runExtraSprites: Array.isArray(parsed.runExtraSprites) ? parsed.runExtraSprites : [],
     pendingReward: parsed.pendingReward || null,
     floorMod: parsed.floorMod || FLOOR_MODIFIERS[0],
@@ -715,6 +732,7 @@ function getRelicUpgradeCost(rel, curLvl) {
 }
 
 function getRelicBonuses() {
+  sanitizeEquippedRelics();
   const b = {
     hpPct: 0, mpPct: 0, roomMp: 0, atkFlat: 0, magFlat: 0, defFlat: 0, mdefFlat: 0,
     skillDmgPct: 0, dodge: 0, crit: 0, goldPct: 0, xpPct: 0,
@@ -722,7 +740,7 @@ function getRelicBonuses() {
   };
   for (const id of state.meta.equippedRelics) {
     const rel = PERMANENT_RELICS.find((r) => r.id === id);
-    if (!rel) continue;
+    if (!rel || !isRelicUnlocked(rel)) continue;
     const lvl = getRelicLevel(id);
     for (const [k, v] of Object.entries(rel.bonus)) {
       if (k === 'roomMpHalf') {
@@ -883,13 +901,40 @@ function syncHeroCaps(r) {
 // ==========================================
 // DESBLOQUEIO DE CLASSES, MENU PRINCIPAL E FORJA DE RELIQUIAS
 // ==========================================
+function getHighestClearedFloor() {
+  return Math.max(state.meta.highestClearedFloor || 0, Math.max(0, (state.meta.bestFloor || 1) - 1));
+}
+
+function isRelicUnlocked(rel) {
+  if (!rel) return false;
+  const req = rel.unlockFloor || 0;
+  return req <= 0 || getHighestClearedFloor() >= req;
+}
+
+function sanitizeEquippedRelics() {
+  if (!state.meta || !Array.isArray(state.meta.equippedRelics)) return;
+  const filtered = state.meta.equippedRelics.filter((id) => {
+    const rel = PERMANENT_RELICS.find((r) => r.id === id);
+    return Boolean(rel && isRelicUnlocked(rel));
+  });
+  if (filtered.length !== state.meta.equippedRelics.length) {
+    state.meta.equippedRelics = filtered;
+    writeSave(state.meta);
+  }
+}
+
+function hasMasterCrown() {
+  const conq = state.meta.conqueredFloor30Classes || [];
+  return HERO_CLASSES.length > 0 && HERO_CLASSES.every((c) => conq.includes(c.id));
+}
+
 function isClassUnlocked(cls) {
   if (!cls.unlock || cls.unlock.mode === 'free') return true;
   const unlocked = state.meta.unlockedClasses || ['warrior', 'mage', 'rogue'];
   if (cls.unlock.mode === 'challenge') {
     const allOtherIds = HERO_CLASSES.filter((c) => !c.isPeasant).map((c) => c.id);
-    const cleared = state.meta.clearedClasses || [];
-    return allOtherIds.length > 0 && allOtherIds.every((id) => cleared.includes(id));
+    const cleared10 = state.meta.clearedFloor10Classes || [];
+    return allOtherIds.length > 0 && allOtherIds.every((id) => cleared10.includes(id));
   }
   return unlocked.includes(cls.id);
 }
@@ -897,17 +942,17 @@ function isClassUnlocked(cls) {
 function openClassUnlockModal(cls) {
   if (cls.unlock.mode === 'challenge') {
     const reqClasses = HERO_CLASSES.filter((c) => !c.isPeasant);
-    const cleared = state.meta.clearedClasses || [];
+    const cleared10 = state.meta.clearedFloor10Classes || [];
     const checklistHtml = reqClasses.map((c) => {
-      const ok = cleared.includes(c.id);
+      const ok = cleared10.includes(c.id);
       const owned = isClassUnlocked(c);
-      return `<div class="tree-node ${ok ? 'unlocked' : ''}">${ok ? '[OK]' : '[ ]'} <strong>${c.name}</strong> ${owned ? '(Vencer 5o Andar)' : '(Bloqueada | Vencer 5o Andar)'}</div>`;
+      return `<div class="tree-node ${ok ? 'unlocked' : ''}">${ok ? '[OK]' : '[ ]'} <strong>${c.name}</strong> ${owned ? '(Superar 10o Andar)' : '(Bloqueada | Superar 10o Andar)'}</div>`;
     }).join('');
-    const doneCount = reqClasses.filter((c) => cleared.includes(c.id)).length;
+    const doneCount = reqClasses.filter((c) => cleared10.includes(c.id)).length;
     openModal(
       `Classe Desafio: ${cls.name}`,
       `<p>${cls.unlock.desc}</p>
-       <p><strong>Progresso:</strong> ${doneCount}/${reqClasses.length} classes do jogo concluidas no 5o Andar:</p>
+       <p><strong>Progresso:</strong> ${doneCount}/${reqClasses.length} classes concluidas no 10o Andar:</p>
        ${checklistHtml}
        <p>O Campones e mais fraco e nao evolui para Prestigio, mas possui uma <strong>Arvore de 5 Oficios em Escada</strong> ate o Nv.20.</p>`,
       [{ label: 'Entendi', cls: 'btn-primary', onClick: closeModal }]
@@ -955,9 +1000,21 @@ function openClassUnlockModal(cls) {
 }
 
 function renderMenu() {
+  sanitizeEquippedRelics();
   $('meta-souls').textContent = state.meta.souls;
   $('meta-best').textContent = state.meta.bestFloor;
   if ($('btn-sound-menu')) $('btn-sound-menu').textContent = `SOM: ${sfx.enabled ? 'ON' : 'OFF'}`;
+
+  const crownBox = $('master-crown-box');
+  if (crownBox) crownBox.classList.toggle('hidden', !hasMasterCrown());
+  const conqAll = state.meta.conqueredFloor30Classes || [];
+  const sealsCount = HERO_CLASSES.filter((c) => conqAll.includes(c.id)).length;
+  const sealsPill = $('meta-seals-pill');
+  const sealsTxt = $('meta-seals');
+  if (sealsPill && sealsTxt) {
+    sealsTxt.textContent = `${sealsCount}/${HERO_CLASSES.length}`;
+    sealsPill.classList.toggle('hidden', sealsCount <= 0);
+  }
 
   const curSel = HERO_CLASSES.find((c) => c.id === state.meta.selectedClassId);
   if (!curSel || !isClassUnlocked(curSel)) state.meta.selectedClassId = 'warrior';
@@ -966,18 +1023,28 @@ function renderMenu() {
   list.innerHTML = '';
   HERO_CLASSES.forEach((cls) => {
     const unlocked = isClassUnlocked(cls);
-    const cleared = (state.meta.clearedClasses || []).includes(cls.id);
+    const cleared10 = (state.meta.clearedFloor10Classes || []).includes(cls.id);
+    const conquered30 = (state.meta.conqueredFloor30Classes || []).includes(cls.id);
     const gender = (state.meta.classGender && state.meta.classGender[cls.id]) || 'm';
     const card = document.createElement('div');
     card.className = `class-card ${state.meta.selectedClassId === cls.id ? 'selected' : ''} ${unlocked ? '' : 'locked'}`;
 
     const spriteWrap = document.createElement('div');
-    spriteWrap.className = 'class-sprite-wrap';
+    spriteWrap.className = `class-sprite-wrap ${conquered30 ? 'conquered-30' : ''}`;
     const c = document.createElement('canvas');
     c.width = 64;
     c.height = 64;
     c.getContext('2d').drawImage(getSpriteCanvas(resolveHeroArtKey(cls.sprite, gender)), 0, 0);
     spriteWrap.appendChild(c);
+
+    if (conquered30) {
+      const seal = document.createElement('span');
+      seal.className = 'class-conquest-seal';
+      seal.title = `Selo de Conquista: ${cls.name} venceu o Andar 30!`;
+      seal.setAttribute('aria-label', `Selo de Conquista Andar 30 de ${cls.name}`);
+      seal.textContent = '★';
+      spriteWrap.appendChild(seal);
+    }
 
     const gBtn = document.createElement('button');
     gBtn.type = 'button';
@@ -999,7 +1066,7 @@ function renderMenu() {
       ? '5 Oficios livres: Cozinheiro, Ferreiro, Chaveiro, Pai de Pet e Prof.'
       : `Ramos: ${cls.branches.A.name} / ${cls.branches.B.name} | Evolui: ${Object.values(cls.prestiges).map((p) => p.name).join(' / ')}`;
     const clsBestRaw = (state.meta.bestFloorByClass && state.meta.bestFloorByClass[cls.id]) || 0;
-    const clsBest = Math.max(clsBestRaw, cleared ? 5 : 0);
+    const clsBest = Math.max(clsBestRaw, conquered30 ? 30 : (cleared10 ? 10 : 0));
     const recTag = unlocked
       ? (clsBest > 0
         ? `<span class="class-badge-record">Recorde: Andar ${clsBest}</span>`
@@ -1007,9 +1074,11 @@ function renderMenu() {
       : '';
     const lockTag = !unlocked
       ? (cls.unlock.mode === 'challenge'
-        ? '<span class="class-badge-lock">DESAFIO (Concluir classes)</span>'
+        ? '<span class="class-badge-lock">DESAFIO (Andar 10 c/ 8 classes)</span>'
         : `<span class="class-badge-lock">BLOQUEADA (${cls.unlock.soulsCost} Almas ou ${cls.unlock.priceLabel})</span>`)
-      : (cleared ? '<span class="class-badge-clear">5o ANDAR OK</span>' : '');
+      : (conquered30
+        ? '<span class="class-badge-clear">★ ANDAR 30</span>'
+        : (cleared10 ? '<span class="class-badge-clear">10o ANDAR OK</span>' : ''));
 
     const info = document.createElement('div');
     info.className = 'class-info';
@@ -1077,23 +1146,30 @@ function renderMenu() {
 }
 
 function renderForge() {
+  sanitizeEquippedRelics();
   $('forge-souls').textContent = state.meta.souls;
   const list = $('relic-list');
   list.innerHTML = '';
 
+  const bestCleared = getHighestClearedFloor();
   PERMANENT_RELICS.forEach((rel) => {
     const owned = state.meta.ownedRelics.includes(rel.id);
-    const equipped = state.meta.equippedRelics.includes(rel.id);
+    const unlocked = isRelicUnlocked(rel);
+    const equipped = unlocked && state.meta.equippedRelics.includes(rel.id);
     const lvl = getRelicLevel(rel.id);
     const maxLvl = rel.maxLvl || 1;
+    const lockNote = !unlocked
+      ? `<span class="relic-lock-pill">Bloqueada: supere o Andar ${rel.unlockFloor} (melhor concluido: ${bestCleared}${owned ? ' | nivel preservado' : ''})</span>`
+      : '';
     const card = document.createElement('div');
-    card.className = `relic-card ${equipped ? 'equipped' : ''}`;
+    card.className = `relic-card ${equipped ? 'equipped' : ''} ${unlocked ? '' : 'locked-relic'}`;
     card.innerHTML = `
       <div class="relic-card-main">
         <img class="relic-icon" src="assets/relics/${rel.id}.png?v=110" alt="${rel.name}">
         <div class="relic-card-text">
           <h4>${rel.name}${owned && maxLvl > 1 ? ` (Nv.${lvl}/${maxLvl})` : ''} ${equipped ? '[EQUIPADA]' : ''}</h4>
           <p>${rel.desc}</p>
+          ${lockNote}
         </div>
       </div>
     `;
@@ -1102,12 +1178,19 @@ function renderForge() {
     btnBox.style.flexDirection = 'column';
     btnBox.style.gap = '4px';
 
-    if (!owned) {
+    if (!unlocked) {
+      const lockBtn = document.createElement('button');
+      lockBtn.className = 'btn btn-sm btn-secondary';
+      lockBtn.textContent = `Andar ${rel.unlockFloor}+`;
+      lockBtn.disabled = true;
+      btnBox.appendChild(lockBtn);
+    } else if (!owned) {
       const btn = document.createElement('button');
       btn.className = 'btn btn-sm btn-gold';
       btn.textContent = `Forjar (${rel.cost})`;
       btn.disabled = state.meta.souls < rel.cost;
       btn.addEventListener('click', () => {
+        if (!isRelicUnlocked(rel) || state.meta.souls < rel.cost) return;
         state.meta.souls -= rel.cost;
         state.meta.ownedRelics.push(rel.id);
         state.meta.relicLevels = state.meta.relicLevels || {};
@@ -1173,6 +1256,70 @@ function cloneStarterGear(clsId) {
   };
 }
 
+function shuffleCopy(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+// Agenda semiscriptada de biomas em 6 Atos (Andares 1 a 30), alinhando cada Chefe Fixo multiplo de 5 ao seu bioma!
+function buildSemiScriptedBiomeOrder() {
+  const act1Mid = shuffleCopy([4, 6, 7, 2]).slice(0, 3); // A2..A4: Esgotos, Cogumelos, Cristais, Selva
+  const act2Mid = shuffleCopy([2, 5, 8, 9]);             // A6..A9 -> A10: Tumba do Deserto (Anubis)
+  const act3Mid = shuffleCopy([4, 6, 8, 5]);             // A11..A14 -> A15: Templo Submerso (Kraken)
+  const act4Mid = shuffleCopy([9, 11, 7, 2]);            // A16..A19 -> A20: Forja Infernal (Fenix)
+  const act5Mid = shuffleCopy([7, 5, 10, 8]);            // A21..A24 -> A25: Torre do Relogio (Siren Head)
+  const act6Mid = shuffleCopy([8, 9, 5, 3]);             // A26..A29 -> A30: Catacumbas de Pedra (Olho do Abismo)
+  return [
+    0, ...act1Mid, 3,
+    ...act2Mid, 1,
+    ...act3Mid, 10,
+    ...act4Mid, 3,
+    ...act5Mid, 11,
+    ...act6Mid, 0,
+  ];
+}
+
+// Agenda semiscriptada de Chefes (Andares 1 a 30):
+// Multiplos de 5 fixos; cada bloco intermediario de 4 andares sorteia 4 de 6 opcoes sem repeticao!
+function buildSemiScriptedBossSchedule() {
+  const schedule = {};
+  for (let b = 0; b < 6; b++) {
+    const pool = BOSS_BLOCKS[b] || BOSS_BLOCKS[0];
+    const picks = shuffleCopy(pool).slice(0, 4);
+    for (let k = 0; k < 4; k++) {
+      const floorNum = b * 5 + 1 + k;
+      schedule[floorNum] = picks[k].sprite;
+    }
+    const milestoneFloor = (b + 1) * 5;
+    if (MILESTONE_BOSSES[milestoneFloor]) {
+      schedule[milestoneFloor] = MILESTONE_BOSSES[milestoneFloor].sprite;
+    }
+  }
+  return schedule;
+}
+
+function pickSemiScriptedFloorMod(floorNum, infiniteMode = false) {
+  if (infiniteMode || floorNum > 30) {
+    return FLOOR_MODIFIERS[Math.floor(Math.random() * FLOOR_MODIFIERS.length)];
+  }
+  if (floorNum <= 1) return FLOOR_MODIFIERS[0];
+  let allowedIds = null;
+  if (floorNum <= 4) allowedIds = ['stable', 'explorer_blessing', 'fortune_vault', 'stone_shell'];
+  else if (floorNum === 5) allowedIds = ['stable', 'elemental_echo', 'blood_fury', 'fortune_vault'];
+  else if (floorNum <= 14) allowedIds = null;
+  else if (floorNum <= 25) allowedIds = ['blood_fury', 'stone_shell', 'arcane_fog', 'elemental_echo', 'fortune_vault', 'toxic_miasma', 'explorer_blessing'];
+  else if (floorNum <= 29) allowedIds = ['blood_fury', 'stone_shell', 'arcane_fog', 'elemental_echo', 'fortune_vault', 'toxic_miasma'];
+  else allowedIds = ['blood_fury', 'stone_shell', 'arcane_fog', 'elemental_echo', 'toxic_miasma'];
+  const pool = allowedIds ? FLOOR_MODIFIERS.filter((m) => allowedIds.includes(m.id)) : FLOOR_MODIFIERS;
+  return pool[Math.floor(Math.random() * pool.length)] || FLOOR_MODIFIERS[0];
+}
+
 function startRun(bonusAdItem = null) {
   combatSeq += 1;
   vfx.clear();
@@ -1185,9 +1332,9 @@ function startRun(bonusAdItem = null) {
   const equip = cloneStarterGear(cls.id);
   if (bonusAdItem) equip[bonusAdItem.slot] = bonusAdItem;
 
-  // Rotacao de biomas (Andar 1 sempre Catacumbas; Andares 2 a 12 embaralhados para variedade a cada run!)
-  const restBiomes = FLOOR_THEMES.map((_, i) => i).slice(1).sort(() => Math.random() - 0.5);
-  const biomeOrder = [0, ...restBiomes];
+  // Rotacao semiscriptada em 6 Atos (Andares 1 a 30) + 6 opcoes de Boss por bloco sem repeticao!
+  const biomeOrder = buildSemiScriptedBiomeOrder();
+  const blockBossSchedule = buildSemiScriptedBossSchedule();
   // Selecao curada por run: nem todo monstro aparece em todas as runs (16 da expansao por run + base!)
   const runExtraSprites = [...EXPANSION_MONSTERS]
     .sort(() => Math.random() - 0.5)
@@ -1201,6 +1348,8 @@ function startRun(bonusAdItem = null) {
     gender,
     heroSprite: cls.sprite,
     biomeOrder,
+    blockBossSchedule,
+    usedBlockBossSprites: {},
     runExtraSprites,
     rareSpawnsThisRun: 0,
     rareDefeatedCount: 0,
@@ -1303,16 +1452,19 @@ function startRun(bonusAdItem = null) {
 function loadFloor(floorNum) {
   combatSeq += 1;
   vfx.clear();
+  resetMinimapView();
   const r = state.run;
   r.floor = floorNum;
+  if (floorNum > 30) {
+    r.infiniteMode = true;
+    r.infiniteBiomeIdx = Math.floor(Math.random() * FLOOR_THEMES.length);
+  }
   r.floorSoulsEarned = 0;
   if (floorNum === 1) {
     r.floor1HasDuo = Math.random() < 0.05; // 5% das partidas tem 1 encontro duplo no 1o andar
     r.floor1DuoSpawned = false;
   }
-  r.floorMod = floorNum <= 1
-    ? FLOOR_MODIFIERS[0]
-    : FLOOR_MODIFIERS[Math.floor(Math.random() * FLOOR_MODIFIERS.length)];
+  r.floorMod = pickSemiScriptedFloorMod(floorNum, Boolean(r.infiniteMode));
   r.floorLongRests = 0;
   r.floorRefines = 0;
   r.floorRevealMap = false;
@@ -1336,7 +1488,7 @@ function loadFloor(floorNum) {
     makeConsumable(scrollPick),
     ...(r.merchantHasCrystal ? [] : [makeConsumable(healPick === 'potion_hp' ? 'potion_mp' : 'potion_hp')]),
   ];
-  r.maze = generateFloorMaze(floorNum, Boolean(r.floorMod && r.floorMod.extraTreasure));
+  r.maze = generateFloorMaze(floorNum, Boolean(r.floorMod && r.floorMod.extraTreasure), Boolean(r.infiniteMode));
   if (r.flags && r.flags.has('peasant_map_vision')) {
     r.maze.rooms.forEach((rm) => { rm.discovered = true; });
   }
@@ -1368,6 +1520,9 @@ function loadFloor(floorNum) {
 }
 
 function getTheme(floorNum) {
+  if (floorNum > 30 && state.run && Number.isInteger(state.run.infiniteBiomeIdx)) {
+    return FLOOR_THEMES[state.run.infiniteBiomeIdx % FLOOR_THEMES.length] || FLOOR_THEMES[0];
+  }
   const order = state.run && Array.isArray(state.run.biomeOrder) && state.run.biomeOrder.length
     ? state.run.biomeOrder
     : null;
@@ -2695,9 +2850,11 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
   const over10 = Math.max(0, floor - 10);
   const over30 = Math.max(0, floor - 30);
   const earlyQuad = Math.min(7, Math.max(0, floor - 3));
-  const lateHpMult = (over10 > 0 ? Math.pow(1.064, over10) : 1.0) * (over30 > 0 ? Math.pow(2.35, over30) : 1.0);
-  const lateAtkMult = (over10 > 0 ? Math.pow(1.068, over10) : 1.0) * (over30 > 0 ? Math.pow(2.35, over30) : 1.0);
-  const lateDefAdd = (over10 > 0 ? Math.round(over10 * 1.4) : 0) + (over30 > 0 ? over30 * 24 : 0);
+  // Andares 11..30 escalam ate <1% de vitoria no Andar 30; Modo Infinito (31+) segue exponencial continuo jogavel
+  const capped10 = Math.min(20, over10);
+  const lateHpMult = (capped10 > 0 ? Math.pow(1.064, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
+  const lateAtkMult = (capped10 > 0 ? Math.pow(1.068, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
+  const lateDefAdd = (capped10 > 0 ? Math.round(capped10 * 1.4) : 0) + (over30 > 0 ? over30 * 3 : 0);
 
   const hpScale = (1.00 + (floor - 1) * 0.34 + earlyQuad * earlyQuad * 0.05) * lateHpMult;
   const atkScale = (0.96 + (floor - 1) * 0.25 + earlyQuad * earlyQuad * 0.03) * lateAtkMult;
@@ -2723,12 +2880,18 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
   const varAtkMult = tier === 'normal' && visualVariant === 1 ? 1.08 : (tier === 'normal' && visualVariant === 3 ? 1.10 : 1.0);
   const varDefAdd = (tier === 'normal' && visualVariant === 2 ? 2 : 0) + (fMod.enemyDefAdd || 0) + lateDefAdd;
 
-  const hpVal = Math.max(18, Math.round(base.hp * hpScale * hpGrp * rngHp * varHpMult));
-  const atkVal = Math.max(5, Math.round(base.atk * atkScale * atkGrp * rngAtk * varAtkMult));
-  const magVal = Math.max(5, Math.round((base.mag ?? base.atk) * atkScale * atkGrp * rngAtk * varAtkMult));
+  // Normaliza os 6 Bosses do Bloco 1 (Andares 1..4) para que qualquer um sorteado no Andar 1..4 tenha dificuldade justa!
+  const isEarlyBlockBoss = isBoss && !isSecretBoss && floor >= 1 && floor <= 4;
+  const earlyBossHp = isEarlyBlockBoss ? [0.72, 0.88, 1.04, 1.16][floor - 1] : 1.0;
+  const earlyBossAtk = isEarlyBlockBoss ? [0.76, 0.90, 1.02, 1.12][floor - 1] : 1.0;
+  const earlyBossDef = isEarlyBlockBoss ? [0.75, 0.88, 1.00, 1.00][floor - 1] : 1.0;
+
+  const hpVal = Math.max(18, Math.round(base.hp * hpScale * hpGrp * rngHp * varHpMult * earlyBossHp));
+  const atkVal = Math.max(5, Math.round(base.atk * atkScale * atkGrp * rngAtk * varAtkMult * earlyBossAtk));
+  const magVal = Math.max(5, Math.round((base.mag ?? base.atk) * atkScale * atkGrp * rngAtk * varAtkMult * earlyBossAtk));
   const defScale = 1 + (floor - 1) * 0.18;
-  const defVal = Math.round(base.def * defScale) + varDefAdd;
-  const mdefVal = Math.round((base.mdef ?? base.def) * defScale) + varDefAdd;
+  const defVal = Math.round(base.def * defScale * earlyBossDef) + varDefAdd;
+  const mdefVal = Math.round((base.mdef ?? base.def) * defScale * earlyBossDef) + varDefAdd;
 
   const inst = {
     name: displayName,
@@ -2832,23 +2995,55 @@ function startCombat(room, tier) {
   const enemies = [];
 
   if (tier === 'boss') {
-    let bossBase = BOSSES[(r.floor - 1) % BOSSES.length];
+    let bossBase = null;
     let bossTier = 'boss';
-    // Chefes Secretos em andares altos nao multiplos de 5 (Andar 6+), com chance ampliada por Salas Distorcidas, Raros ou Campones!
-    if (r.floor >= 6 && r.floor % 5 !== 0) {
-      const seenSec = new Set(r.seenSecretBosses || []);
-      const secPool = SECRET_BOSSES.filter((b) => b.minFloor <= r.floor && !seenSec.has(b.sprite));
-      if (secPool.length > 0) {
-        const secChance = Math.min(0.62, 0.08 + (r.distortionsCleared || 0) * 0.18 + (r.rareDefeatedCount || 0) * 0.10 + (r.cls.isPeasant ? 0.22 : 0));
-        if (Math.random() < secChance) {
-          const boosted = r.cls.isPeasant ? secPool.filter((b) => b.peasantBoost) : [];
-          bossBase = (boosted.length && Math.random() < 0.6)
-            ? boosted[Math.floor(Math.random() * boosted.length)]
-            : secPool[Math.floor(Math.random() * secPool.length)];
-          bossTier = 'secret_boss';
-          r.isSecretBoss = true;
-          r.isDistorted = true;
-          r.seenSecretBosses = [...(r.seenSecretBosses || []), bossBase.sprite];
+    if (r.floor > 30 || r.infiniteMode) {
+      // Modo Infinito (Andar 31+): chefe 100% randomizado entre TODOS os 42 chefes + 7 chefes secretos!
+      const allBossPool = [...BOSSES, ...SECRET_BOSSES];
+      bossBase = { ...allBossPool[Math.floor(Math.random() * allBossPool.length)] };
+      if (!bossBase.hasPhase2 && Math.random() < 0.50) bossBase.hasPhase2 = true;
+      if (bossBase.secretTag) {
+        bossTier = 'secret_boss';
+        r.isSecretBoss = true;
+        r.isDistorted = true;
+      }
+    } else if (r.floor % 5 === 0 && MILESTONE_BOSSES[r.floor]) {
+      // Andares multiplos de 5 (5, 10, 15, 20, 25, 30): Chefes Fixos de Marco com Fase 2!
+      bossBase = MILESTONE_BOSSES[r.floor];
+    } else {
+      // Blocos intermediarios (1..4, 6..9, 11..14, 16..19, 21..24, 26..29):
+      // 6 opcoes de Boss por bloco, sem nunca repetir o mesmo Boss dentro do mesmo bloco!
+      const bIdx = Math.min(5, Math.max(0, Math.floor((r.floor - 1) / 5)));
+      const blockPool = BOSS_BLOCKS[bIdx] || BOSS_BLOCKS[0];
+      r.usedBlockBossSprites = r.usedBlockBossSprites || {};
+      const usedInBlock = Array.isArray(r.usedBlockBossSprites[bIdx]) ? r.usedBlockBossSprites[bIdx] : [];
+      if (!r.blockBossSchedule) r.blockBossSchedule = buildSemiScriptedBossSchedule();
+      const schedSprite = r.blockBossSchedule[r.floor];
+      let candidate = blockPool.find((b) => b.sprite === schedSprite && !usedInBlock.includes(b.sprite));
+      if (!candidate) {
+        const avail = blockPool.filter((b) => !usedInBlock.includes(b.sprite));
+        const src = avail.length > 0 ? avail : blockPool;
+        candidate = src[Math.floor(Math.random() * src.length)];
+      }
+      bossBase = candidate;
+      r.usedBlockBossSprites[bIdx] = [...usedInBlock, candidate.sprite];
+
+      // Chefes Secretos ocultos (Andar 6 a 29, nao multiplos de 5) quando o jogador explora Salas Distorcidas/Raros
+      if (r.floor >= 6 && ((r.distortionsCleared || 0) > 0 || (r.rareDefeatedCount || 0) > 0 || r.cls.isPeasant)) {
+        const seenSec = new Set(r.seenSecretBosses || []);
+        const secPool = SECRET_BOSSES.filter((b) => b.minFloor <= r.floor && !seenSec.has(b.sprite));
+        if (secPool.length > 0) {
+          const secChance = Math.min(0.58, (r.distortionsCleared || 0) * 0.20 + (r.rareDefeatedCount || 0) * 0.12 + (r.cls.isPeasant ? 0.20 : 0));
+          if (Math.random() < secChance) {
+            const boosted = r.cls.isPeasant ? secPool.filter((b) => b.peasantBoost) : [];
+            bossBase = (boosted.length && Math.random() < 0.6)
+              ? boosted[Math.floor(Math.random() * boosted.length)]
+              : secPool[Math.floor(Math.random() * secPool.length)];
+            bossTier = 'secret_boss';
+            r.isSecretBoss = true;
+            r.isDistorted = true;
+            r.seenSecretBosses = [...(r.seenSecretBosses || []), bossBase.sprite];
+          }
         }
       }
     }
@@ -2905,18 +3100,22 @@ function startCombat(room, tier) {
       r.isRareEncounter = true;
       enemies.push(makeEnemyInstance(pickRareFromPool(), r.floor, 'rare', 1));
     } else {
-      // Andar 1: 1x1 (com 5% das partidas tendo 1 encontro duplo surpresa) | Andar 2: 1x1 e duplas | Andar 3+: ate trios!
+      // Progressao semiscriptada de grupos (Andares 1..30) e 100% randomizada no Modo Infinito (31+)
       const roll = Math.random();
       let count = 1;
-      if (r.floor === 1) {
+      if (r.floor > 30 || r.infiniteMode) {
+        count = 1 + Math.floor(Math.random() * 3);
+      } else if (r.floor === 1) {
         if (r.floor1HasDuo && !r.floor1DuoSpawned) {
           count = 2;
           r.floor1DuoSpawned = true;
         } else {
           count = 1;
         }
-      } else if (r.floor === 2) count = roll < 0.35 ? 1 : 2;
-      else count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
+      } else if (r.floor === 2) count = roll < 0.40 ? 1 : 2;
+      else if (r.floor <= 5) count = roll < 0.25 ? 1 : (roll < 0.75 ? 2 : 3);
+      else if (r.floor <= 15) count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
+      else count = roll < 0.10 ? 1 : (roll < 0.45 ? 2 : 3);
       for (let i = 0; i < count; i++) {
         enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', count));
       }
@@ -4760,14 +4959,36 @@ function winCombat() {
     r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * 0.22));
     r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.20));
     let clearMsg = '';
-    if (r.floor >= 5 && !r.cls.isPeasant) {
-      const prevCleared = state.meta.clearedClasses || [];
-      if (!prevCleared.includes(r.cls.id)) {
-        state.meta.clearedClasses = [...prevCleared, r.cls.id];
-        writeSave(state.meta);
-        clearMsg = ` Marco 5o Andar concluido com ${r.cls.name}!`;
+    let metaDirty = false;
+    const prevHighest = state.meta.highestClearedFloor || 0;
+    if (r.floor > prevHighest) {
+      state.meta.highestClearedFloor = r.floor;
+      metaDirty = true;
+      const newlyUnlocked = PERMANENT_RELICS.filter((rel) => (rel.unlockFloor || 0) > prevHighest && (rel.unlockFloor || 0) <= r.floor);
+      if (newlyUnlocked.length > 0) {
+        clearMsg += ` Novas Reliquias liberadas na Forja: ${newlyUnlocked.map((x) => x.name).join(', ')}!`;
       }
     }
+    if (r.floor >= 10 && !r.cls.isPeasant) {
+      const prevCleared10 = state.meta.clearedFloor10Classes || [];
+      if (!prevCleared10.includes(r.cls.id)) {
+        state.meta.clearedFloor10Classes = [...prevCleared10, r.cls.id];
+        metaDirty = true;
+        clearMsg += ` Marco 10o Andar concluido com ${r.cls.name}!`;
+      }
+    }
+    if (r.floor >= 30) {
+      const prevConq = state.meta.conqueredFloor30Classes || [];
+      if (!prevConq.includes(r.cls.id)) {
+        state.meta.conqueredFloor30Classes = [...prevConq, r.cls.id];
+        metaDirty = true;
+        clearMsg += ` ★ SELO DE CONQUISTA DO ANDAR 30 desbloqueado para ${r.cls.name}!`;
+        if (hasMasterCrown()) {
+          clearMsg += ' COROA SOBERANA DESBLOQUEADA NO TOPO DO MENU (todos os 9 selos conquistados)!';
+        }
+      }
+    }
+    if (metaDirty) writeSave(state.meta);
     if (wasSecretBoss) {
       const crys = rollRandomCrystal();
       const addedCrys = addToBackpack(r, crys);
@@ -5316,9 +5537,67 @@ function triggerFountainEvent(room) {
   ]);
 }
 
+function openFloor30VictoryModal() {
+  const r = state.run;
+  if (!r) return;
+  sfx.levelUp();
+  openModal(
+    '★ CRIPTA CONQUISTADA! (Andar 30) ★',
+    `<div class="choice-card" style="border-color:var(--border-gold)">
+       <strong>${getHeroDisplayName()} (Nv.${r.level})</strong>
+       <p>Voce derrotou o Soberano do Andar 30 e gravou o <strong>Selo de Conquista ★</strong> permanentemente na classe ${r.cls.name}!</p>
+       <p>Almas Eternas desta partida: <strong>+${r.soulsEarned}/${MAX_RUN_SOULS}</strong></p>
+     </div>`,
+    [
+      {
+        label: `Encerrar com Vitoria (+${r.soulsEarned} Almas)`,
+        cls: 'btn-gold',
+        onClick: () => {
+          closeModal();
+          finishRun(r.soulsEarned);
+        },
+      },
+      {
+        label: 'Continuar no Modo Infinito (Andar 31+)',
+        cls: 'btn-primary',
+        onClick: () => {
+          closeModal();
+          r.infiniteMode = true;
+          sfx.portal();
+          vfx.flash('#9c4ce8', 0.55);
+          loadFloor(31);
+        },
+      },
+    ]
+  );
+}
+
 function openPortalEvent() {
   const r = state.run;
-  setEventUI('portal', `Portal para o Andar ${r.floor + 1}`, 'O Chefe caiu! Avance para o proximo andar infinito ou termine de explorar.', [
+  if (r.floor === 30 && !r.infiniteMode) {
+    setEventUI(
+      'portal',
+      '★ Trono do Andar 30 Conquistado! ★',
+      'Voce superou todos os 30 andares e garantiu o Selo de Conquista desta classe! Deseja finalizar a partida com vitoria ou entrar no Modo Infinito 100% randomizado (Andar 31+)?',
+      [
+        { label: 'Finalizar Partida (Vitoria da Cripta)', cls: 'btn-gold', onClick: () => openFloor30VictoryModal() },
+        {
+          label: 'Continuar no Modo Infinito (Andar 31+)',
+          cls: 'btn-primary',
+          onClick: () => {
+            r.infiniteMode = true;
+            sfx.portal();
+            vfx.flash('#9c4ce8', 0.55);
+            loadFloor(31);
+          },
+        },
+        { label: 'Continuar explorando o Andar 30', cls: 'btn-secondary', onClick: () => { r.mode = 'explore'; updateGameUI(); } },
+      ]
+    );
+    return;
+  }
+  const infTag = r.floor >= 30 ? ' [MODO INFINITO]' : '';
+  setEventUI('portal', `Portal para o Andar ${r.floor + 1}${infTag}`, 'O Chefe caiu! Avance para o proximo andar ou termine de explorar.', [
     { label: `Avancar para o Andar ${r.floor + 1}`, cls: 'btn-primary', onClick: () => { sfx.portal(); vfx.flash('#9c4ce8', 0.45); loadFloor(r.floor + 1); } },
     { label: 'Continuar neste andar', cls: 'btn-secondary', onClick: () => { r.mode = 'explore'; updateGameUI(); } },
   ]);
@@ -6346,11 +6625,71 @@ function drawIsaacIcon(ctx, iconKey, cx, cy, px = 2) {
 }
 
 const minimapLayout = { ox: 7, oy: 7, tileW: 28, tileH: 24 };
+const minimapView = {
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  dragging: false,
+  moved: false,
+  suppressClick: false,
+  startX: 0,
+  startY: 0,
+  origPanX: 0,
+  origPanY: 0,
+  pinching: false,
+  pinchDist: 0,
+  pinchZoom: 1,
+  pinchWorldX: 0,
+  pinchWorldY: 0,
+};
+
+function resetMinimapView() {
+  minimapView.zoom = 1;
+  minimapView.panX = 0;
+  minimapView.panY = 0;
+  minimapView.dragging = false;
+  minimapView.pinching = false;
+}
+
+function clampMinimapPan(canvas) {
+  if (!canvas) return;
+  if (minimapView.zoom <= 1.001) {
+    minimapView.zoom = 1;
+    minimapView.panX = 0;
+    minimapView.panY = 0;
+    return;
+  }
+  const minX = canvas.width * (1 - minimapView.zoom);
+  const minY = canvas.height * (1 - minimapView.zoom);
+  minimapView.panX = Math.max(minX, Math.min(0, minimapView.panX));
+  minimapView.panY = Math.max(minY, Math.min(0, minimapView.panY));
+}
+
+function applyMinimapZoomAt(canvas, newZoom, anchorX, anchorY) {
+  const clamped = Math.max(1, Math.min(3.2, newZoom));
+  const worldX = (anchorX - minimapView.panX) / minimapView.zoom;
+  const worldY = (anchorY - minimapView.panY) / minimapView.zoom;
+  minimapView.zoom = clamped;
+  minimapView.panX = anchorX - worldX * clamped;
+  minimapView.panY = anchorY - worldY * clamped;
+  clampMinimapPan(canvas);
+  renderMinimap();
+}
 
 function renderMinimap() {
   const r = state.run;
   const canvas = $('minimap');
   if (!canvas || !r || !r.maze) return;
+  clampMinimapPan(canvas);
+
+  const zoomBar = $('minimap-zoom-bar');
+  const zoomBtn = $('btn-map-zoom-reset');
+  if (zoomBar && zoomBtn) {
+    const zoomed = minimapView.zoom > 1.02;
+    zoomBar.classList.toggle('hidden', !zoomed);
+    if (zoomed) zoomBtn.textContent = `${minimapView.zoom.toFixed(1)}x ↺`;
+  }
+
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -6366,7 +6705,8 @@ function renderMinimap() {
   minimapLayout.oy = oy;
   minimapLayout.tileW = tileW;
   minimapLayout.tileH = tileH;
-  const iconPx = gridN <= 5 ? 2 : 1;
+  const effTileW = tileW * minimapView.zoom;
+  const iconPx = (gridN <= 5 || effTileW >= 24) ? 2 : 1;
 
   const curr = r.maze.rooms.get(r.maze.currentKey);
   const fullMapVision = Boolean(r.flags && r.flags.has('peasant_map_vision'));
@@ -6379,6 +6719,10 @@ function renderMinimap() {
       if (room && (room.discovered || fullMapVision)) discovered.push(room);
     }
   }
+
+  ctx.save();
+  ctx.translate(Math.round(minimapView.panX), Math.round(minimapView.panY));
+  ctx.scale(minimapView.zoom, minimapView.zoom);
 
   // Passo 1: Contorno preto grosso estilo The Binding of Isaac envolvendo o bloco descoberto
   ctx.fillStyle = '#050508';
@@ -6442,6 +6786,8 @@ function renderMinimap() {
       drawIsaacIcon(ctx, room.type, rx + tileW / 2, ry + tileH / 2, iconPx);
     }
   });
+
+  ctx.restore();
 }
 
 function openModal(title, htmlBody, actions) {
@@ -6817,15 +7163,154 @@ $('btn-open-equip').addEventListener('click', () => { sfx.click(); openEquipModa
 $('btn-open-types').addEventListener('click', () => { sfx.click(); openTypeChartModal(); });
 $('btn-bag').addEventListener('click', () => { sfx.click(); openEquipModal(); });
 
-$('minimap').addEventListener('click', (ev) => {
+// Interacoes do minimapa: Zoom (scroll do mouse / pinca touch), arraste (pan) e clique/toque para andar/teleportar
+const minimapEl = $('minimap');
+const toMinimapCoords = (clientX, clientY) => {
+  const rect = minimapEl.getBoundingClientRect();
+  return {
+    cx: ((clientX - rect.left) / Math.max(1, rect.width)) * minimapEl.width,
+    cy: ((clientY - rect.top) / Math.max(1, rect.height)) * minimapEl.height,
+  };
+};
+
+if ($('btn-map-zoom-reset')) {
+  $('btn-map-zoom-reset').addEventListener('click', () => {
+    sfx.click();
+    resetMinimapView();
+    renderMinimap();
+  });
+}
+
+minimapEl.addEventListener('wheel', (ev) => {
+  if (!state.run || state.run.mode !== 'explore' || !state.run.maze) return;
+  ev.preventDefault();
+  const { cx, cy } = toMinimapCoords(ev.clientX, ev.clientY);
+  const factor = ev.deltaY < 0 ? 1.22 : (1 / 1.22);
+  applyMinimapZoomAt(minimapEl, minimapView.zoom * factor, cx, cy);
+}, { passive: false });
+
+minimapEl.addEventListener('dblclick', (ev) => {
+  if (!state.run || state.run.mode !== 'explore') return;
+  ev.preventDefault();
+  resetMinimapView();
+  renderMinimap();
+});
+
+minimapEl.addEventListener('mousedown', (ev) => {
+  if (!state.run || state.run.mode !== 'explore' || ev.button !== 0) return;
+  if (minimapView.zoom <= 1.01) return;
+  const { cx, cy } = toMinimapCoords(ev.clientX, ev.clientY);
+  minimapView.dragging = true;
+  minimapView.moved = false;
+  minimapView.startX = cx;
+  minimapView.startY = cy;
+  minimapView.origPanX = minimapView.panX;
+  minimapView.origPanY = minimapView.panY;
+  minimapEl.classList.add('dragging');
+});
+
+window.addEventListener('mousemove', (ev) => {
+  if (!minimapView.dragging) return;
+  const { cx, cy } = toMinimapCoords(ev.clientX, ev.clientY);
+  const dx = cx - minimapView.startX;
+  const dy = cy - minimapView.startY;
+  if (Math.hypot(dx, dy) > 4) minimapView.moved = true;
+  minimapView.panX = minimapView.origPanX + dx;
+  minimapView.panY = minimapView.origPanY + dy;
+  clampMinimapPan(minimapEl);
+  renderMinimap();
+});
+
+window.addEventListener('mouseup', () => {
+  if (!minimapView.dragging) return;
+  minimapView.dragging = false;
+  minimapEl.classList.remove('dragging');
+  if (minimapView.moved) {
+    minimapView.suppressClick = true;
+    setTimeout(() => { minimapView.suppressClick = false; }, 60);
+  }
+});
+
+minimapEl.addEventListener('touchstart', (ev) => {
+  if (!state.run || state.run.mode !== 'explore' || !state.run.maze) return;
+  if (ev.touches.length === 2) {
+    ev.preventDefault();
+    const t0 = ev.touches[0];
+    const t1 = ev.touches[1];
+    const p0 = toMinimapCoords(t0.clientX, t0.clientY);
+    const p1 = toMinimapCoords(t1.clientX, t1.clientY);
+    const midX = (p0.cx + p1.cx) / 2;
+    const midY = (p0.cy + p1.cy) / 2;
+    minimapView.pinching = true;
+    minimapView.dragging = false;
+    minimapView.moved = true;
+    minimapView.pinchDist = Math.max(8, Math.hypot(p1.cx - p0.cx, p1.cy - p0.cy));
+    minimapView.pinchZoom = minimapView.zoom;
+    minimapView.pinchWorldX = (midX - minimapView.panX) / minimapView.zoom;
+    minimapView.pinchWorldY = (midY - minimapView.panY) / minimapView.zoom;
+  } else if (ev.touches.length === 1 && minimapView.zoom > 1.01) {
+    const p = toMinimapCoords(ev.touches[0].clientX, ev.touches[0].clientY);
+    minimapView.dragging = true;
+    minimapView.moved = false;
+    minimapView.startX = p.cx;
+    minimapView.startY = p.cy;
+    minimapView.origPanX = minimapView.panX;
+    minimapView.origPanY = minimapView.panY;
+  }
+}, { passive: false });
+
+minimapEl.addEventListener('touchmove', (ev) => {
+  if (!state.run || state.run.mode !== 'explore') return;
+  if (minimapView.pinching && ev.touches.length === 2) {
+    ev.preventDefault();
+    const p0 = toMinimapCoords(ev.touches[0].clientX, ev.touches[0].clientY);
+    const p1 = toMinimapCoords(ev.touches[1].clientX, ev.touches[1].clientY);
+    const midX = (p0.cx + p1.cx) / 2;
+    const midY = (p0.cy + p1.cy) / 2;
+    const dist = Math.max(8, Math.hypot(p1.cx - p0.cx, p1.cy - p0.cy));
+    const nextZoom = Math.max(1, Math.min(3.2, minimapView.pinchZoom * (dist / minimapView.pinchDist)));
+    minimapView.zoom = nextZoom;
+    minimapView.panX = midX - minimapView.pinchWorldX * nextZoom;
+    minimapView.panY = midY - minimapView.pinchWorldY * nextZoom;
+    clampMinimapPan(minimapEl);
+    renderMinimap();
+  } else if (minimapView.dragging && ev.touches.length === 1) {
+    ev.preventDefault();
+    const p = toMinimapCoords(ev.touches[0].clientX, ev.touches[0].clientY);
+    const dx = p.cx - minimapView.startX;
+    const dy = p.cy - minimapView.startY;
+    if (Math.hypot(dx, dy) > 5) minimapView.moved = true;
+    minimapView.panX = minimapView.origPanX + dx;
+    minimapView.panY = minimapView.origPanY + dy;
+    clampMinimapPan(minimapEl);
+    renderMinimap();
+  }
+}, { passive: false });
+
+minimapEl.addEventListener('touchend', (ev) => {
+  if (minimapView.pinching && ev.touches.length < 2) {
+    minimapView.pinching = false;
+    minimapView.suppressClick = true;
+    setTimeout(() => { minimapView.suppressClick = false; }, 120);
+  }
+  if (minimapView.dragging && ev.touches.length === 0) {
+    minimapView.dragging = false;
+    if (minimapView.moved) {
+      minimapView.suppressClick = true;
+      setTimeout(() => { minimapView.suppressClick = false; }, 120);
+    }
+  }
+});
+
+minimapEl.addEventListener('click', (ev) => {
+  if (minimapView.suppressClick) return;
   const r = state.run;
   if (!r || r.mode !== 'explore' || !r.maze) return;
-  const canvas = $('minimap');
-  const rect = canvas.getBoundingClientRect();
-  const cx = ((ev.clientX - rect.left) / rect.width) * canvas.width;
-  const cy = ((ev.clientY - rect.top) / rect.height) * canvas.height;
-  const gx = Math.floor((cx - minimapLayout.ox) / minimapLayout.tileW);
-  const gy = Math.floor((cy - minimapLayout.oy) / minimapLayout.tileH);
+  const { cx, cy } = toMinimapCoords(ev.clientX, ev.clientY);
+  const wx = (cx - minimapView.panX) / minimapView.zoom;
+  const wy = (cy - minimapView.panY) / minimapView.zoom;
+  const gx = Math.floor((wx - minimapLayout.ox) / minimapLayout.tileW);
+  const gy = Math.floor((wy - minimapLayout.oy) / minimapLayout.tileH);
   if (gx < 0 || gy < 0 || gx >= r.maze.size || gy >= r.maze.size) return;
   const curr = r.maze.rooms.get(r.maze.currentKey);
   const target = r.maze.rooms.get(`${gx},${gy}`);
