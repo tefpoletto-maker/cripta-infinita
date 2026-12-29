@@ -1,4 +1,4 @@
-import { SoundEngine } from './audio.js?v=119';
+import { SoundEngine } from './audio.js?v=120';
 import { AdMobBridge } from './admob.js?v=119';
 import { VfxEngine } from './vfx.js?v=119';
 import {
@@ -371,10 +371,28 @@ const screens = {
   game: $('screen-game'),
 };
 
+function syncMusicTrack() {
+  if (!state.run || !screens.game.classList.contains('active')) {
+    sfx.setMusicTrack('menu');
+    return;
+  }
+  const r = state.run;
+  const activeBoss = r.mode === 'combat' && Array.isArray(r.enemies)
+    ? r.enemies.find((e) => e && e.hp > 0 && e.isBoss)
+    : null;
+  if (activeBoss) {
+    sfx.setMusicTrack((activeBoss.phase >= 2 || r.isSecretBoss) ? 'boss_phase2' : 'boss');
+    return;
+  }
+  const theme = getTheme(r.floor);
+  sfx.setMusicTrack((theme && theme.biomeKey) || 'biome_stone');
+}
+
 function showScreen(name) {
   Object.values(screens).forEach((el) => el.classList.remove('active'));
   screens[name].classList.add('active');
   hideTooltip();
+  syncMusicTrack();
 }
 
 function setLog(msg) {
@@ -3075,6 +3093,7 @@ function checkBossPhaseTransitions() {
       triggered = true;
     }
   });
+  if (triggered) syncMusicTrack();
   return triggered;
 }
 
@@ -5897,6 +5916,7 @@ function updateGameUI() {
 
   const currRoom = r.maze.rooms.get(r.maze.currentKey);
   saveActiveRun();
+  syncMusicTrack();
   if (!isCombat) {
     const meta = ROOM_META[currRoom.type];
     const lbl = currRoom.isBossAntechamber ? 'Fogueira do Chefe' : meta.label;
@@ -6880,9 +6900,12 @@ async function boot() {
   renderMenu();
   requestAnimationFrame(animationLoop);
 
-  // Inicia musica ambiente tranquila no primeiro toque/clique (regra de autoplay iOS/mobile + desktop)
+  // Inicia musica ambiente/bioma no primeiro toque/clique (regra de autoplay iOS/mobile + desktop)
   const unlockAudio = () => {
-    if (sfx.enabled) sfx.init();
+    if (sfx.enabled) {
+      sfx.init();
+      syncMusicTrack();
+    }
     if (sfx.ctx && sfx.ctx.state === 'running') {
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('touchend', unlockAudio);
