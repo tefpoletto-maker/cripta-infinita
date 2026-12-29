@@ -11,7 +11,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=123';
+} from './sprites.js?v=124';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -43,14 +43,14 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=123';
+} from './data.js?v=124';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=123';
+} from './dungeon.js?v=124';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -912,15 +912,38 @@ function isRelicUnlocked(rel) {
 }
 
 function sanitizeEquippedRelics() {
-  if (!state.meta || !Array.isArray(state.meta.equippedRelics)) return;
-  const filtered = state.meta.equippedRelics.filter((id) => {
-    const rel = PERMANENT_RELICS.find((r) => r.id === id);
-    return Boolean(rel && isRelicUnlocked(rel));
-  });
-  if (filtered.length !== state.meta.equippedRelics.length) {
-    state.meta.equippedRelics = filtered;
-    writeSave(state.meta);
+  if (!state.meta) return;
+  let dirty = false;
+  // Se um save antigo de teste ja tinha comprado reliquias de Andar 10/15/20 antes da trava existir,
+  // reembolsa 100% das Almas investidas e remove da posse para que atingir o andar libere APENAS a compra!
+  if (Array.isArray(state.meta.ownedRelics)) {
+    const keptOwned = [];
+    for (const id of state.meta.ownedRelics) {
+      const rel = PERMANENT_RELICS.find((r) => r.id === id);
+      if (rel && !isRelicUnlocked(rel)) {
+        const lvl = Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
+        let refund = rel.cost;
+        for (let k = 1; k < lvl; k++) refund += getRelicUpgradeCost(rel, k);
+        state.meta.souls = (state.meta.souls || 0) + refund;
+        if (state.meta.relicLevels) delete state.meta.relicLevels[id];
+        dirty = true;
+      } else {
+        keptOwned.push(id);
+      }
+    }
+    if (dirty) state.meta.ownedRelics = keptOwned;
   }
+  if (Array.isArray(state.meta.equippedRelics)) {
+    const filtered = state.meta.equippedRelics.filter((id) => {
+      const rel = PERMANENT_RELICS.find((r) => r.id === id);
+      return Boolean(rel && isRelicUnlocked(rel) && (state.meta.ownedRelics || []).includes(id));
+    });
+    if (filtered.length !== state.meta.equippedRelics.length) {
+      state.meta.equippedRelics = filtered;
+      dirty = true;
+    }
+  }
+  if (dirty) writeSave(state.meta);
 }
 
 function hasMasterCrown() {
@@ -1108,7 +1131,7 @@ function renderMenu() {
   const eq = $('equipped-preview');
   eq.innerHTML = '';
   if (state.meta.equippedRelics.length === 0) {
-    eq.innerHTML = '<span class="hint-text">Nenhuma reliquia equipada.</span>';
+    eq.innerHTML = '<span class="hint-text" style="font-size:9.5px">Nenhuma equipada (toque p/ abrir a Forja)</span>';
   } else {
     state.meta.equippedRelics.forEach((id) => {
       const rel = PERMANENT_RELICS.find((r) => r.id === id);
@@ -1159,7 +1182,7 @@ function renderForge() {
     const lvl = getRelicLevel(rel.id);
     const maxLvl = rel.maxLvl || 1;
     const lockNote = !unlocked
-      ? `<span class="relic-lock-pill">Bloqueada: supere o Andar ${rel.unlockFloor} (melhor concluido: ${bestCleared}${owned ? ' | nivel preservado' : ''})</span>`
+      ? `<span class="relic-lock-pill">Supere o Andar ${rel.unlockFloor} p/ liberar compra (${rel.cost} Almas)</span>`
       : '';
     const card = document.createElement('div');
     card.className = `relic-card ${equipped ? 'equipped' : ''} ${unlocked ? '' : 'locked-relic'}`;
@@ -4966,7 +4989,7 @@ function winCombat() {
       metaDirty = true;
       const newlyUnlocked = PERMANENT_RELICS.filter((rel) => (rel.unlockFloor || 0) > prevHighest && (rel.unlockFloor || 0) <= r.floor);
       if (newlyUnlocked.length > 0) {
-        clearMsg += ` Novas Reliquias liberadas na Forja: ${newlyUnlocked.map((x) => x.name).join(', ')}!`;
+        clearMsg += ` Compra liberada na Forja: ${newlyUnlocked.map((x) => x.name).join(', ')}!`;
       }
     }
     if (r.floor >= 10 && !r.cls.isPeasant) {
@@ -7024,6 +7047,17 @@ function openFeedbackModal() {
 }
 
 $('btn-open-forge').addEventListener('click', () => { sfx.click(); showScreen('forge'); renderForge(); });
+if ($('menu-relics-bar')) {
+  $('menu-relics-bar').addEventListener('click', () => { sfx.click(); showScreen('forge'); renderForge(); });
+  $('menu-relics-bar').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      sfx.click();
+      showScreen('forge');
+      renderForge();
+    }
+  });
+}
 $('btn-feedback').addEventListener('click', () => { sfx.click(); openFeedbackModal(); });
 $('btn-forge-back').addEventListener('click', () => { sfx.click(); showScreen('menu'); renderMenu(); });
 $('btn-ad-chest').addEventListener('click', async () => {

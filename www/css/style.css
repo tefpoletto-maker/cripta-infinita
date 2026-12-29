@@ -72,6 +72,7 @@ html, body {
 }
 
 .screen.active { display: flex; }
+#screen-menu { overflow: hidden; gap: 6px; }
 .hidden { display: none !important; }
 
 /* === MENU INICIAL (ESTETICA 16-BIT MEDIEVAL SOMBRIA) === */
@@ -205,7 +206,7 @@ html, body {
   text-shadow: 1px 1px 0 #0a0b12;
 }
 
-.class-stack { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
+.class-stack { display: flex; flex-direction: column; gap: 6px; flex: 1 1 0; min-height: 170px; overflow-y: auto; padding-right: 2px; }
 .class-card.locked { opacity: 0.78; border-style: dashed; }
 .class-lock-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
 .class-badge-lock { font-size: 8.5px; background: #421c2a; border: 1px solid #f06e82; color: #ffb8c6; padding: 1px 4px; }
@@ -313,26 +314,49 @@ html, body {
 .class-paths { font-size: 10px; color: #96d1ff; }
 .class-stats { font-size: 10px; color: #7ae89b; font-weight: bold; }
 
-.equipped-preview { display: flex; gap: 5px; flex-wrap: wrap; min-height: 24px; }
+.menu-relics-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #131624;
+  border: 1px solid var(--border);
+  padding: 4px 7px;
+  flex-shrink: 0;
+  cursor: pointer;
+  min-height: 28px;
+  overflow-x: auto;
+}
+.menu-relics-bar:hover { border-color: var(--border-gold); background: #191d30; }
+.menu-relics-label {
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--gold);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.equipped-preview { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; min-height: 0; flex: 1; min-width: 0; }
 .relic-chip {
   background: #292038;
   border: 1px solid var(--border-gold);
-  font-size: 10px;
-  padding: 2px 7px 2px 4px;
+  font-size: 9.5px;
+  padding: 1px 5px 1px 3px;
   color: #ffe9a8;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  white-space: nowrap;
 }
 .relic-chip-icon {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   image-rendering: pixelated;
   object-fit: contain;
   flex-shrink: 0;
 }
 
-.menu-actions { margin-top: auto; display: flex; flex-direction: column; gap: 7px; padding-top: 4px; }
+.menu-actions { margin-top: 0; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
 .menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .menu-footer-row {
   display: flex;
