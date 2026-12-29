@@ -948,7 +948,7 @@ export const EXTRA_HERO_CLASSES = [
               desc: 'Cura voce e seus pets, limpa penalidades e ergue Barreira.',
             },
           },
-          5: { name: 'Matilha do Amor ★', summary: 'Estrela: pets atacam 2x em alvos com debuff e voce sofre 25% menos dano com pet vivo!', flag: 'ev_symbiotic', passiveBonus: { summonPower: 0.35 } },
+          5: { name: 'Matilha do Amor ★', summary: 'Estrela: pets atacam 2x em alvos com debuff e voce sofre 25% menos dano com pet vivo!', flag: 'peasant_pack_love', passiveBonus: { summonPower: 0.35 } },
         },
       },
       teacher: {
@@ -956,7 +956,7 @@ export const EXTRA_HERO_CLASSES = [
         desc: 'Aprende magias basicas e encanta seus proprios equipamentos sozinho!',
         steps: {
           1: {
-            name: 'Raio de Giz', summary: 'Ativa (Raio, 1 Alvo + recupera 10 MP) + Passiva (+16 MP Max)!',
+            name: 'Raio de Giz', summary: 'Ativa (Raio, 1 Alvo + recupera 7 MP) + Passiva (+16 MP Max)!',
             passiveBonus: { maxMp: 16 },
             skill: {
               id: 'tc_1', name: 'Raio de Giz', mp: 5, type: 'attack_regen', category: 'magic',

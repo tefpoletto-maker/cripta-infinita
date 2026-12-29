@@ -149,9 +149,14 @@ export function generateFloorMaze(floorNum, extraTreasure = false) {
     }
   }
 
-  // Salas especiais preferem pontas (sem sobrescrever a Fogueira Especial da antecamara!)
+  // Reserva 1 sala adjacente ao Hub para combate ANTES de distribuir salas especiais (evita sobrescrever Ferreiro/Mercador/Bau!)
+  const hubAdj = nonStart.filter((r) => r.dist === 1 && (!bossParent || r.key !== bossParent.key));
+  const reservedCombat = hubAdj.length > 0 ? hubAdj[0] : null;
+  if (reservedCombat) reservedCombat.type = ROOM_TYPES.COMBAT;
+
+  // Salas especiais preferem pontas (sem sobrescrever a Fogueira Especial da antecamara nem o combate reservado do Hub!)
   const specialSlots = [...deadEnds, ...corridors.sort(() => Math.random() - 0.5)]
-    .filter((r) => !bossParent || r.key !== bossParent.key);
+    .filter((r) => (!bossParent || r.key !== bossParent.key) && (!reservedCombat || r.key !== reservedCombat.key));
 
   // Andar 1 tem 5% de chance rara de gerar 1 Elite! Andares seguintes crescem de 1 ate 4 Elites.
   const eliteCount = floorNum === 1 ? (Math.random() < 0.05 ? 1 : 0) : (floorNum === 2 ? 1 : (floorNum <= 4 ? 2 : (floorNum <= 6 ? 3 : 4)));
@@ -179,12 +184,6 @@ export function generateFloorMaze(floorNum, extraTreasure = false) {
       room.type = ROOM_TYPES.COMBAT;
     }
   });
-
-  // Garante pelo menos 1 combate logo na saida do Hub (sem mexer na Antecamara do Chefe)
-  const hubAdj = nonStart.filter((r) => r.dist === 1 && !r.isBossAntechamber);
-  if (hubAdj.length > 0 && !hubAdj.some((r) => r.type === ROOM_TYPES.COMBAT)) {
-    hubAdj[0].type = ROOM_TYPES.COMBAT;
-  }
 
   revealNeighbors(rooms, startRoom);
 

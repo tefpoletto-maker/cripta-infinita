@@ -155,9 +155,17 @@ export class SoundEngine {
   setBackgroundPaused(paused) {
     if (!this.ctx) return;
     if (paused) {
+      if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
       this.ctx.suspend().catch(() => {});
     } else if (this.enabled) {
       this.ctx.resume().catch(() => {});
+      if (this.bgmRunning && this.musicEnabled && !this.bgmTimer) {
+        this.bgmRunning = false;
+        this.startMusic();
+      }
     }
   }
 
@@ -207,7 +215,7 @@ export class SoundEngine {
   playTone(freq, duration = 0.08, type = 'square', volume = 0.11, slideTo = null, delay = 0) {
     if (!this.enabled || !this.sfxEnabled) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -227,7 +235,7 @@ export class SoundEngine {
   playNoise(duration = 0.12, volume = 0.12, filterFreq = 1200, filterType = 'bandpass', delay = 0) {
     if (!this.enabled || !this.sfxEnabled) return;
     this.init();
-    if (!this.ctx || !this.noiseBuffer) return;
+    if (!this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;

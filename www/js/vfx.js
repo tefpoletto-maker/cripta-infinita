@@ -10,9 +10,12 @@ export class VfxEngine {
     this.hitStop = 0;     // frames congelados em criticos/ultimates
     this.flashColor = null;
     this.flashAlpha = 0;
+    this._timers = new Set();
   }
 
   clear() {
+    this._timers.forEach((id) => clearTimeout(id));
+    this._timers.clear();
     this.effects = [];
     this.particles = [];
     this.floaters = [];
@@ -69,7 +72,8 @@ export class VfxEngine {
   spawnMultiHit(sx, sy, tx, ty, hits = 2) {
     const count = Math.max(2, Math.min(4, hits));
     for (let i = 0; i < count; i++) {
-      setTimeout(() => {
+      const tid = setTimeout(() => {
+        this._timers.delete(tid);
         const ox = (i - (count - 1) / 2) * 14;
         const oy = (i % 2 === 0 ? -9 : 9);
         this.effects.push({
@@ -84,6 +88,7 @@ export class VfxEngine {
         this.spawnParticles(tx + ox, ty + oy, i % 2 === 0 ? '#fff5a8' : '#ff6b7a', 11, 4.2, 0.05, 3);
         this.addTrauma(0.24);
       }, i * 105);
+      this._timers.add(tid);
     }
   }
 

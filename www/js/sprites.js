@@ -23,7 +23,7 @@ const SPRITE_KEYS = [
   'monster_animated_armor', 'monster_siphon_wraith', 'monster_stone_golem', 'monster_radiant_sentinel',
   'elite_minotaur', 'elite_goblin_champ', 'elite_shadow_wraith', 'elite_demon_lord',
   'boss_goblin', 'boss_lich', 'boss_minotaur', 'boss_golem', 'boss_dragon', 'boss_dragon_phase2', 'boss_abyss',
-  'chest', 'campfire', 'blacksmith', 'trap', 'riddle', 'altar', 'merchant', 'fountain', 'portal',
+  'chest', 'campfire', 'blacksmith', 'trap', 'altar', 'merchant', 'fountain', 'portal',
   'torch', 'banner_red', 'banner_blue', 'banner_purple',
 ];
 
@@ -57,7 +57,7 @@ const PORTRAIT_KEYS = [
   'alchemist', 'mechanic',
 ];
 
-const ART_VER = '118';
+const ART_VER = '119';
 const rawImages = new Map();
 const loadingSprites = new Set();
 const portraitImages = new Map();
@@ -131,13 +131,16 @@ export function getPortraitCanvas(key) {
   return c;
 }
 
+let cachedFallback64 = null;
 function makeFallback64() {
+  if (cachedFallback64) return cachedFallback64;
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#5e3c85';
   ctx.fillRect(16, 16, 32, 32);
+  cachedFallback64 = c;
   return c;
 }
 
@@ -153,7 +156,12 @@ export function getSpriteCanvas(key, variant = 0, isElite = false) {
       loadImage(`assets/sprites/${key}.png?v=${ART_VER}`).then((loaded) => {
         if (loaded) {
           rawImages.set(key, loaded);
-          variantCache.delete(cacheKey);
+          for (const ck of [...variantCache.keys()]) {
+            if (ck.startsWith(`${key}_`)) variantCache.delete(ck);
+          }
+          for (const wk of [...whiteCache.keys()]) {
+            if (wk.startsWith(`${key}_`) || wk === key) whiteCache.delete(wk);
+          }
         }
       });
     }
