@@ -57,7 +57,7 @@ const PORTRAIT_KEYS = [
   'alchemist', 'mechanic',
 ];
 
-const ART_VER = '117';
+const ART_VER = '118';
 const rawImages = new Map();
 const loadingSprites = new Set();
 const portraitImages = new Map();
