@@ -106,3 +106,18 @@ Onde $L$ e o nivel equivalente do inimigo derrotado e $L_p$ e o nivel atual do j
 3. **Adotar o amortecedor de XP relativo ao nivel esperado do andar (`((2*L_andar + 10) / (L_andar + L_heroi + 10))^2.5`)**: mantem a progressao natural dos niveis `1 a 20` sem inflar niveis absurdos em runs longas.
 4. **DOTs hibridos (Base + `%` moderada de HP Maximo com teto em Chefes)**: inspirados em `1/16` e `1/8` da Bulbapedia, mantendo Veneno, Queimadura e Sangramento relevantes do Andar 1 ao Andar 30.
 5. **Variacao aleatoria controlada (`0,90 a 1,00` ou `0,85 a 1,00`) e Criticos ignorando buffs defensivos do inimigo**: valoriza classes de Critico contra inimigos `Blindados` e Chefes com alta defesa.
+
+## 9. Implementacao Ativa na Cripta Infinita (?v=134)
+
+Todas as equacoes acima foram adaptadas e integradas diretamente ao motor de combate e progressao da **Cripta Infinita** em `www/js/data.js` e `www/js/game.js`:
+
+* **Equacao Central de Dano (`calcBulbapediaDamage`)**: Substituiu a subtracao linear antiga (`ATQ menos DEF`) pela formula oficial com termo de nivel (`floor(2 * Nivel / 5) + 2`), **Poder Base** de cada habilidade (`65 * mult` no heroi e `35 a 96` nos golpes dos monstros), razao multiplicativa `A_eff / D_eff` (Fisico sobre Fisico e Magico sobre Magico) e rolagem aleatoria discreta em `16` passos de `0,85 a 1,00` (`rollBulbapediaRandom`).
+* **Fator de Multiplos Alvos (`Targets`) e Afinidade `STAB`**: Habilidades que atingem `2` ou `3+` inimigos vivos simultaneamente aplicam o fator de dispersao (`0,92x` em 2 alvos; `0,84x` em 3+ alvos; `1,00x` contra alvo unico), e usar golpes do mesmo elemento dos seus equipamentos defensivos concede bonus `STAB` (`1,12x` com 1 peca; `1,18x` com 2 pecas do elemento).
+* **Estagios de Critico e Regra de Bypass (`calcBulbapediaCritChance`)**: Chance critica mapeada nos degraus da Bulbapedia (`1/24`, `1/8`, `1/2`, `100%`) com multiplicador base `1,50x` (Geracao VI+), **ignorando penalidades ofensivas de Queimadura/Gelo no atacante e ignorando o bonus defensivo da variante Blindado no alvo**.
+* **Precisao e Esquiva por Estagios Liquidos (`getBulbapediaAccEvaMult`)**: Golpes pesados/especiais dos monstros possuem Precisao propria (`93% a 96%`) combinada aos estagios temporarios de esquiva do heroi pela curva `3 / (3 + estagio)` respeitando o limite maximo de `70%` de esquiva.
+* **Status Proporcionais ao HP Maximo e Simetria Fisico/Magico**:
+  * **Queimadura (`Burn`)**: `1/16` (`6,25%`) do HP Maximo por turno e reduz em `22%` o dano **Fisico** causado (exceto com *Recusa em Cair / Imortal*).
+  * **Gelo (`Frostbite / Chill`)**: Reduz em `22%` o dano **Magico** causado (e `10% a 12%` do Fisico).
+  * **Veneno (`Poison`)**: `1/12` (`8,33%`) do HP Maximo por turno nos monstros (`~1/13` no heroi).
+  * **Sangramento (`Bleed / Toxic`)**: Progressivo a cada turno consecutivo (`1/16`, `2/16`, `3/16` do HP Maximo, com teto calibrado em Chefes).
+* **Curva Cubica de Nivel (`xpRequiredForLevel`) e XP Escalonado (`calcBulbapediaScaledXp`)**: Cada monstro possui `Nv.` proprio exibido na placa de combate, e o XP recebido aplica `((2*L + 10) / (L + Lp + 10))^2,5`, acelerando quem esta atras da curva e amortecendo naturalmente o supernivelamento.

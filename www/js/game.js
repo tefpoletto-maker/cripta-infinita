@@ -35,6 +35,13 @@ import {
   RIDDLES,
   TRAPS,
   xpRequiredForLevel,
+  getFloorExpectedLevel,
+  calcBulbapediaScaledXp,
+  getBulbapediaStatStageMult,
+  getBulbapediaAccEvaMult,
+  calcBulbapediaCritChance,
+  rollBulbapediaRandom,
+  calcBulbapediaDamage,
   MAX_UPGRADE_LVL,
   COSMIC_MAX_UPGRADE_LVL,
   isCosmicEquip,
@@ -49,7 +56,7 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=130';
+} from './data.js?v=134';
 import {
   ROOM_TYPES,
   ROOM_META,
@@ -855,22 +862,22 @@ function describeEnemyIntentPlain(e) {
       return {
         emoji: bInfo.emoji,
         moveName,
-        shortDesc: `${moveName}: 2 golpes ${stWord}s de ${tInfo.name} (${intent.dmg} x 2)!`,
-        fullDesc: `Ataque Especial Duplo (${stWord}, tipo ${tInfo.name}): golpeia 2 vezes seguidas com ${intent.dmg} de poder base por acerto.`,
+        shortDesc: `${moveName}: 2 golpes ${stWord}s de ${tInfo.name} (~${intent.dmg} x 2)!`,
+        fullDesc: `Ataque Especial Duplo (${stWord}, tipo ${tInfo.name}, Poder ${intent.power || 35}x2, Precisao ${Math.round((intent.acc || 0.96) * 100)}%): golpeia 2 vezes seguidas (~${intent.dmg} por acerto).`,
       };
     case 'heavy':
       return {
         emoji: bInfo.emoji,
         moveName,
-        shortDesc: `${moveName}: Especial ${stWord} de ${tInfo.name} (${intent.dmg} poder base)!`,
-        fullDesc: `Ataque Especial Poderoso (${stWord}, tipo ${tInfo.name}) com ${intent.dmg} de poder base (reduzido pela sua ${intent.style === 'magic' ? 'DEF Magica' : 'DEF Fisica'}).`,
+        shortDesc: `${moveName}: Especial ${stWord} de ${tInfo.name} (~${intent.dmg} dano)!`,
+        fullDesc: `Ataque Especial Poderoso (${stWord}, tipo ${tInfo.name}, Poder ${intent.power || 82}, Precisao ${Math.round((intent.acc || 0.93) * 100)}%): estimado em ~${intent.dmg} de dano contra sua ${intent.style === 'magic' ? 'DEF Magica' : 'DEF Fisica'}.`,
       };
     default:
       return {
         emoji: bInfo.emoji,
         moveName,
-        shortDesc: `${moveName}: Ataque ${stWord} de ${tInfo.name} (${intent.dmg} poder base).`,
-        fullDesc: `Ataque padrao (${stWord}, tipo ${tInfo.name}) com ${intent.dmg} de poder base (mitigado pela sua ${intent.style === 'magic' ? 'DEF Magica' : 'DEF Fisica'}).`,
+        shortDesc: `${moveName}: Ataque ${stWord} de ${tInfo.name} (~${intent.dmg} dano).`,
+        fullDesc: `Ataque padrao (${stWord}, tipo ${tInfo.name}, Poder ${intent.power || 58}, Precisao 100%): estimado em ~${intent.dmg} de dano contra sua ${intent.style === 'magic' ? 'DEF Magica' : 'DEF Fisica'}.`,
       };
   }
 }
@@ -889,7 +896,7 @@ function openEnemyIntentModal() {
     return `
       <div class="choice-card" style="border-color:${idx === r.selectedEnemyIdx ? 'var(--gold)' : bInfo.border}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-          <strong>${info.emoji} ${e.name} (${e.hp}/${e.maxHp} HP)</strong>
+          <strong>${info.emoji} ${e.name} Nv.${e.level || getFloorExpectedLevel(r.floor)} (${e.hp}/${e.maxHp} HP)</strong>
           <div>${typesHtml}</div>
         </div>
         <p style="color:#fff2a6"><strong>Proxima Acao (${info.moveName}):</strong> ${info.fullDesc}</p>
@@ -3460,6 +3467,94 @@ function getEnemyMoveStyle(e, type) {
   return 'physical';
 }
 
+// Helpers matematicos Bulbapedia para Status Proporcionais (1/16, 1/12, N/16 progressivo), STAB e Estimativa Inimiga
+function calcEnemyDotTick(e, kind, r, nextBleedStage = null) {
+  if (!e || !r) return 0;
+  const fl = r.floor || 1;
+  const mHp = Math.max(20, e.maxHp || 40);
+  if (kind === 'burn') {
+    const raw = Math.max(4, Math.round(mHp / 16));
+    const capped = e.isBoss ? Math.min(raw, Math.round(16 + fl * 5.5)) : raw;
+    return Math.max(3, Math.round(capped * (1 + (r.passives.burnPower || 0))));
+  }
+  if (kind === 'poison') {
+    const raw = Math.max(4, Math.round(mHp / 12));
+    const capped = e.isBoss ? Math.min(raw, Math.round(20 + fl * 6.5)) : raw;
+    return Math.max(3, Math.round(capped * (1 + (r.passives.poisonPower || 0))));
+  }
+  if (kind === 'bleed') {
+    const stg = nextBleedStage !== null ? nextBleedStage : Math.min(3, (e.bleedTicks || 0) + 1);
+    const raw = Math.max(4, Math.round((mHp * stg) / 16));
+    const capped = e.isBoss ? Math.min(raw, Math.round((14 + fl * 5) * stg)) : raw;
+    return Math.max(4, Math.round(capped * (1 + (r.passives.bleedPower || 0))));
+  }
+  if (kind === 'acid') {
+    const raw = Math.max(3, Math.round(mHp / 20));
+    const capped = e.isBoss ? Math.min(raw, Math.round(14 + fl * 4.5)) : raw;
+    return Math.max(2, Math.round(capped * (1 + (r.passives.poisonPower || 0) * 0.5)));
+  }
+  return 0;
+}
+
+function calcHeroDotTick(r, kind, nextBleedStage = null) {
+  if (!r) return 0;
+  const mHp = Math.max(40, r.maxHp || 80);
+  let val = 0;
+  if (kind === 'burn') val = Math.max(3, Math.round(mHp / 16));
+  else if (kind === 'poison') val = Math.max(4, Math.round(mHp / 13));
+  else if (kind === 'bleed') {
+    const stg = nextBleedStage !== null ? nextBleedStage : Math.min(3, (r.heroBleedTicks || 0) + 1);
+    val = Math.max(4, Math.round((mHp * stg) / 20));
+  }
+  if (val > 0 && r.flags && r.flags.has('bz_undying_rage')) {
+    val = Math.max(1, Math.round(val * 0.50));
+  }
+  return val;
+}
+
+function getHeroStabMult(atkType, eff) {
+  const norm = normalizeType(atkType);
+  if (!norm || norm === 'neutral' || !eff || !Array.isArray(eff.playerTypes)) return 1.0;
+  const matchCount = eff.playerTypes.filter((t) => normalizeType(t) === norm).length;
+  if (matchCount >= 2) return 1.18;
+  if (matchCount === 1) return 1.12;
+  return 1.0;
+}
+
+function getEnemyMoveStatusMult(e, style) {
+  if (!e) return 1.0;
+  let m = 1.0;
+  // Bulbapedia Burn (reduz dano Fisico) + Frostbite/Chill (reduz dano Magico)
+  if ((e.burn || 0) > 0 && style === 'physical') m *= 0.78;
+  if ((e.chill || 0) > 0) m *= (style === 'magic' ? 0.78 : 0.88);
+  return m;
+}
+
+function estimateEnemyMoveVsHero(e, power, style) {
+  const r = state.run;
+  const eLv = 10 + (e.level || getFloorExpectedLevel(r ? r.floor : 1));
+  const rawOff = style === 'magic' ? (e.mag ?? e.atk) : e.atk;
+  const stab = (e.attackType && normalizeType(e.attackType) !== 'neutral' && (e.types || []).includes(normalizeType(e.attackType))) ? 1.08 : 1.0;
+  const statusMult = getEnemyMoveStatusMult(e, style);
+  let heroDef = 3;
+  let tmMult = 1.0;
+  if (r && r.cls) {
+    const eff = getEffectiveStats(r);
+    heroDef = style === 'magic' ? eff.mdef : eff.def;
+    tmMult = getEffectiveTypeMatch(e.attackType, eff.playerTypes).mult;
+  }
+  return calcBulbapediaDamage({
+    attackerLevel: eLv,
+    power,
+    atkStat: rawOff,
+    defStat: heroDef,
+    stabMult: stab,
+    typeMult: tmMult,
+    statusAtkMult: statusMult,
+    randomMult: 0.925,
+  });
+}
+
 function computeEnemyIntent(e) {
   const atkTypeInfo = COMBAT_TYPES[normalizeType(e.attackType)] || COMBAT_TYPES.neutral;
   const tShort = atkTypeInfo.id !== 'neutral' ? `[${atkTypeInfo.short}] ` : '';
@@ -3470,12 +3565,12 @@ function computeEnemyIntent(e) {
   }
   if (e.chargeStage === 2) {
     const style = e.atkStyle === 'physical' ? 'physical' : 'magic';
-    const baseOff = style === 'magic' ? (e.mag ?? e.atk) : e.atk;
-    const val = Math.round((e.chill > 0 ? baseOff * 0.78 : baseOff) * 1.65);
+    const power = 104;
+    const val = estimateEnemyMoveVsHero(e, power, style);
     const curFl = state.run ? state.run.floor : 6;
     const healPct = curFl <= 5 ? 0.11 : (e.phase >= 2 ? 0.16 : 0.20);
     const stTag = style === 'magic' ? 'MAG' : 'FIS';
-    return { type: 'regen_blast', style, label: `[${stTag}] ${tShort}EXPLOSAO+CURA (${val})`, cls: '', dmg: val, healPct };
+    return { type: 'regen_blast', style, power, acc: 0.95, label: `[${stTag}] ${tShort}EXPLOSAO+CURA (~${val})`, cls: '', dmg: val, healPct };
   }
 
   const pattern = e.pattern || ['attack', 'heavy', 'defend'];
@@ -3488,60 +3583,66 @@ function computeEnemyIntent(e) {
 
   const style = getEnemyMoveStyle(e, type);
   const stTag = style === 'magic' ? 'MAG' : 'FIS';
-  let offStat = style === 'magic' ? (e.mag ?? e.atk) : e.atk;
-  if (e.chill > 0) offStat = Math.round(offStat * 0.75);
 
   if (type === 'charge_1') {
-    return { type: 'charge_1', style: 'magic', label: 'CARREGANDO 1/2 (+ESC)', cls: 'buff', dmg: 0, shield: Math.round(10 + e.def * 1.5) };
+    return { type: 'charge_1', style: 'magic', power: 0, acc: 1.0, label: 'CARREGANDO 1/2 (+ESC)', cls: 'buff', dmg: 0, shield: Math.round(10 + e.def * 1.5) };
   }
   if (type === 'summon_minion') {
-    return { type: 'summon_minion', style: 'magic', label: 'INVOCAR LACAIO!', cls: 'buff', dmg: 0 };
+    return { type: 'summon_minion', style: 'magic', power: 0, acc: 1.0, label: 'INVOCAR LACAIO!', cls: 'buff', dmg: 0 };
   }
   if (type === 'drain_mp') {
-    const val = Math.max(4, Math.round(offStat * 0.78));
+    const power = 50;
+    const val = estimateEnemyMoveVsHero(e, power, 'magic');
     const mpDrain = Math.min(18, 7 + Math.round((state.run ? state.run.floor : 1) * 1.1));
-    return { type: 'drain_mp', style: 'magic', label: `[MAG] SIFAO (${val} / -${mpDrain}MP)`, cls: 'buff', dmg: val, mpDrain };
+    return { type: 'drain_mp', style: 'magic', power, acc: 1.0, label: `[MAG] SIFAO (~${val} / -${mpDrain}MP)`, cls: 'buff', dmg: val, mpDrain };
   }
   if (type === 'heavy') {
-    const val = Math.round(offStat * 1.42);
-    return { type, style, label: `[${stTag}] ${tShort}PESADO (${val})`, cls: '', dmg: val };
+    const power = 89;
+    const val = estimateEnemyMoveVsHero(e, power, style);
+    return { type, style, power, acc: 0.93, label: `[${stTag}] ${tShort}PESADO (~${val})`, cls: '', dmg: val };
   }
   if (type === 'multi') {
-    const per = Math.max(4, Math.round(offStat * 0.62));
-    return { type, style, label: `[${stTag}] ${tShort}DUPLO (${per}x2)`, cls: '', dmg: per, hits: 2 };
+    const power = 38;
+    const per = estimateEnemyMoveVsHero(e, power, style);
+    return { type, style, power, acc: 0.96, label: `[${stTag}] ${tShort}DUPLO (~${per}x2)`, cls: '', dmg: per, hits: 2 };
   }
   if (type === 'defend') {
+    const power = 45;
     const sh = Math.round(8 + Math.max(e.def, e.mdef ?? e.def) * 1.8);
-    const val = Math.round(offStat * 0.70);
-    return { type, style, label: `[${stTag}] ${tShort}ESC+${sh} / Atq(${val})`, cls: 'def', dmg: val, shield: sh };
+    const val = estimateEnemyMoveVsHero(e, power, style);
+    return { type, style, power, acc: 1.0, label: `[${stTag}] ${tShort}ESC+${sh} / Atq(~${val})`, cls: 'def', dmg: val, shield: sh };
   }
   if (type === 'debuff') {
-    const val = Math.round(offStat * 0.88);
+    const power = 56;
+    const val = estimateEnemyMoveVsHero(e, power, style);
     const tName = { poison: 'Veneno', burn: 'Queima', bleed: 'Sangra', chill: 'Gelo' }[e.trait] || 'Penal.';
-    return { type, style, label: `[${stTag}] ${tShort}${tName} (${val})`, cls: 'buff', dmg: val };
+    return { type, style, power, acc: 0.96, label: `[${stTag}] ${tShort}${tName} (~${val})`, cls: 'buff', dmg: val };
   }
   if (type === 'fury') {
     if ((e.furyCount || 0) >= 3) {
-      return { type: 'attack', style, label: `[${stTag}] ${tShort}Ataque (${offStat})`, cls: '', dmg: offStat };
+      const power = 63;
+      const val = estimateEnemyMoveVsHero(e, power, style);
+      return { type: 'attack', style, power, acc: 1.0, label: `[${stTag}] ${tShort}Ataque (~${val})`, cls: '', dmg: val };
     }
     const gain = Math.max(2, Math.round(Math.max(e.atk, e.mag ?? e.atk) * 0.16));
-    return { type, style, label: `FURIA (+${gain} ATQ/MAG)`, cls: 'buff', atkGain: gain };
+    return { type, style, power: 0, acc: 1.0, label: `FURIA (+${gain} ATQ/MAG)`, cls: 'buff', atkGain: gain };
   }
-  return { type: 'attack', style, label: `[${stTag}] ${tShort}Ataque (${offStat})`, cls: '', dmg: offStat };
+  const power = 63;
+  const val = estimateEnemyMoveVsHero(e, power, style);
+  return { type: 'attack', style, power, acc: 1.0, label: `[${stTag}] ${tShort}Ataque (~${val})`, cls: '', dmg: val };
 }
 
 function makeEnemyInstance(base, floor, tier, groupCount) {
-  // Curva V1.0.0 calibrada por simulacao: Andares 1-10 equilibrados; pos-Andar 10 aceleracao exponencial
+  // Curva V1.0.0 calibrada sob a Matematica da Bulbapedia: Andares 1 a 10 equilibrados; pos-Andar 10 aceleracao exponencial
   // (~1% vitoria no Andar 30 mesmo com build maxima Nv.7 Reliquias + Lendario +3, e 0% apos Andar 30!)
   const fMod = (state.run && state.run.floorMod) || FLOOR_MODIFIERS[0];
   const over10 = Math.max(0, floor - 10);
   const over30 = Math.max(0, floor - 30);
   const earlyQuad = Math.min(7, Math.max(0, floor - 3));
-  // Andares 11..30 escalam ate <1% de vitoria no Andar 30; Modo Infinito (31+) segue exponencial continuo jogavel
   const capped10 = Math.min(20, over10);
-  const lateHpMult = (capped10 > 0 ? Math.pow(1.046, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
-  const lateAtkMult = (capped10 > 0 ? Math.pow(1.048, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
-  const lateDefAdd = (capped10 > 0 ? Math.round(capped10 * 0.95) : 0) + (over30 > 0 ? over30 * 3 : 0);
+  const lateHpMult = (capped10 > 0 ? Math.pow(1.045, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.18, over30) : 1.0);
+  const lateAtkMult = (capped10 > 0 ? Math.pow(1.048, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.18, over30) : 1.0);
+  const lateDefAdd = (capped10 > 0 ? Math.round(capped10 * 0.95) : 0) + (over30 > 0 ? over30 * 5 : 0);
 
   const hpScale = (0.94 + (floor - 1) * 0.33 + earlyQuad * earlyQuad * 0.045) * lateHpMult;
   const atkScale = (0.90 + (floor - 1) * 0.24 + earlyQuad * earlyQuad * 0.028) * lateAtkMult;
@@ -3582,6 +3683,7 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
 
   const inst = {
     name: displayName,
+    level: getFloorExpectedLevel(floor, tier),
     sprite: base.sprite,
     phase2Sprite: base.phase2Sprite || base.sprite,
     hasPhase2: Boolean(base.hasPhase2 || (isBoss && floor % 5 === 0)),
@@ -3619,7 +3721,7 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
       : (isElite ? Math.max(1, Math.round(getFloorSoulCap(floor) * 0.22)) : Math.max(1, Math.round(getFloorSoulCap(floor) * 0.10))),
     special: base.special || 'Golpe Mortal',
     turnCount: isBoss ? 0 : Math.floor(Math.random() * 2),
-    poison: 0, burn: 0, bleed: 0, chill: 0, acid: 0, stun: 0, stunImmune: 0,
+    poison: 0, burn: 0, bleed: 0, bleedTicks: 0, chill: 0, acid: 0, stun: 0, stunImmune: 0,
     intent: null,
   };
   inst.intent = computeEnemyIntent(inst);
@@ -4338,55 +4440,83 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
     + (hasLinkPact ? Math.round(eff.mag * 0.38) : 0);
   const targetDefStat = dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def;
 
-  let atkTotal = baseOff * (1 + eff.skillDmgPct);
-  if (r.dodgeFury > 0) atkTotal *= 1.25;
-  if (r.heroDebuffs.chill > 0 && !r.flags.has('bz_undying_rage')) atkTotal *= 0.8;
-  if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.32;
-  if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
-
-  // Multiplicador de Vantagem de Tipos (1.25x / 0.75x padrao; 1.5x / 0.5x no Eco Elemental)
-  const typeMatch = getEffectiveTypeMatch(atkType, e.types);
-  if (r.prestigeId === 'hunter' && typeMatch.relation === 'super') atkTotal *= 1.20;
-
-  // Bonus passivo adicional de Paladino contra Malignos/Malditos
-  const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
-  let holyPassiveMult = 1;
-  if (isHoly && e.evil && r.passives.holyVsEvil > 0) {
-    holyPassiveMult = 1 + r.passives.holyVsEvil;
-  }
-
-  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.acid > 0 ? 1 : 0);
-  if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
-  if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
-  if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
-  const missingPct = 1 - (r.hp / Math.max(1, r.maxHp));
-  if (r.flags.has('wl_blood_pact')) atkTotal *= (1.28 + missingPct * 0.45);
-  if (r.flags.has('bb_missing_hp_rage')) atkTotal *= (1 + missingPct * 0.40);
-  if (r.flags.has('bz_low_hp_vamp') && missingPct >= 0.50) {
-    const selfDebs = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
-    atkTotal *= (1 + selfDebs * 0.25);
-  }
-
-  let critChance = eff.crit + (skill.bonusCrit || 0);
-  if ((r.flags.has('merc_bleed_crit') || r.flags.has('merc_serrated_poison')) && (e.bleed > 0 || e.poison > 0)) critChance += 0.18;
+  // 1. Estagios de Acerto Critico da Bulbapedia (Gen VI+: 1.50x base + ignora debuff de ataque e bonus de defesa!)
+  let extraCritStat = 0;
+  if ((r.flags.has('merc_bleed_crit') || r.flags.has('merc_serrated_poison')) && (e.bleed > 0 || e.poison > 0)) extraCritStat += 0.18;
+  const critChance = calcBulbapediaCritChance(eff.crit + extraCritStat, skill.bonusCrit || 0);
   const isCrit = forceCrit || r.nextCritGuaranteed || Math.random() < critChance;
   if (r.nextCritGuaranteed) r.nextCritGuaranteed = false;
   const warDrumsBonus = (r.flags.has('tot_war_drums') && (r.summons || []).some((s) => s && s.hp > 0 && s.kind === 'totem_war')) ? 0.40 : 0;
-  const critMult = 1.65 + (r.passives.critMultBonus || 0) + warDrumsBonus;
+  const critMult = isCrit ? (1.50 + (r.passives.critMultBonus || 0) + warDrumsBonus) : 1.0;
 
+  // 2. Multiplicadores situacionais e de passivas
+  let otherMult = 1 + eff.skillDmgPct;
+  if (r.dodgeFury > 0) otherMult *= 1.25;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) otherMult *= 1.32;
+  if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) otherMult *= 1.30;
+
+  // Penalidade de Status no Atacante (Burn corta Fisico; Chill/Frostbite corta Magico; Critico e Berzerker Imortal ignoram!)
+  let statusAtkMult = 1.0;
+  if (!isCrit && !r.flags.has('bz_undying_rage')) {
+    if ((r.heroDebuffs.burn || 0) > 0 && dmgStyle === 'physical') statusAtkMult *= 0.78;
+    if ((r.heroDebuffs.chill || 0) > 0) statusAtkMult *= (dmgStyle === 'magic' ? 0.78 : 0.90);
+  }
+
+  // Vantagem de Tipos (1.25x / 0.75x, acumulativa em tipos duplos) + STAB de Afinidade Elemental
+  const typeMatch = getEffectiveTypeMatch(atkType, e.types);
+  if (r.prestigeId === 'hunter' && typeMatch.relation === 'super') otherMult *= 1.20;
+  const stabMult = getHeroStabMult(atkType, eff);
+
+  const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
+  if (isHoly && e.evil && r.passives.holyVsEvil > 0) {
+    otherMult *= (1 + r.passives.holyVsEvil);
+  }
+
+  const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
+  if (negCount > 0 && r.passives.comboBonus > 0) otherMult *= (1 + r.passives.comboBonus);
+  if (negCount > 0 && r.flags.has('as_opportunist')) otherMult *= (1 + negCount * 0.22);
+  if (negCount >= 2 && r.flags.has('bx_torment')) otherMult *= 1.25;
+  const missingPct = 1 - (r.hp / Math.max(1, r.maxHp));
+  if (r.flags.has('wl_blood_pact')) otherMult *= (1.28 + missingPct * 0.45);
+  if (r.flags.has('bb_missing_hp_rage')) otherMult *= (1 + missingPct * 0.40);
+  if (r.flags.has('bz_low_hp_vamp') && missingPct >= 0.50) {
+    const selfDebs = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
+    otherMult *= (1 + selfDebs * 0.25);
+  }
+  if (skill.elementalImbue || r.flags.has('tr_elem_imbue') || r.passives.elementalBonus > 0) {
+    otherMult *= (1 + (r.passives.elementalBonus || 0.24));
+  }
+
+  // 3. Defesa Efetiva do Alvo (Critico ignora bonus defensivo da variante Blindado, conforme Bulbapedia!)
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (isCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
-  let effDef = targetDefStat * (1 - pierce);
+  const rawEnemyDef = (isCrit && e.visualVariant === 2) ? Math.max(0, targetDefStat - 2) : targetDefStat;
+  let effDef = rawEnemyDef * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
-  if (e.acid > 0) effDef *= 0.62;
+  if ((e.acid || 0) > 0) effDef *= 0.62;
 
-  let raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (isCrit ? critMult : 1);
-  let dmg = Math.max(2, Math.round(raw - effDef * 0.62));
+  // 4. Redutor de Multiplos Alvos (Spread Move factor da Bulbapedia) quando atinge 2+ inimigos vivos ao mesmo tempo
+  const tMode = skill.targetMode || 'single';
+  const livingCnt = getLivingEnemyIndices().length;
+  const hitTargets = tMode === 'all' ? livingCnt : (tMode === 'multi2' ? Math.min(2, livingCnt) : 1);
+  const targetsMult = hitTargets >= 3 ? 0.84 : (hitTargets === 2 ? 0.92 : 1.0);
 
-  if (skill.elementalImbue || r.flags.has('tr_elem_imbue') || r.passives.elementalBonus > 0) {
-    dmg += Math.round(baseOff * mult * (r.passives.elementalBonus || 0.3));
-  }
+  // 5. Equacao Central da Bulbapedia + Rolagem Discreta 0.85..1.00 (16 passos)
+  const power = Math.max(20, Math.round(65 * mult));
+  let dmg = calcBulbapediaDamage({
+    attackerLevel: 12 + (r.level || 0),
+    power,
+    atkStat: baseOff,
+    defStat: effDef,
+    targetsMult,
+    stabMult,
+    typeMult: typeMatch.mult,
+    critMult,
+    statusAtkMult,
+    otherMult,
+    randomMult: rollBulbapediaRandom(),
+  });
 
   const hpLost = dealDamageToEnemy(e, dmg);
   const ePt = getEnemyPoint(enemyIdx);
@@ -5548,7 +5678,15 @@ function runSummonsAttackPhase() {
       const loneMult = (r.flags.has('ht_lone_companion') && livingSummons.length === 1) ? 1.55 : 1.0;
       let smDef = (sm.dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def);
       if ((e.acid || 0) > 0) smDef *= 0.62;
-      const raw = Math.max(2, Math.round(sm.atk * loneMult * hits * tm.mult - smDef * 0.4));
+      const raw = calcBulbapediaDamage({
+        attackerLevel: 11 + Math.max(r.level || 0, r.floor || 1),
+        power: 56 * hits,
+        atkStat: sm.atk * loneMult,
+        defStat: smDef,
+        stabMult: 1.08,
+        typeMult: tm.mult,
+        randomMult: rollBulbapediaRandom(),
+      });
       const dealt = dealDamageToEnemy(e, raw);
       if (!sm.isMedBot && sm.shieldPerTurn > 0) r.shield += sm.shieldPerTurn;
       if ((r.flags.has('bx_summon_leech') || r.flags.has('wl_start_imp')) && dealt > 0) healHero(Math.max(1, Math.round(dealt * 0.12)));
@@ -5600,15 +5738,23 @@ function enemyTurnPhase() {
   const seq = combatSeq;
   const hPt = getHeroPoint();
 
-  // 1. DOTs em todos os inimigos vivos
+  // 1. DOTs proporcionais ao HP Maximo (Bulbapedia: 1/16 Queima, 1/12 Veneno, N/16 Sangramento progressivo)
   const dotEvents = [];
   r.enemies.forEach((e, idx) => {
     if (!e || e.hp <= 0) return;
     let dot = 0;
-    if (e.poison > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.poisonPower || 0))); e.poison -= 1; }
-    if (e.burn > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.burnPower || 0))); e.burn -= 1; }
-    if (e.bleed > 0) { dot += Math.round((7 + r.floor * 2) * (1 + (r.passives.bleedPower || 0))); e.bleed -= 1; }
-    if ((e.acid || 0) > 0) { dot += Math.round((4 + r.floor * 1.6) * (1 + (r.passives.poisonPower || 0) * 0.5)); e.acid -= 1; }
+    if (e.poison > 0) { dot += calcEnemyDotTick(e, 'poison', r); e.poison -= 1; }
+    if (e.burn > 0) { dot += calcEnemyDotTick(e, 'burn', r); e.burn -= 1; }
+    if (e.bleed > 0) {
+      e.bleedTicks = Math.min(3, (e.bleedTicks || 0) + 1);
+      dot += calcEnemyDotTick(e, 'bleed', r, e.bleedTicks);
+      e.bleed -= 1;
+      if (e.bleed <= 0) e.bleedTicks = 0;
+    } else {
+      e.bleedTicks = 0;
+    }
+    if ((e.acid || 0) > 0) { dot += calcEnemyDotTick(e, 'acid', r); e.acid -= 1; }
+    e.intent = computeEnemyIntent(e);
     if (dot > 0) {
       const ePt = getEnemyPoint(idx);
       e.hp = Math.max(0, e.hp - dot);
@@ -5635,14 +5781,20 @@ function enemyTurnPhase() {
     return;
   }
 
-  // 2. DOTs no Heroi
+  // 2. DOTs proporcionais a Vida Maxima no Heroi (com progressao Toxic no Sangramento)
   let heroDot = 0;
-  if (r.heroDebuffs.poison > 0) { heroDot += 5 + r.floor; r.heroDebuffs.poison -= 1; }
-  if (r.heroDebuffs.burn > 0) { heroDot += 6 + r.floor; r.heroDebuffs.burn -= 1; }
-  if (r.heroDebuffs.bleed > 0) { heroDot += 6 + r.floor; r.heroDebuffs.bleed -= 1; }
+  if (r.heroDebuffs.poison > 0) { heroDot += calcHeroDotTick(r, 'poison'); r.heroDebuffs.poison -= 1; }
+  if (r.heroDebuffs.burn > 0) { heroDot += calcHeroDotTick(r, 'burn'); r.heroDebuffs.burn -= 1; }
+  if (r.heroDebuffs.bleed > 0) {
+    r.heroBleedTicks = Math.min(3, (r.heroBleedTicks || 0) + 1);
+    heroDot += calcHeroDotTick(r, 'bleed', r.heroBleedTicks);
+    r.heroDebuffs.bleed -= 1;
+    if (r.heroDebuffs.bleed <= 0) r.heroBleedTicks = 0;
+  } else {
+    r.heroBleedTicks = 0;
+  }
   if (r.heroDebuffs.chill > 0) r.heroDebuffs.chill -= 1;
   if (heroDot > 0) {
-    if (r.flags.has('bz_undying_rage')) heroDot = Math.max(1, Math.round(heroDot * 0.50));
     r.hp = Math.max(0, r.hp - heroDot);
     playHeroAnim('hurt', 18);
     vfx.spawnSkillSprite('skull', 'rising', hPt.x, hPt.y, hPt.x, hPt.y - 16, '#e84c88', 36);
@@ -5832,9 +5984,22 @@ function executeSingleEnemyAction(idx) {
       const sPt = getSummonPoint(chosen.i);
       const hits = intent.hits || 1;
       const tm = getEffectiveTypeMatch(e.attackType, [sm.element]);
+      const eLvSm = 10 + (e.level || getFloorExpectedLevel(r.floor));
+      const rawOffSm = intent.style === 'magic' ? (e.mag ?? e.atk) : e.atk;
+      const smDefEq = Math.round(2 + r.floor * 0.9 + (sm.isTotem ? 3 : 0));
+      const stabSm = (e.attackType && normalizeType(e.attackType) !== 'neutral' && (e.types || []).includes(normalizeType(e.attackType))) ? 1.08 : 1.0;
       let totalSmDmg = 0;
       for (let h = 0; h < hits; h++) {
-        totalSmDmg += Math.max(2, Math.round(intent.dmg * tm.mult));
+        totalSmDmg += calcBulbapediaDamage({
+          attackerLevel: eLvSm,
+          power: intent.power || 58,
+          atkStat: rawOffSm,
+          defStat: smDefEq,
+          stabMult: stabSm,
+          typeMult: tm.mult,
+          statusAtkMult: getEnemyMoveStatusMult(e, intent.style),
+          randomMult: rollBulbapediaRandom(),
+        });
       }
       sm.hp = Math.max(0, sm.hp - totalSmDmg);
       playEnemyAnim(idx, mPres.actorAnim, 24);
@@ -5893,9 +6058,17 @@ function executeSingleEnemyAction(idx) {
     return;
   }
 
-  // Esquiva normal (limite estrito de 70%!)
-  const effDodge = Math.min(0.70, eff.dodge + (r.evasiveTurn > 0 ? 0.14 : 0) + (r.evadeBonusTurn || 0));
-  if (Math.random() < effDodge) {
+  // Precisao da Habilidade x Estagios Liquidos de Precisao/Esquiva da Bulbapedia (3 / (3 + estagio), teto 70% esquiva!)
+  let evaStages = 0;
+  if (r.evasiveTurn > 0) evaStages += 1;
+  if ((r.evadeBonusTurn || 0) >= 0.28) evaStages += 2;
+  else if ((r.evadeBonusTurn || 0) > 0) evaStages += 1;
+  const moveAcc = (r.exposedTurns || 0) > 0 ? 1.0 : (intent.acc || 1.0);
+  const stageHitMult = (r.exposedTurns || 0) > 0 ? 1.0 : getBulbapediaAccEvaMult(-evaStages);
+  const hitProb = (r.exposedTurns || 0) > 0
+    ? 1.0
+    : Math.max(0.30, Math.min(1.0, moveAcc * stageHitMult * (1 - eff.dodge)));
+  if (Math.random() >= hitProb) {
     playEnemyAnim(idx, 'attack', 20); playHeroAnim('dodge', 24);
     vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y); sfx.dodge();
     addFloaterAt('ESQUIVA!', '#4fd1e8', hPt.x, hPt.y, true);
@@ -5938,10 +6111,23 @@ function executeSingleEnemyAction(idx) {
   const heroDefStat = isMagicMove ? eff.mdef : eff.def;
   const tmHero = getEffectiveTypeMatch(e.attackType, eff.playerTypes);
   const hits = intent.hits || 1;
+  const eLvHero = 10 + (e.level || getFloorExpectedLevel(r.floor));
+  const rawEnemyOff = isMagicMove ? (e.mag ?? e.atk) : e.atk;
+  const enemyStab = (e.attackType && normalizeType(e.attackType) !== 'neutral' && (e.types || []).includes(normalizeType(e.attackType))) ? 1.08 : 1.0;
+  const enemyStatusMult = getEnemyMoveStatusMult(e, intent.style);
   let totalTaken = 0;
   let totalReflected = 0;
   for (let h = 0; h < hits; h++) {
-    let dmg = Math.max(2, Math.round(intent.dmg * tmHero.mult - heroDefStat * 0.58));
+    let dmg = calcBulbapediaDamage({
+      attackerLevel: eLvHero,
+      power: intent.power || 58,
+      atkStat: rawEnemyOff,
+      defStat: heroDefStat,
+      stabMult: enemyStab,
+      typeMult: tmHero.mult,
+      statusAtkMult: enemyStatusMult,
+      randomMult: rollBulbapediaRandom(),
+    });
     let passiveRed = eff.dmgReduction;
     const hasAliveSummon = r.summons.some((s) => s && s.hp > 0);
     if ((r.flags.has('peasant_pack_love') || r.flags.has('ev_symbiotic') || r.flags.has('ev_symbiotic_double') || r.flags.has('bx_link')) && hasAliveSummon) {
@@ -6155,7 +6341,10 @@ function winCombat() {
   room.cleared = true;
 
   const sumGold = r.enemies.reduce((acc, e) => acc + e.gold, 0);
-  const sumXp = r.enemies.reduce((acc, e) => acc + e.xp, 0);
+  const sumXp = r.enemies.reduce(
+    (acc, e) => acc + calcBulbapediaScaledXp(e.xp, e.level || getFloorExpectedLevel(r.floor), r.level),
+    0
+  );
 
   const wasAmbush = Boolean(r.isAmbush);
   const wasBoss = !wasAmbush && room.type === ROOM_TYPES.BOSS;
@@ -6194,6 +6383,7 @@ function winCombat() {
   r.evadeBonusTurn = 0;
   r.illusions = 0;
   r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+  r.heroBleedTicks = 0;
   r.turnLock = false;
   hideTooltip();
   hideCombatActionBanner();
@@ -7551,56 +7741,81 @@ function estimateSkillDamage(skill, isUltimate = false) {
     atkType = cycle[(cycle.indexOf(r.hunterAmmo || 'fire') + 1) % cycle.length];
   }
 
-  let atkTotal = baseOff * (1 + eff.skillDmgPct);
+  let estOff = baseOff;
   if (skill.type === 'shaman_beast' && r.beastTurns <= 0) {
     const beastPct = dmgStyle === 'magic' ? 0.35 : 0.45;
-    atkTotal = (baseOff + Math.round(baseOff * beastPct)) * (1 + eff.skillDmgPct);
+    estOff = baseOff + Math.round(baseOff * beastPct);
   }
   if (r.flags.has('ht_ammo_imbue') && skill.category === 'physical') atkType = r.hunterAmmo || atkType;
   else if (r.flags.has('pal_holy_strikes') && (skill.attackType === 'weapon' || skill.category === 'physical')) atkType = 'holy';
-  if (r.dodgeFury > 0) atkTotal *= 1.25;
-  if (r.heroDebuffs.chill > 0 && !r.flags.has('bz_undying_rage')) atkTotal *= 0.8;
-  if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) atkTotal *= 1.32;
-  if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
+
+  let otherMult = 1 + eff.skillDmgPct;
+  if (r.dodgeFury > 0) otherMult *= 1.25;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) otherMult *= 1.32;
+  if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) otherMult *= 1.30;
+
+  let statusAtkMult = 1.0;
+  if (!forceCrit && !r.flags.has('bz_undying_rage')) {
+    if ((r.heroDebuffs.burn || 0) > 0 && dmgStyle === 'physical') statusAtkMult *= 0.78;
+    if ((r.heroDebuffs.chill || 0) > 0) statusAtkMult *= (dmgStyle === 'magic' ? 0.78 : 0.90);
+  }
 
   const typeMatch = getEffectiveTypeMatch(atkType, e.types);
-  if (r.prestigeId === 'hunter' && typeMatch.relation === 'super') atkTotal *= 1.20;
+  if (r.prestigeId === 'hunter' && typeMatch.relation === 'super') otherMult *= 1.20;
+  const stabMult = getHeroStabMult(atkType, eff);
   const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
-  const holyPassiveMult = (isHoly && e.evil && r.passives.holyVsEvil > 0) ? (1 + r.passives.holyVsEvil) : 1;
+  if (isHoly && e.evil && r.passives.holyVsEvil > 0) otherMult *= (1 + r.passives.holyVsEvil);
 
   const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
-  if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
-  if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
-  if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
+  if (negCount > 0 && r.passives.comboBonus > 0) otherMult *= (1 + r.passives.comboBonus);
+  if (negCount > 0 && r.flags.has('as_opportunist')) otherMult *= (1 + negCount * 0.22);
+  if (negCount >= 2 && r.flags.has('bx_torment')) otherMult *= 1.25;
   const missEst = 1 - (r.hp / Math.max(1, r.maxHp));
-  if (r.flags.has('wl_blood_pact')) atkTotal *= (1.28 + missEst * 0.45);
-  if (r.flags.has('bb_missing_hp_rage')) atkTotal *= (1 + missEst * 0.40);
+  if (r.flags.has('wl_blood_pact')) otherMult *= (1.28 + missEst * 0.45);
+  if (r.flags.has('bb_missing_hp_rage')) otherMult *= (1 + missEst * 0.40);
   if (r.flags.has('bz_low_hp_vamp') && missEst >= 0.50) {
     const sDeb = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
-    atkTotal *= (1 + sDeb * 0.25);
+    otherMult *= (1 + sDeb * 0.25);
+  }
+  if (skill.elementalImbue || r.flags.has('tr_elem_imbue') || r.passives.elementalBonus > 0) {
+    otherMult *= (1 + (r.passives.elementalBonus || 0.24));
   }
 
   const warDrumsEst = (r.flags.has('tot_war_drums') && (r.summons || []).some((s) => s && s.hp > 0 && s.kind === 'totem_war')) ? 0.40 : 0;
-  const critMult = 1.65 + (r.passives.critMultBonus || 0) + warDrumsEst;
+  const critMult = forceCrit ? (1.50 + (r.passives.critMultBonus || 0) + warDrumsEst) : 1.0;
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
-  let effDef = targetDefStat * (1 - pierce);
+  const rawEnemyDef = (forceCrit && e.visualVariant === 2) ? Math.max(0, targetDefStat - 2) : targetDefStat;
+  let effDef = rawEnemyDef * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
   if ((e.acid || 0) > 0) effDef *= 0.62;
 
-  const raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (forceCrit ? critMult : 1);
-  let perHit = Math.max(2, Math.round(raw - effDef * 0.62));
-  if (skill.elementalImbue || r.flags.has('tr_elem_imbue') || r.passives.elementalBonus > 0) {
-    perHit += Math.round(baseOff * mult * (r.passives.elementalBonus || 0.3));
-  }
+  const tMode = skill.targetMode || 'single';
+  const hitTargets = tMode === 'all' ? livingCount : (tMode === 'multi2' ? Math.min(2, livingCount) : 1);
+  const targetsMult = hitTargets >= 3 ? 0.84 : (hitTargets === 2 ? 0.92 : 1.0);
+  const power = Math.max(20, Math.round(65 * mult));
+
+  let perHit = calcBulbapediaDamage({
+    attackerLevel: 12 + (r.level || 0),
+    power,
+    atkStat: estOff,
+    defStat: effDef,
+    targetsMult,
+    stabMult,
+    typeMult: typeMatch.mult,
+    critMult,
+    statusAtkMult,
+    otherMult,
+    randomMult: 0.925,
+  });
   if (skill.type === 'priest_dome') {
     const sh = Math.round((skill.shieldBase || 28) * (1 + eff.healPower));
     perHit += Math.round((r.shield + sh) * 0.30 * typeMatch.mult);
   }
 
-  const label = hits > 1 ? `${perHit}x${hits}` : `${perHit}`;
-  return { dmg: perHit * hits, label, relation: typeMatch.relation, mult: typeMatch.mult };
+  const label = hits > 1 ? `~${perHit}x${hits}` : `~${perHit}`;
+  return { dmg: perHit * hits, label, power, relation: typeMatch.relation, mult: typeMatch.mult };
 }
 
 function estimateConsumableDamage(item) {
@@ -7728,15 +7943,15 @@ function updateGameUI() {
       const selected = !dead && idx === r.selectedEnemyIdx;
       const pct = Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100));
       const typesHtml = (e.types || ['neutral']).map((t) => renderTypeBadge(t)).join('');
-      const ePoisonDmg = Math.round((6 + r.floor * 2) * (1 + (r.passives.poisonPower || 0)));
-      const eBurnDmg = Math.round((6 + r.floor * 2) * (1 + (r.passives.burnPower || 0)));
-      const eBleedDmg = Math.round((7 + r.floor * 2) * (1 + (r.passives.bleedPower || 0)));
+      const ePoisonDmg = calcEnemyDotTick(e, 'poison', r);
+      const eBurnDmg = calcEnemyDotTick(e, 'burn', r);
+      const eBleedDmg = calcEnemyDotTick(e, 'bleed', r);
       const st = [];
       if (e.shield > 0) st.push(renderStatusBadge('shield', `ESC ${e.shield}`, `Absorve ate ${e.shield} de dano direto.`));
-      if (e.poison > 0) st.push(renderStatusBadge('poison', `VEN ${e.poison}`, `Tira ${ePoisonDmg} HP/turno por ${e.poison}t${r.flags.has('rg_corrosive') ? ' e -35% DEF' : ''}.`));
-      if (e.bleed > 0) st.push(renderStatusBadge('bleed', `SANG ${e.bleed}`, `Tira ${eBleedDmg} HP/turno por ${e.bleed}t.`));
-      if (e.burn > 0) st.push(renderStatusBadge('burn', `QUEIM ${e.burn}`, `Tira ${eBurnDmg} HP/turno por ${e.burn}t.`));
-      if (e.chill > 0) st.push(renderStatusBadge('chill', `GELO ${e.chill}`, `Reduz Ataque inimigo em -25% por ${e.chill}t.`));
+      if (e.poison > 0) st.push(renderStatusBadge('poison', `VEN ${e.poison}`, `Tira ${ePoisonDmg} HP/turno (1/12 HP) por ${e.poison}t${r.flags.has('rg_corrosive') ? ' e -35% DEF' : ''}.`));
+      if (e.bleed > 0) st.push(renderStatusBadge('bleed', `SANG ${e.bleed}`, `Dano progressivo N/16: tira ${eBleedDmg} HP no proximo turno (${e.bleed}t).`));
+      if (e.burn > 0) st.push(renderStatusBadge('burn', `QUEIM ${e.burn}`, `Tira ${eBurnDmg} HP/turno (1/16 HP) e reduz 22% do dano Fisico por ${e.burn}t.`));
+      if (e.chill > 0) st.push(renderStatusBadge('chill', `GELO ${e.chill}`, `Reduz 22% do dano Magico e 12% do Fisico inimigo por ${e.chill}t.`));
       if ((e.acid || 0) > 0) st.push(renderStatusBadge('acid', `ACIDO ${e.acid}`, `Reduz 30% da DEF Fisica e Magica por ${e.acid}t.`));
       if (e.stun > 0) st.push(renderStatusBadge('stun', 'STUN', 'Bloqueia 100% da acao no proximo turno.'));
       if ((e.chargeStage || 0) > 0) st.push(renderStatusBadge('charge', `CARGA ${e.chargeStage}/2`, 'Chefe carregando explosao regenerativa!'));
@@ -7748,7 +7963,7 @@ function updateGameUI() {
       return `
         <div id="enemy-card-${idx}" class="pkmn-plate enemy-card ${compactCls} ${selected ? 'selected-target' : ''} ${dead ? 'dead' : ''}" data-enemy-idx="${idx}">
           <div class="pkmn-row">
-            <span class="pkmn-name">${selected ? '▶ ' : ''}${e.name}</span>
+            <span class="pkmn-name">${selected ? '▶ ' : ''}${e.name} <span style="color:#ffd166;font-size:8.5px">Nv.${e.level || 1}</span></span>
             <div class="type-pills">
               ${typesHtml}
               ${e.isSecretBoss ? '<span class="rare-tag">★ SECRETO</span>' : (e.isRare ? '<span class="rare-tag">◈ RARO</span>' : '')}
@@ -7827,10 +8042,10 @@ function updateGameUI() {
     if (r.illusions > 0) hStatus.push(renderStatusBadge('illusion', `ILUS x${r.illusions}`, `Anula 100% do proximo golpe e devolve ~${hCounterDmg} dano de Raio (${r.illusions} carga(s)).`));
     if (r.beastTurns > 0) hStatus.push(renderStatusBadge('beast', `FERA ${r.beastTurns}t`, `Buff: +45% ATQ e +4 DEF fixa por ${r.beastTurns}t.`));
     if (r.prestigeId === 'hunter') hStatus.push(renderStatusBadge('ammo', `MUN ${COMBAT_TYPES[r.hunterAmmo || 'fire'].short}`, `Disparos convertidos para ${COMBAT_TYPES[r.hunterAmmo || 'fire'].name} (1,25x/0,75x).`));
-    if (r.heroDebuffs.poison > 0) hStatus.push(renderStatusBadge('poison', `VEN ${r.heroDebuffs.poison}`, `Tira ${5 + r.floor} HP/turno por ${r.heroDebuffs.poison}t.`));
-    if (r.heroDebuffs.burn > 0) hStatus.push(renderStatusBadge('burn', `QUEIM ${r.heroDebuffs.burn}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.burn}t.`));
-    if (r.heroDebuffs.bleed > 0) hStatus.push(renderStatusBadge('bleed', `SANG ${r.heroDebuffs.bleed}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.bleed}t.`));
-    if (r.heroDebuffs.chill > 0) hStatus.push(renderStatusBadge('chill', `GELO ${r.heroDebuffs.chill}`, `Reduz seu Ataque em 20% por ${r.heroDebuffs.chill}t.`));
+    if (r.heroDebuffs.poison > 0) hStatus.push(renderStatusBadge('poison', `VEN ${r.heroDebuffs.poison}`, `Tira ${calcHeroDotTick(r, 'poison')} HP/turno (~1/13 HP) por ${r.heroDebuffs.poison}t.`));
+    if (r.heroDebuffs.burn > 0) hStatus.push(renderStatusBadge('burn', `QUEIM ${r.heroDebuffs.burn}`, `Tira ${calcHeroDotTick(r, 'burn')} HP/turno (1/16 HP) e reduz 22% do seu dano Fisico por ${r.heroDebuffs.burn}t.`));
+    if (r.heroDebuffs.bleed > 0) hStatus.push(renderStatusBadge('bleed', `SANG ${r.heroDebuffs.bleed}`, `Dano progressivo: tira ${calcHeroDotTick(r, 'bleed')} HP no proximo turno (${r.heroDebuffs.bleed}t).`));
+    if (r.heroDebuffs.chill > 0) hStatus.push(renderStatusBadge('chill', `GELO ${r.heroDebuffs.chill}`, `Reduz 22% do seu dano Magico e 10% do Fisico por ${r.heroDebuffs.chill}t.`));
     if ((r.barbRageStacks || 0) > 0) hStatus.push(renderStatusBadge('fury', `FURIA +${Math.min(5, r.barbRageStacks) * 8}%`, 'Bonus acumulado de Ataque ao perder Vida nesta batalha.'));
     if ((r.exposedTurns || 0) > 0) hStatus.push(renderStatusBadge('acid', 'EXPOSTO', 'Frenesi Descontrolado: sofre +20% dano e 0% Esquiva neste turno.'));
     $('pkmn-h-status').innerHTML = hStatus.join('');

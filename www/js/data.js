@@ -1530,13 +1530,91 @@ export const HERO_CLASSES = [
   ...EXTRA_HERO_CLASSES,
 ];
 
+// ==========================================
+// MOTOR MATEMATICO INSPIRADO NA BULBAPEDIA (GERACOES III A IX)
+// ==========================================
+
+// Curva cubica de crescimento de XP por nivel (Delta T(L) = T(L+1) - T(L), familia Medium Fast/Slow)
 export function xpRequiredForLevel(level) {
-  const table = [
-    14, 22, 33, 47, 65, 88, 118, 156, 204, 262,
-    330, 410, 505, 615, 740, 885, 1050, 1240, 1455, 1700,
-  ];
-  if (level < table.length) return table[level];
-  return Math.round(2200 * Math.pow(1.34, level - 20));
+  const lv = Math.max(0, Math.floor(level || 0));
+  return Math.round(14 + 2.35 * lv * lv + 0.14 * lv * lv * lv + 5.5 * lv);
+}
+
+// Nivel equivalente esperado das criaturas em cada Andar (usado no termo de Nivel do dano e no XP escalonado)
+export function getFloorExpectedLevel(floor, tier = 'normal') {
+  const fl = Math.max(1, Math.floor(floor || 1));
+  let base;
+  if (fl <= 5) base = 1 + Math.round((fl - 1) * 1.9);
+  else if (fl <= 15) base = 9 + Math.round((fl - 5) * 1.1);
+  else if (fl <= 30) base = 20 + Math.round((fl - 15) * 0.68);
+  else base = 30 + (fl - 30);
+  const tierAdd = (tier === 'boss' || tier === 'secret_boss')
+    ? 2
+    : ((tier === 'elite' || tier === 'distortion' || tier === 'rare') ? 1 : 0);
+  return Math.max(1, base + tierAdd);
+}
+
+// Formula escalonada oficial de XP (Bulbapedia Gen V, VII, VIII e IX): ((2*L + 10) / (L + Lp + 10))^2.5
+export function calcBulbapediaScaledXp(rawXp, enemyLevel, heroLevel) {
+  const L = Math.max(1, enemyLevel || 1);
+  const Lp = Math.max(0, heroLevel || 0);
+  const factor = Math.pow((2 * L + 10) / (L + Lp + 10), 2.5);
+  const clamped = Math.max(0.18, Math.min(1.75, factor));
+  return Math.max(1, Math.round((rawXp || 1) * clamped));
+}
+
+// Multiplicador de estagios (-6 a +6) para atributos regulares (base 2/2)
+export function getBulbapediaStatStageMult(stage = 0) {
+  const s = Math.max(-6, Math.min(6, Math.round(stage || 0)));
+  return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+}
+
+// Multiplicador de estagios (-6 a +6) para Precisao e Esquiva combinadas (base 3/3, piso 33,3% em -6)
+export function getBulbapediaAccEvaMult(netStage = 0) {
+  const s = Math.max(-6, Math.min(6, Math.round(netStage || 0)));
+  return s >= 0 ? (3 + s) / 3 : 3 / (3 - s);
+}
+
+// Estagios de Acerto Critico (Bulbapedia Gen VI+: +0 = 1/24, +1 = 1/8, +2 = 1/2, +3+ = 100%)
+// interpolados suavemente com o atributo Critico da classe/equipamentos
+export function calcBulbapediaCritChance(statCrit = 0.05, skillBonusCrit = 0) {
+  let stage = 0;
+  if (skillBonusCrit >= 0.30) stage += 2;
+  else if (skillBonusCrit >= 0.10) stage += 1;
+  if (statCrit >= 0.48) stage += 2;
+  else if (statCrit >= 0.24) stage += 1;
+  if (stage >= 3) return 1.0;
+  const stageBase = [1 / 24, 1 / 8, 1 / 2, 1.0][stage];
+  const residual = Math.max(0, statCrit - (stage >= 2 ? 0.28 : (stage === 1 ? 0.10 : 0.04))) * 0.75
+    + (skillBonusCrit > 0 && skillBonusCrit < 0.10 ? skillBonusCrit : 0);
+  return Math.min(0.96, Math.max(statCrit, stageBase + residual));
+}
+
+// Variacao aleatoria discreta em 16 passos (0,85 a 1,00 em incrementos de 0,01)
+export function rollBulbapediaRandom() {
+  return (85 + Math.floor(Math.random() * 16)) / 100;
+}
+
+// Equacao central de Dano da Bulbapedia (Nivel, Poder, razao multiplicativa A/D e cadeia de modificadores)
+export function calcBulbapediaDamage({
+  attackerLevel = 12,
+  power = 65,
+  atkStat = 10,
+  defStat = 3,
+  targetsMult = 1.0,
+  stabMult = 1.0,
+  typeMult = 1.0,
+  critMult = 1.0,
+  statusAtkMult = 1.0,
+  otherMult = 1.0,
+  randomMult = 1.0,
+} = {}) {
+  const lvTerm = Math.floor((2 * Math.max(1, attackerLevel)) / 5) + 2;
+  const aEff = 6 + Math.max(1, atkStat) * 1.35;
+  const dEff = 10 + Math.max(0, defStat) * 1.45;
+  const base = Math.floor((lvTerm * Math.max(12, power) * (aEff / dEff)) / 50) + 2;
+  const modChain = targetsMult * stabMult * typeMult * critMult * statusAtkMult * otherMult * randomMult;
+  return Math.max(1, Math.floor(base * modChain));
 }
 
 // Reliquias Eternas (salvas entre rodadas e aprimoraveis ate Nv.7 na Forja!)
