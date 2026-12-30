@@ -7771,10 +7771,24 @@ appShell.addEventListener('click', (ev) => {
   if (state.pinnedTooltipEl) hideTooltip();
 });
 
-function confirmStartNewRun(bonusAdItem = null) {
+async function launchAdEquipRun() {
+  const ok = await ads.showRewarded('Iniciar com Equipamento Aleatorio (Incomum/Raro)');
+  if (ok) {
+    const clsId = state.meta.selectedClassId || 'warrior';
+    const bonusItem = generateEquipment(1, 1, null, clsId);
+    startRun(bonusItem);
+  }
+}
+
+async function confirmStartNewRun({ withAdEquip = false } = {}) {
+  sfx.click();
   const saved = loadSavedRunRaw();
   if (!saved) {
-    startRun(bonusAdItem);
+    if (withAdEquip) {
+      await launchAdEquipRun();
+    } else {
+      startRun(null);
+    }
     return;
   }
   const p = saved.parsed;
@@ -7787,23 +7801,17 @@ function confirmStartNewRun(bonusAdItem = null) {
      <p>Iniciar uma nova masmorra vai sobrescrever esse progresso. O que deseja fazer?</p>`,
     [
       { label: 'Retomar Partida Salva', cls: 'btn-hp', onClick: () => { closeModal(); resumeSavedRun(); } },
-      { label: 'Iniciar Nova Partida', cls: 'btn-primary', onClick: () => { closeModal(); startRun(bonusAdItem); } },
+      withAdEquip
+        ? { label: 'Assistir Ad e Iniciar Nova Partida', cls: 'btn-gold', onClick: async () => { closeModal(); await launchAdEquipRun(); } }
+        : { label: 'Iniciar Nova Partida', cls: 'btn-primary', onClick: () => { closeModal(); startRun(null); } },
       { label: 'Cancelar', cls: 'btn-secondary', onClick: closeModal },
     ]
   );
 }
 
 $('btn-resume-run').addEventListener('click', () => { sfx.click(); resumeSavedRun(); });
-$('btn-start-run').addEventListener('click', () => confirmStartNewRun(null));
-$('btn-start-ad-equip').addEventListener('click', async () => {
-  sfx.click();
-  const ok = await ads.showRewarded('Iniciar com Equipamento Aleatorio (Incomum/Raro)');
-  if (ok) {
-    const clsId = state.meta.selectedClassId || 'warrior';
-    const bonusItem = generateEquipment(1, 1, null, clsId);
-    confirmStartNewRun(bonusItem);
-  }
-});
+$('btn-start-run').addEventListener('click', () => confirmStartNewRun({ withAdEquip: false }));
+$('btn-start-ad-equip').addEventListener('click', () => confirmStartNewRun({ withAdEquip: true }));
 
 function openFeedbackModal() {
   const cls = HERO_CLASSES.find((c) => c.id === state.meta.selectedClassId) || HERO_CLASSES[0];
