@@ -712,4 +712,168 @@ export class SoundEngine {
   defeat() {
     [330, 294, 247, 196, 146].forEach((n, i) => this.playTone(n, 0.18, 'sawtooth', 0.12, null, i * 0.13));
   }
+
+  // Fanfarra dedicada para cada raridade/tipo ao receber itens em batalha ou evento
+  itemAcquire(tier = 0) {
+    if (tier >= 4) {
+      // Cosmico: acorde mistico ascendente com brilho duplo
+      [392, 494, 587, 784, 988, 1175].forEach((f, i) => this.playTone(f, 0.17, i % 2 === 0 ? 'triangle' : 'sine', 0.12, f * 1.03, i * 0.06));
+    } else if (tier === 3) {
+      // Lendario
+      [440, 554, 659, 880, 1175].forEach((f, i) => this.playTone(f, 0.15, 'square', 0.11, null, i * 0.065));
+    } else if (tier === 2) {
+      // Raro / Pedra de Encantamento
+      [494, 622, 740, 988].forEach((f, i) => this.playTone(f, 0.13, 'triangle', 0.11, f * 1.02, i * 0.06));
+    } else {
+      // Comum / Incomum / Pocao / Pergaminho
+      [523, 659, 784].forEach((f, i) => this.playTone(f, 0.10, 'triangle', 0.10, null, i * 0.055));
+    }
+  }
+
+  // Sintese individualizada por habilidade (Heroi, Evocacoes e Monstros):
+  // Combina o timbre da familia da habilidade com assinatura de tom deterministica unica por ID!
+  playSkillSound(idKey = 'skill', family = 'sword') {
+    let hash = 2166136261;
+    const str = String(idKey || family);
+    for (let i = 0; i < str.length; i++) {
+      hash ^= str.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const u = (hash >>> 0);
+    // Variacao musical discreta (0.87x a 1.16x) + intervalo harmonico proprio de cada habilidade
+    const pitch = 0.87 + ((u % 30) / 100);
+    const intervals = [1.19, 1.25, 1.33, 1.5, 1.68];
+    const iv = intervals[(u >>> 5) % intervals.length];
+
+    switch (family) {
+      case 'axe':
+        this.playNoise(0.14, 0.17, Math.round(950 * pitch), 'lowpass', 0);
+        this.playTone(165 * pitch, 0.15, 'sawtooth', 0.15, 52 * pitch, 0);
+        this.playTone(165 * pitch * iv, 0.09, 'square', 0.09, 88 * pitch, 0.04);
+        break;
+      case 'hammer':
+        this.playNoise(0.16, 0.18, Math.round(540 * pitch), 'lowpass', 0.02);
+        this.playTone(135 * pitch, 0.18, 'square', 0.15, 44 * pitch, 0);
+        this.playTone(360 * pitch * iv, 0.10, 'triangle', 0.10, 220 * pitch, 0.03);
+        break;
+      case 'dagger':
+        this.playNoise(0.06, 0.12, Math.round(3100 * pitch), 'highpass', 0);
+        this.playTone(620 * pitch, 0.07, 'sawtooth', 0.11, 210 * pitch, 0);
+        this.playTone(620 * pitch * iv, 0.06, 'triangle', 0.09, 340 * pitch, 0.045);
+        break;
+      case 'twin_blades':
+        for (let i = 0; i < 2; i++) {
+          this.playNoise(0.06, 0.12, Math.round((2100 + i * 420) * pitch), 'highpass', i * 0.10);
+          this.playTone((290 + i * 70) * pitch, 0.07, 'sawtooth', 0.11, 115 * pitch, i * 0.10);
+        }
+        break;
+      case 'arrow':
+      case 'silver_arrow':
+        this.playTone(340 * pitch, 0.05, 'triangle', 0.11, 180 * pitch, 0);
+        this.playNoise(0.08, 0.12, Math.round(2900 * pitch), 'bandpass', 0.03);
+        if (family === 'silver_arrow') {
+          this.playTone(880 * pitch, 0.12, 'sine', 0.11, 1320 * pitch, 0.05);
+        } else {
+          this.playTone(510 * pitch * iv, 0.07, 'sawtooth', 0.09, 240 * pitch, 0.05);
+        }
+        break;
+      case 'bear_trap':
+        this.playNoise(0.10, 0.17, Math.round(1900 * pitch), 'bandpass', 0);
+        this.playTone(390 * pitch, 0.09, 'square', 0.13, 95 * pitch, 0);
+        this.playTone(260 * pitch * iv, 0.07, 'sawtooth', 0.10, 80 * pitch, 0.06);
+        break;
+      case 'claw':
+        this.playNoise(0.11, 0.15, Math.round(1750 * pitch), 'bandpass', 0);
+        this.playTone(270 * pitch, 0.09, 'sawtooth', 0.13, 95 * pitch, 0);
+        this.playTone(240 * pitch * iv, 0.08, 'sawtooth', 0.11, 82 * pitch, 0.06);
+        break;
+      case 'fang':
+        this.playTone(420 * pitch, 0.06, 'sawtooth', 0.13, 125 * pitch, 0);
+        this.playNoise(0.08, 0.14, Math.round(1450 * pitch), 'bandpass', 0.02);
+        this.playTone(310 * pitch, 0.12, 'sine', 0.10, 520 * pitch, 0.07);
+        break;
+      case 'fireball':
+        this.playNoise(0.22, 0.18, Math.round(680 * pitch), 'lowpass', 0);
+        this.playTone(210 * pitch, 0.18, 'sawtooth', 0.11, 68 * pitch, 0.02);
+        this.playTone(210 * pitch * iv, 0.12, 'triangle', 0.08, 120 * pitch, 0.06);
+        break;
+      case 'ice_shard':
+        this.playTone(880 * pitch, 0.07, 'triangle', 0.11, 1420 * pitch, 0);
+        this.playTone(880 * pitch * iv, 0.10, 'sine', 0.10, 580 * pitch, 0.05);
+        this.playNoise(0.08, 0.09, 3900, 'highpass', 0.06);
+        break;
+      case 'boulder':
+        this.playNoise(0.22, 0.19, Math.round(340 * pitch), 'lowpass', 0);
+        this.playTone(105 * pitch, 0.21, 'sawtooth', 0.16, 40 * pitch, 0);
+        this.playTone(105 * pitch * iv, 0.12, 'square', 0.09, 55 * pitch, 0.06);
+        break;
+      case 'thunder':
+        this.playNoise(0.14, 0.17, Math.round(3300 * pitch), 'highpass', 0);
+        this.playTone(960 * pitch, 0.05, 'sawtooth', 0.13, 310 * pitch, 0);
+        this.playTone(960 * pitch * iv, 0.08, 'square', 0.12, 220 * pitch, 0.05);
+        break;
+      case 'skull':
+      case 'eye_curse':
+        this.playTone(310 * pitch, 0.12, 'sawtooth', 0.11, 175 * pitch, 0);
+        this.playTone(310 * pitch * iv, 0.14, 'triangle', 0.10, 145 * pitch, 0.06);
+        this.playNoise(0.10, 0.08, Math.round(900 * pitch), 'bandpass', 0.04);
+        break;
+      case 'scythe':
+        this.playNoise(0.11, 0.15, Math.round(2400 * pitch), 'bandpass', 0);
+        this.playTone(380 * pitch, 0.12, 'sawtooth', 0.13, 96 * pitch, 0);
+        this.playTone(220 * pitch * iv, 0.13, 'square', 0.09, 110 * pitch, 0.05);
+        break;
+      case 'cross':
+        [523, 659, 784].forEach((f, i) => this.playTone(f * pitch, 0.15, 'triangle', 0.10, f * pitch * 1.03, i * 0.045));
+        break;
+      case 'chalice':
+        this.playTone(392 * pitch, 0.10, 'sine', 0.11, 523 * pitch, 0);
+        this.playTone(523 * pitch * iv, 0.15, 'triangle', 0.11, 784 * pitch, 0.07);
+        break;
+      case 'flask_acid':
+      case 'cauldron':
+        this.playTone(290 * pitch, 0.08, 'sine', 0.11, 470 * pitch, 0);
+        this.playTone(410 * pitch, 0.09, 'sine', 0.10, 215 * pitch, 0.065);
+        this.playTone(290 * pitch * iv, 0.09, 'triangle', 0.09, 520 * pitch, 0.12);
+        break;
+      case 'bomb':
+        this.playTone(620 * pitch, 0.06, 'sine', 0.09, 260 * pitch, 0);
+        this.playNoise(0.24, 0.20, Math.round(520 * pitch), 'lowpass', 0.05);
+        this.playTone(125 * pitch, 0.22, 'sawtooth', 0.16, 38 * pitch, 0.05);
+        break;
+      case 'gear':
+        this.playTone(440 * pitch, 0.05, 'square', 0.10, 520 * pitch, 0);
+        this.playTone(580 * pitch, 0.05, 'square', 0.10, 660 * pitch, 0.055);
+        this.playNoise(0.09, 0.12, Math.round(2200 * pitch), 'bandpass', 0.09);
+        break;
+      case 'totem':
+        this.playTone(130 * pitch, 0.16, 'triangle', 0.16, 72 * pitch, 0);
+        this.playTone(195 * pitch * iv, 0.14, 'sine', 0.12, 130 * pitch, 0.07);
+        break;
+      case 'paw':
+        this.playTone(240 * pitch, 0.08, 'sawtooth', 0.11, 360 * pitch, 0);
+        this.playTone(320 * pitch * iv, 0.10, 'triangle', 0.10, 190 * pitch, 0.06);
+        break;
+      case 'mirror':
+        this.playTone(680 * pitch, 0.09, 'sine', 0.10, 1120 * pitch, 0);
+        this.playTone(680 * pitch * iv, 0.11, 'triangle', 0.09, 520 * pitch, 0.055);
+        break;
+      case 'hourglass':
+        this.playTone(740 * pitch, 0.05, 'square', 0.09, 700 * pitch, 0);
+        this.playTone(560 * pitch, 0.08, 'triangle', 0.11, 840 * pitch, 0.08);
+        break;
+      case 'horn':
+        [220, 330, 440].forEach((f, i) => this.playTone(f * pitch, 0.13, 'sawtooth', 0.09, f * pitch * 1.12, i * 0.055));
+        break;
+      case 'shield_bash':
+        this.playTone(280 * pitch, 0.08, 'triangle', 0.13, 440 * pitch, 0);
+        this.playTone(440 * pitch * iv, 0.11, 'sine', 0.10, 390 * pitch, 0.05);
+        break;
+      default:
+        this.playNoise(0.08, 0.13, Math.round(1850 * pitch), 'highpass', 0);
+        this.playTone(245 * pitch, 0.08, 'sawtooth', 0.12, 82 * pitch, 0.02);
+        this.playTone(245 * pitch * iv, 0.06, 'triangle', 0.08, 120 * pitch, 0.05);
+        break;
+    }
+  }
 }

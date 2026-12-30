@@ -1,9 +1,580 @@
-// Motor de VFX Pixel Art, Particulas, Trauma Camera Shake e Hit Stop
-// Garante que TODO ataque, magia, esquiva, cura, status e evento tenha animacao propria.
+// Motor de VFX Pixel Art, Atlas de Sprites de Ataque 16x16, Particulas, Trauma Camera Shake e Hit Stop
+// Garante que TODA habilidade do jogador, evocacao e monstro tenha animacao e Sprite de ataque proprios.
+
+const SPRITE_PALETTE = {
+  '.': null,
+  'K': '#0d0a14',
+  'W': '#ffffff',
+  'S': '#cfd8e8',
+  'G': '#7e8ba3',
+  'Y': '#fff2a1',
+  'O': '#f5a623',
+  'R': '#e63946',
+  'D': '#8f1d2c',
+  'B': '#4fd1e8',
+  'U': '#266cc4',
+  'V': '#59ff7d',
+  'E': '#2b9348',
+  'P': '#c77dff',
+  'M': '#6b2aad',
+  'T': '#9c6b43',
+  'L': '#5c3d24',
+};
+
+// 29 Sprites Pixel Art 16x16 exclusivos para cada familia de habilidade (Heroi, Evocacoes e Monstros)
+const ATTACK_SPRITE_GRIDS = {
+  sword: [
+    '............KKK.',
+    '...........KWWK.',
+    '..........KWSWK.',
+    '.........KWSWK..',
+    '........KWSWK...',
+    '.......KWSWK....',
+    '......KWSWK.....',
+    '..KK.KWSWK......',
+    '..KOKWSWK.......',
+    '...KOOOK........',
+    '..KOTOK.........',
+    '.KTTK.KO........',
+    'KTK...KK........',
+    'KK..............',
+    '................',
+    '................',
+  ],
+  twin_blades: [
+    '.KKK........KKK.',
+    '.KWWK......KWWK.',
+    '..KWSK....KSWK..',
+    '...KWSK..KSWK...',
+    '....KWSKKSWK....',
+    '.....KWWWWK.....',
+    '.....KSWWSK.....',
+    '....KSWKKSWK....',
+    '...KOOK..KOOK...',
+    '..KTTK....KTTK..',
+    '.KTK........KTK.',
+    '.KK..........KK.',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  dagger: [
+    '................',
+    '..........KKKK..',
+    '.........KWWWK..',
+    '........KWSSK...',
+    '.......KWSSK....',
+    '......KWSSK.....',
+    '....KKWSSK......',
+    '....KOOOK.......',
+    '.....KTK........',
+    '....KTTK........',
+    '...KPK..........',
+    '...KK...........',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  axe: [
+    '.....KKKKKK.....',
+    '...KKWWWWWWKK...',
+    '..KWSSSSSSSSWK..',
+    '.KWSGGGGKTGGSWK.',
+    '.KWSGGGKTKGGSWK.',
+    '..KWSSKTKSSSWK..',
+    '...KKKTKKKKKK...',
+    '.....KTK........',
+    '....KTTK........',
+    '....KTK.........',
+    '...KTTK.........',
+    '...KTK..........',
+    '..KTTK..........',
+    '..KOK...........',
+    '..KK............',
+    '................',
+  ],
+  hammer: [
+    '...KKKKKKKKKK...',
+    '..KWWWWWWWWWWK..',
+    '.KWSSSSSSSSSSWK.',
+    '.KWSGGGGGGGGSWK.',
+    '.KWSSYYYYYYSSWK.',
+    '..KKKKKKKKKKKK..',
+    '......KTTK......',
+    '......KTTK......',
+    '......KTTK......',
+    '......KTTK......',
+    '......KTTK......',
+    '......KOOK......',
+    '......KTTK......',
+    '......KKKK......',
+    '................',
+    '................',
+  ],
+  shield_bash: [
+    '...KKKKKKKKKK...',
+    '..KYYYYYYYYYYK..',
+    '.KYUUUUUUUUUUYK.',
+    '.KYUBBBBBBBBUYk.'.replace('k', 'K'),
+    '.KYUBWWYYWWBUYK.',
+    '.KYUBBBBBBBBUYK.',
+    '.KYUUUUYYUUUUYK.',
+    '..KYUUUYYUUUYK..',
+    '..KYUUUYYUUUYK..',
+    '...KYUUUUUUYK...',
+    '....KYUUUUYK....',
+    '.....KYYYYK.....',
+    '......KKKK......',
+    '................',
+    '................',
+    '................',
+  ],
+  arrow: [
+    '...........KKKK.',
+    '..........KWWWK.',
+    '.........KWSSWK.',
+    '........KTTTWK..',
+    '.......KTTTK....',
+    '......KTTTK.....',
+    '.....KTTTK......',
+    '....KTTTK.......',
+    '...KTTTK........',
+    '..KVVVK.........',
+    '.KVVVVK.........',
+    'KVV.VK..........',
+    'KK..K...........',
+    '................',
+    '................',
+    '................',
+  ],
+  silver_arrow: [
+    '...........KKKK.',
+    '..........KWWWK.',
+    '.........KYYYYK.',
+    '........KBBBBWK.',
+    '.......KWWBK....',
+    '......KWWBK.....',
+    '.....KWWBK......',
+    '....KWWBK.......',
+    '...KWWBK........',
+    '..KYYYK.........',
+    '.KYYYYK.........',
+    'KYY.YK..........',
+    'KK..K...........',
+    '................',
+    '................',
+    '................',
+  ],
+  bear_trap: [
+    '................',
+    '................',
+    '..K..K..K..K..K.',
+    '.KWKKWKKWKKWKKWK',
+    '.KSSSSSSSSSSSSSK',
+    '.KGGGGGGGGGGGGGK',
+    '..KKKOOOOOOOKKK.',
+    '...KSSSSSSSSSK..',
+    '..KWKKWKKWKKWKK.',
+    '..K..K..K..K..K.',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  claw: [
+    '.KK...KK...KK...',
+    'KWWK.KWWK.KWWK..',
+    '.KRRK.KRRK.KRRK.',
+    '..KRRK.KRRK.KRRK',
+    '...KRRK.KRRK.KRK',
+    '....KRRK.KRRK.KK',
+    '.....KRRK.KRRK..',
+    '......KDDK.KDDK.',
+    '.......KDK..KDK.',
+    '........KK...KK.',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  fang: [
+    '..KKKKKKKKKKKK..',
+    '.KDDDDDDDDDDDDK.',
+    '.KWWWRRRRRRWWWK.',
+    '.KWWWRWKKWRWWWK.',
+    '..KWWK.KK.KWWK..',
+    '..KWWK....KWWK..',
+    '...KWK....KWK...',
+    '...KRK....KRK...',
+    '...KK......KK...',
+    '....K......K....',
+    '...KRK....KRK...',
+    '....K......K....',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  fireball: [
+    '.......KK.......',
+    '.....KKOOKK.....',
+    '....KOOOOOOK....',
+    '...KOOYYYYOOK...',
+    '..KORRYYYYRROK..',
+    '.KORRYWWWWYRROK.',
+    '.KORRYWWWWYRROK.',
+    '.KORRYYYYYYRROK.',
+    '..KRRRYYYYRRRK..',
+    '..KDRRRRRRRRDK..',
+    '...KDDDRRRDDK...',
+    '....KKDDDDKK....',
+    '......KKKK......',
+    '................',
+    '................',
+    '................',
+  ],
+  ice_shard: [
+    '.......KK.......',
+    '......KWWK......',
+    '.....KWBBWK.....',
+    '....KWBBBBWK....',
+    '...KWBBWWBBWK...',
+    '..KWBBWWWWBBWK..',
+    '..KUBBWWWWBBUK..',
+    '...KUBBBBBBUK...',
+    '....KUBBBBUK....',
+    '.....KUUUUK.....',
+    '......KUUk......'.replace('k', 'K'),
+    '.......KK.......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  boulder: [
+    '....KKKKKKKK....',
+    '..KKTTTTTTTTKK..',
+    '.KTTTLLLLLLTTTK.',
+    '.KTTLLTTTTLLTTK.',
+    'KTTLTTTTTTTLTTTK',
+    'KTTTLTTTTTTLTTTK',
+    'KLLLLTTTTTTLLLLK',
+    '.KLLLLTTTTLLLLK.',
+    '.KTTTLLLLLLTTTK.',
+    '..KKLLLLLLLLKK..',
+    '....KKKKKKKK....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  thunder: [
+    '.......KKKKKK...',
+    '......KYYYYWK...',
+    '.....KYYWWWK....',
+    '....KYYWWK......',
+    '...KYYYYKKKK....',
+    '..KYYYYWWWWK....',
+    '.....KKYYWK.....',
+    '....KYYWWK......',
+    '...KYYWWK.......',
+    '..KYYWK.........',
+    '.KYYK...........',
+    '.KK.............',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  skull: [
+    '....KKKKKKKK....',
+    '..KKWWWWWWWWKK..',
+    '.KWWWWWWWWWWWWK.',
+    '.KWWKKKWWKKKWWK.',
+    '.KWWKPKWWKPKWWK.',
+    '.KWWKKKWWKKKWWK.',
+    '.KWWWWWWWWWWWWK.',
+    '..KWWWWKKWWWWK..',
+    '...KWWKWWKWWK...',
+    '...KKKKKKKKKK...',
+    '....KWKWWKWK....',
+    '....KKKKKKKK....',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  scythe: [
+    '...KKKKKKKKK....',
+    '.KKWWWWWWWWWK...',
+    'KWPPPPPPPPPPWK..',
+    'KWPMMMMMMMKKTK..',
+    'KWMKKKKKK..KTK..',
+    '.KK.......KTTK..',
+    '..........KTK...',
+    '.........KTTK...',
+    '.........KTK....',
+    '........KTTK....',
+    '........KTK.....',
+    '.......KTTK.....',
+    '.......KPK......',
+    '.......KK.......',
+    '................',
+    '................',
+  ],
+  cross: [
+    '......KKKK......',
+    '.....KYYYYK.....',
+    '.....KYWWYK.....',
+    '..KKKKYWWYKKKK..',
+    '.KYYYYWWWWYYYYK.',
+    '.KYWWWWWWWWWWYK.',
+    '.KYYYYWWWWYYYYK.',
+    '..KKKKYWWYKKKK..',
+    '.....KYWWYK.....',
+    '.....KYWWYK.....',
+    '.....KYWWYK.....',
+    '.....KYYYYK.....',
+    '......KKKK......',
+    '................',
+    '................',
+    '................',
+  ],
+  chalice: [
+    '...KKKKKKKKKK...',
+    '..KYYYYYYYYYYK..',
+    '..KYVVVVVVVVYK..',
+    '...KYWWWWWWYK...',
+    '...KYYYYYYYYK...',
+    '....KYYYYYYK....',
+    '.....KYYYYK.....',
+    '......KYYK......',
+    '......KYYK......',
+    '.....KYYYYK.....',
+    '....KYYYYYYK....',
+    '...KKKKKKKKKK...',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  flask_acid: [
+    '......KKKK......',
+    '.....KTTTTK.....',
+    '......KSSK......',
+    '.....KWWWWK.....',
+    '....KWVVVVWK....',
+    '...KWVVWWVVWK...',
+    '..KWVVVVVVVVWK..',
+    '..KWVVEEEEVVWK..',
+    '..KWEEEEEEEEWK..',
+    '...KWWWWWWWWK...',
+    '....KKKKKKKK....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  bomb: [
+    '.........KKOYY..',
+    '........KTTKOY..',
+    '.......KKKK.....',
+    '.....KKGGGGKK...',
+    '....KGGWWWWGGK..',
+    '...KGGWWGGGGGGK.',
+    '...KGGGGGGGGGGK.',
+    '...KGGGGKKKGGGK.',
+    '...KGGGKKKKKGGK.',
+    '....KGGGKKKGGK..',
+    '.....KKGGGGKK...',
+    '.......KKKK.....',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  gear: [
+    '......KKKK......',
+    '..KK.KOOOO.KK...',
+    '.KOOKOOOOOOKOOK.',
+    '..KOOOOOOOOOOK..',
+    '.KOOOKKKKKKOOOK.',
+    'KOOOKSGGGGSKOOOK',
+    'KOOOKSGKKGSKOOOK',
+    'KOOOKSGKKGSKOOOK',
+    'KOOOKSGGGGSKOOOK',
+    '.KOOOKKKKKKOOOK.',
+    '..KOOOOOOOOOOK..',
+    '.KOOKOOOOOOKOOK.',
+    '..KK..KKKK..KK..',
+    '................',
+    '................',
+    '................',
+  ],
+  totem: [
+    '....KKKKKKKK....',
+    '..KKOOOOOOOOkk..'.replace('kk', 'KK'),
+    '.KOOYYKTTKYYOOK.',
+    '.KTTTTWWWWTTTTK.',
+    '..KKKKTTTTKKKK..',
+    '...KTTVVVVTTK...',
+    '...KTTVWWVTTK...',
+    '...KTTTTTTTTK...',
+    '...KTTTRRTTTK...',
+    '...KTTTRRTTTK...',
+    '..KTTTTTTTTTTK..',
+    '..KKKKKKKKKKKK..',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  paw: [
+    '..KK...KK...KK..',
+    '.KBBK.KBBK.KBBK.',
+    '.KWWK.KWWK.KWWK.',
+    '..KK...KK...KK..',
+    '.KK..........KK.',
+    'KBBK..KKKK..KBBK',
+    'KWWK.KBBBBK.KWWK',
+    '.KK.KBWWWWBK.KK.',
+    '....KBWWWWBK....',
+    '....KBBBBBBK....',
+    '.....KKKKKK.....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  mirror: [
+    '....KKKKKKKK....',
+    '...KPPPPPPPPK...',
+    '..KPBBBBBBBBPK..',
+    '..KPBWWBBBBBPK..',
+    '..KPBWBBBBWBPK..',
+    '..KPBBBBBWBBPK..',
+    '..KPBBBBWBBBPK..',
+    '..KPBBBBBBBBPK..',
+    '...KPPPPPPPPK...',
+    '....KKKKKKKK....',
+    '......KPPK......',
+    '.....KPPPPK.....',
+    '.....KKKKKK.....',
+    '................',
+    '................',
+    '................',
+  ],
+  hourglass: [
+    '..KKKKKKKKKKKK..',
+    '..KOOOOOOOOOOK..',
+    '...KWYYYYYYWK...',
+    '....KWYYYYWK....',
+    '.....KWYYWK.....',
+    '......KYYK......',
+    '......KYYK......',
+    '.....KWYYWK.....',
+    '....KWWYYWWK....',
+    '...KWWYYYYWWK...',
+    '..KOOOOOOOOOOK..',
+    '..KKKKKKKKKKKK..',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  horn: [
+    '..........KKKK..',
+    '.........KYYYYK.',
+    '........KYOOOOYK',
+    '.......KYOOOOOYK',
+    '......KYOOOKKKK.',
+    '....KKYOOOK.....',
+    '..KKTTYOOK......',
+    '.KTTTTYOK.......',
+    '.KTTKKYK........',
+    '..KK..K.........',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  eye_curse: [
+    '................',
+    '....KKKKKKKK....',
+    '..KKPPPPPPPPKK..',
+    '.KPPWWWWWWWWPPK.',
+    'KPPWWMMMMMMWWPPK',
+    'KPWWMMRRRRMMWWPK',
+    'KPWWMRKKKKRMWWPK',
+    'KPWWMMRRRRMMWWPK',
+    'KPPWWMMMMMMWWPPK',
+    '.KPPWWWWWWWWPPK.',
+    '..KKPPPPPPPPKK..',
+    '....KKKKKKKK....',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  cauldron: [
+    '....KVV..VVK....',
+    '...KVVVVVVVVK...',
+    '..KKKKKKKKKKKK..',
+    '..KGGGGGGGGGGK..',
+    '.KGGGGWWWWGGGGK.',
+    '.KGGGGGGGGGGGGK.',
+    '.KGGGGGGGGGGGGK.',
+    '..KGGGGGGGGGGK..',
+    '...KKKKKKKKKK...',
+    '...KGGK..KGGK...',
+    '...KKK....KKK...',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+};
+
+const attackSpriteCache = new Map();
+
+export function getAttackSpriteCanvas(spriteKey) {
+  const key = ATTACK_SPRITE_GRIDS[spriteKey] ? spriteKey : 'sword';
+  if (attackSpriteCache.has(key)) return attackSpriteCache.get(key);
+  const grid = ATTACK_SPRITE_GRIDS[key];
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  for (let y = 0; y < grid.length; y++) {
+    const row = grid[y];
+    for (let x = 0; x < row.length; x++) {
+      const col = SPRITE_PALETTE[row[x]];
+      if (col) {
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  attackSpriteCache.set(key, c);
+  return c;
+}
 
 export class VfxEngine {
   constructor() {
     this.effects = [];
+    this.spriteAnims = [];
     this.particles = [];
     this.floaters = [];
     this.trauma = 0;      // 0..1 -> shake proporcional a trauma^2
@@ -17,6 +588,7 @@ export class VfxEngine {
     this._timers.forEach((id) => clearTimeout(id));
     this._timers.clear();
     this.effects = [];
+    this.spriteAnims = [];
     this.particles = [];
     this.floaters = [];
     this.trauma = 0;
@@ -43,9 +615,9 @@ export class VfxEngine {
       color,
       x: x + (Math.random() * 18 - 9),
       y,
-      vy: big ? -1.4 : -1.0,
-      life: big ? 54 : 44,
-      maxLife: big ? 54 : 44,
+      vy: big ? -1.15 : -0.85,
+      life: big ? 68 : 56,
+      maxLife: big ? 68 : 56,
       big,
     });
   }
@@ -62,14 +634,41 @@ export class VfxEngine {
         gravity,
         color,
         size: size + (Math.random() > 0.6 ? 2 : 0),
-        life: 18 + Math.floor(Math.random() * 16),
-        maxLife: 34,
+        life: 22 + Math.floor(Math.random() * 18),
+        maxLife: 40,
       });
     }
   }
 
+  // Anima um Sprite de Ataque 16x16 proprio entre atacante (sx, sy) e alvo (tx, ty)
+  spawnSkillSprite(spriteKey, motion = 'cleave', sx = 120, sy = 210, tx = 360, ty = 170, accentColor = '#fff5a8', scaleSize = 48) {
+    const durByMotion = {
+      projectile: 28,
+      arc_toss: 30,
+      sky_drop: 30,
+      cleave: 26,
+      thrust: 24,
+      rising: 30,
+      orbit: 32,
+      slam: 28,
+    };
+    const maxLife = durByMotion[motion] || 28;
+    this.spriteAnims.push({
+      spriteKey: ATTACK_SPRITE_GRIDS[spriteKey] ? spriteKey : 'sword',
+      motion,
+      sx,
+      sy,
+      tx,
+      ty,
+      accentColor,
+      size: scaleSize,
+      t: 0,
+      maxLife,
+    });
+  }
+
   // Dispara multiplos rasgos sequenciais e cruzados na tela para ataques duplos/triplos
-  spawnMultiHit(sx, sy, tx, ty, hits = 2) {
+  spawnMultiHit(sx, sy, tx, ty, hits = 2, spriteKey = 'twin_blades') {
     const count = Math.max(2, Math.min(4, hits));
     for (let i = 0; i < count; i++) {
       const tid = setTimeout(() => {
@@ -83,11 +682,12 @@ export class VfxEngine {
           ty: ty + oy,
           angleIdx: i,
           t: 0,
-          maxLife: 18,
+          maxLife: 22,
         });
+        this.spawnSkillSprite(spriteKey, i % 2 === 0 ? 'cleave' : 'thrust', sx, sy, tx + ox, ty + oy, '#fff5a8', 42);
         this.spawnParticles(tx + ox, ty + oy, i % 2 === 0 ? '#fff5a8' : '#ff6b7a', 11, 4.2, 0.05, 3);
         this.addTrauma(0.24);
-      }, i * 105);
+      }, i * 135);
       this._timers.add(tid);
     }
   }
@@ -99,53 +699,52 @@ export class VfxEngine {
       return;
     }
     const durMap = {
-      slash: 18,
-      multi_slash: 26,
-      pierce_blood: 22,
-      holy: 30,
-      fire: 28,
-      lightning: 22,
-      ice: 26,
-      earth: 28,
-      poison: 26,
-      shadow_combo: 26,
-      prismatic: 30,
-      shield: 26,
-      heal: 28,
-      mana: 26,
-      fury: 28,
-      summon: 30,
-      dodge_trail: 20,
-      boss_blast: 30,
-      trap_spikes: 24,
-      coin_burst: 26,
+      slash: 24,
+      multi_slash: 30,
+      pierce_blood: 26,
+      holy: 34,
+      fire: 32,
+      lightning: 26,
+      ice: 30,
+      earth: 32,
+      poison: 30,
+      shadow_combo: 30,
+      prismatic: 34,
+      shield: 30,
+      heal: 32,
+      mana: 30,
+      fury: 32,
+      summon: 34,
+      dodge_trail: 24,
+      boss_blast: 34,
+      trap_spikes: 28,
+      coin_burst: 30,
     };
-    const maxLife = durMap[kind] || 22;
+    const maxLife = durMap[kind] || 26;
     this.effects.push({ kind, sx, sy, tx, ty, t: 0, maxLife });
 
-    // Particulas imediatas / explosao tematica
     if (kind === 'slash') this.spawnParticles(tx, ty, '#ffffff', 10, 3.4, 0.04, 3);
     else if (kind === 'multi_slash') this.spawnParticles(tx, ty, '#f7d547', 16, 4.0, 0.05, 3);
     else if (kind === 'pierce_blood') this.spawnParticles(tx, ty, '#ff2e4c', 18, 3.8, 0.14, 4);
-    else if (kind === 'holy') { this.spawnParticles(tx, ty, '#fff5a8', 20, 3.2, -0.05, 4); this.flash('#fff5a8', 0.32); }
+    else if (kind === 'holy') { this.spawnParticles(tx, ty, '#fff5a8', 20, 3.2, -0.05, 4); this.flash('#fff5a8', 0.28); }
     else if (kind === 'fire') { this.spawnParticles(tx, ty, '#f08c2e', 20, 3.8, -0.04, 5); this.spawnParticles(tx, ty, '#f7d547', 10, 2.5, -0.06, 3); }
-    else if (kind === 'lightning') { this.spawnParticles(tx, ty, '#4fd1e8', 18, 4.6, 0, 3); this.flash('#c4f7ff', 0.35); }
+    else if (kind === 'lightning') { this.spawnParticles(tx, ty, '#4fd1e8', 18, 4.6, 0, 3); this.flash('#c4f7ff', 0.30); }
     else if (kind === 'ice') this.spawnParticles(tx, ty, '#99f3ff', 18, 3.4, 0.09, 4);
     else if (kind === 'earth') this.spawnParticles(tx, ty + 20, '#8c6b4d', 20, 4.0, 0.2, 5);
     else if (kind === 'poison') this.spawnParticles(tx, ty, '#59ff7d', 18, 2.6, -0.07, 4);
-    else if (kind === 'shadow_combo') { this.spawnParticles(tx, ty, '#9c4ce8', 22, 4.2, 0, 4); this.flash('#522285', 0.28); }
+    else if (kind === 'shadow_combo') { this.spawnParticles(tx, ty, '#9c4ce8', 22, 4.2, 0, 4); this.flash('#522285', 0.26); }
     else if (kind === 'prismatic') {
       this.spawnParticles(tx, ty, '#f08c2e', 10, 4.0, 0, 4);
       this.spawnParticles(tx, ty, '#4fd1e8', 10, 4.0, 0, 4);
       this.spawnParticles(tx, ty, '#e84c88', 10, 4.0, 0, 4);
-      this.flash('#ffffff', 0.3);
+      this.flash('#ffffff', 0.26);
     } else if (kind === 'shield') this.spawnParticles(tx, ty, '#4fd1e8', 14, 2.4, -0.04, 3);
     else if (kind === 'heal') this.spawnParticles(tx, ty, '#47b865', 16, 2.2, -0.09, 4);
     else if (kind === 'mana') this.spawnParticles(tx, ty, '#59a6ff', 16, 2.4, -0.08, 4);
     else if (kind === 'fury') this.spawnParticles(tx, ty, '#ff3b52', 18, 2.8, -0.1, 4);
-    else if (kind === 'summon') { this.spawnParticles(tx, ty, '#4fd1e8', 22, 3.4, -0.06, 4); this.flash('#4fd1e8', 0.25); }
+    else if (kind === 'summon') { this.spawnParticles(tx, ty, '#4fd1e8', 22, 3.4, -0.06, 4); this.flash('#4fd1e8', 0.22); }
     else if (kind === 'dodge_trail') this.spawnParticles(tx, ty, '#c9b3ff', 12, 2.6, 0, 3);
-    else if (kind === 'boss_blast') { this.spawnParticles(tx, ty, '#ff2e63', 26, 4.8, 0.05, 5); this.flash('#ff2e63', 0.35); }
+    else if (kind === 'boss_blast') { this.spawnParticles(tx, ty, '#ff2e63', 26, 4.8, 0.05, 5); this.flash('#ff2e63', 0.32); }
     else if (kind === 'trap_spikes') this.spawnParticles(tx, ty, '#cfd8e8', 16, 3.6, 0.16, 4);
     else if (kind === 'coin_burst') this.spawnParticles(tx, ty, '#f7d547', 20, 3.6, 0.12, 4);
   }
@@ -162,13 +761,16 @@ export class VfxEngine {
   update() {
     if (this.hitStop > 0) {
       this.hitStop -= 1;
-      return false; // congela animacoes principais durante hit stop
+      return false;
     }
-    this.trauma = Math.max(0, this.trauma - 0.045);
-    if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - 0.045);
+    this.trauma = Math.max(0, this.trauma - 0.042);
+    if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - 0.042);
 
     this.effects.forEach((ef) => { ef.t += 1; });
     this.effects = this.effects.filter((ef) => ef.t < ef.maxLife);
+
+    this.spriteAnims.forEach((sa) => { sa.t += 1; });
+    this.spriteAnims = this.spriteAnims.filter((sa) => sa.t < sa.maxLife);
 
     this.particles.forEach((p) => {
       p.x += p.vx;
@@ -361,11 +963,90 @@ export class VfxEngine {
         const h = Math.round(44 * Math.sin(p * Math.PI));
         ctx.fillStyle = '#cfd8e8';
         [-24, -8, 8, 24].forEach((ox) => ctx.fillRect(tx + ox - 3, ty + 28 - h, 6, h));
+      } else if (kind === 'coin_burst') {
+        const r = 14 + p * 36;
+        ctx.strokeStyle = `rgba(247, 213, 71, ${0.9 * (1 - p)})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
     });
 
-    // 2. Particulas pixel art
+    // 2. Sprites Pixel Art de Ataque (16x16 escalados com nitidez)
+    this.spriteAnims.forEach((sa) => {
+      const p = sa.t / sa.maxLife;
+      const img = getAttackSpriteCanvas(sa.spriteKey);
+      const dir = sa.tx >= sa.sx ? 1 : -1;
+      let cx = sa.tx;
+      let cy = sa.ty;
+      let rot = 0;
+      let sc = 1;
+      let alpha = p > 0.78 ? Math.max(0, (1 - p) / 0.22) : 1;
+
+      if (sa.motion === 'projectile') {
+        const k = Math.min(1, p * 1.32);
+        cx = sa.sx + (sa.tx - sa.sx) * k;
+        cy = sa.sy + (sa.ty - sa.sy) * k;
+        rot = Math.atan2(sa.ty - sa.sy, sa.tx - sa.sx) + Math.PI * 0.25;
+        sc = k < 1 ? 0.95 : (1.15 - (p - 0.75) * 0.5);
+      } else if (sa.motion === 'arc_toss') {
+        const k = Math.min(1, p * 1.28);
+        cx = sa.sx + (sa.tx - sa.sx) * k;
+        cy = sa.sy + (sa.ty - sa.sy) * k - Math.sin(k * Math.PI) * 52;
+        rot = p * Math.PI * 3.2 * dir;
+      } else if (sa.motion === 'sky_drop') {
+        const k = Math.min(1, p * 1.45);
+        cx = sa.tx - dir * 24 * (1 - k);
+        cy = (sa.ty - 118) + 118 * k;
+        sc = k < 1 ? 1.05 : 1.22;
+      } else if (sa.motion === 'thrust') {
+        const k = Math.sin(Math.min(1, p * 1.35) * Math.PI);
+        cx = sa.tx - dir * (34 * (1 - k));
+        cy = sa.ty - 6;
+        rot = dir > 0 ? 0.35 : -2.35;
+        sc = 0.95 + k * 0.25;
+      } else if (sa.motion === 'slam') {
+        const k = Math.min(1, p * 1.6);
+        cx = sa.tx;
+        cy = sa.ty - 54 * (1 - k);
+        rot = dir * (-0.9 + k * 1.15);
+        sc = 1.0 + Math.sin(p * Math.PI) * 0.26;
+      } else if (sa.motion === 'rising') {
+        cx = sa.tx;
+        cy = sa.ty + 18 - p * 44;
+        sc = 0.88 + Math.sin(p * Math.PI) * 0.26;
+      } else if (sa.motion === 'orbit') {
+        const ang = p * Math.PI * 2.4;
+        cx = sa.tx + Math.cos(ang) * 28;
+        cy = sa.ty - 8 + Math.sin(ang) * 16;
+        sc = 0.92 + Math.sin(p * Math.PI) * 0.2;
+      } else {
+        // cleave (corte em arco sobre o alvo)
+        const arc = (p - 0.5) * 1.65;
+        cx = sa.tx + Math.sin(arc) * 24 * dir;
+        cy = sa.ty - Math.cos(arc) * 18 + 6;
+        rot = arc * dir;
+        sc = 0.95 + Math.sin(p * Math.PI) * 0.24;
+      }
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = alpha * 0.36;
+      ctx.fillStyle = sa.accentColor || '#fff5a8';
+      ctx.beginPath();
+      ctx.arc(Math.round(cx), Math.round(cy), Math.round(sa.size * 0.44 * sc), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = alpha;
+      ctx.translate(Math.round(cx), Math.round(cy));
+      if (dir < 0 && sa.motion !== 'projectile' && sa.motion !== 'arc_toss') ctx.scale(-1, 1);
+      if (rot !== 0) ctx.rotate(rot);
+      const drawSz = Math.round(sa.size * sc);
+      ctx.drawImage(img, Math.round(-drawSz / 2), Math.round(-drawSz / 2), drawSz, drawSz);
+      ctx.restore();
+    });
+
+    // 3. Particulas pixel art
     this.particles.forEach((p) => {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
@@ -373,7 +1054,7 @@ export class VfxEngine {
     });
     ctx.globalAlpha = 1;
 
-    // 3. Flash de tela em impactos fortes
+    // 4. Flash de tela em impactos fortes
     if (this.flashAlpha > 0.01 && this.flashColor) {
       ctx.fillStyle = this.flashColor;
       ctx.globalAlpha = this.flashAlpha;
@@ -381,7 +1062,7 @@ export class VfxEngine {
       ctx.globalAlpha = 1;
     }
 
-    // 4. Numeros flutuantes com escala elastica (Scale Punch)
+    // 5. Numeros flutuantes com escala elastica (Scale Punch)
     this.floaters.forEach((f) => {
       const progress = 1 - f.life / f.maxLife;
       const scale = progress < 0.18 ? (1.45 - progress * 2.2) : 1.0;

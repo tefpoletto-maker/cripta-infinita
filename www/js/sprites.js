@@ -262,6 +262,59 @@ export function getSummonSlotCoords(idx) {
   return slots[idx] || slots[0];
 }
 
+// Simbolo do balao de pensamento de cada monstro (intencao clara na arena)
+export function getEnemyIntentBubbleInfo(en) {
+  if (!en) return { emoji: '🗡️', border: '#ff6b7a', bg: '#fff9eb' };
+  if ((en.stun || 0) > 0) return { emoji: '💫', border: '#f7d547', bg: '#fff6d1' };
+  const intent = en.intent || { type: 'attack', style: 'physical' };
+  switch (intent.type) {
+    case 'charge_1':
+    case 'charge_2':
+      return { emoji: '⏳', border: '#ffb703', bg: '#fff4d4' };
+    case 'regen_blast':
+      return { emoji: '🧪', border: '#ff2e63', bg: '#ffe8ef', badge: '💣' };
+    case 'heal':
+      return { emoji: '🧪', border: '#45cc6a', bg: '#eafff0' };
+    case 'summon_minion':
+      return { emoji: '🌀', border: '#c77dff', bg: '#f5eaff' };
+    case 'defend':
+      return { emoji: '🛡️', border: '#59a6ff', bg: '#eaf4ff' };
+    case 'heavy':
+      return intent.style === 'magic'
+        ? { emoji: '💣', border: '#ff5978', bg: '#ffecef' }
+        : { emoji: '⚔️', border: '#ff5978', bg: '#ffecef' };
+    case 'multi':
+      return { emoji: '⚔️', border: '#ff7b54', bg: '#fff0ea' };
+    case 'debuff':
+      return { emoji: '☠️', border: '#80ed99', bg: '#edfff2' };
+    case 'drain_mp':
+      return { emoji: '🔮', border: '#9b87ff', bg: '#efeaff' };
+    case 'fury':
+      return { emoji: '🔥', border: '#ff9f1c', bg: '#fff2e0' };
+    default:
+      return { emoji: '🗡️', border: '#d97757', bg: '#fff9eb' };
+  }
+}
+
+// Retangulos clicaveis dos baloes de pensamento na arena 480x300
+export function getEnemyBubbleRects(enemies = []) {
+  const totalCount = enemies.length;
+  const rects = [];
+  enemies.forEach((en, idx) => {
+    if (!en || en.hp <= 0) return;
+    const slot = getEnemySlotCoords(totalCount, idx);
+    const isBoss = Boolean(en.isBoss);
+    const size = isBoss && totalCount === 1 ? 136 : (isBoss ? Math.round(slot.size * 1.15) : slot.size);
+    const bw = en.intent && en.intent.type === 'regen_blast' ? 42 : 32;
+    const bh = 26;
+    const minTop = totalCount > 1 ? 72 : 20;
+    const cx = Math.max(205, Math.min(458, Math.round(slot.x - size * 0.36)));
+    const cy = Math.max(minTop + bh / 2, Math.round(slot.y - size * 0.80));
+    rects.push({ idx, cx, cy, x: Math.round(cx - bw / 2), y: Math.round(cy - bh / 2), w: bw, h: bh, headX: slot.x - Math.round(size * 0.14), headY: slot.y - Math.round(size * 0.64) });
+  });
+  return rects;
+}
+
 function drawAnimatedActor(ctx, spriteImg, cacheKey, cx, baseY, size, anim, facingDir, animTick) {
   const action = anim ? anim.state : 'idle';
   const p = anim && anim.duration > 0 ? Math.min(1, 1 - anim.timer / anim.duration) : 0;
@@ -295,6 +348,59 @@ function drawAnimatedActor(ctx, spriteImg, cacheKey, cx, baseY, size, anim, faci
       dx = facingDir * 12 * k;
       rot = facingDir * 0.04 * k;
     }
+  } else if (action === 'heavy') {
+    if (p < 0.36) {
+      const k = p / 0.36;
+      dx = -facingDir * 18 * k;
+      dy = -10 * k;
+      rot = -facingDir * 0.22 * k;
+      sx = 0.92; sy = 1.10;
+    } else if (p < 0.75) {
+      const k = Math.sin(((p - 0.36) / 0.39) * Math.PI);
+      dx = facingDir * 52 * k;
+      dy = 4 * k;
+      rot = facingDir * 0.24 * k;
+      sx = 1.14; sy = 0.88;
+    } else {
+      const k = 1 - (p - 0.75) / 0.25;
+      dx = facingDir * 14 * k;
+    }
+  } else if (action === 'shoot') {
+    if (p < 0.35) {
+      const k = p / 0.35;
+      dx = -facingDir * 10 * k;
+      sx = 0.95; sy = 1.04;
+    } else {
+      const k = Math.sin(((p - 0.35) / 0.65) * Math.PI);
+      dx = -facingDir * 16 * k;
+      dy = -4 * k;
+      rot = -facingDir * 0.09 * k;
+    }
+  } else if (action === 'guard') {
+    const pulse = Math.sin(p * Math.PI);
+    sx = 1.08 * pulse + (1 - pulse);
+    sy = 0.91 * pulse + (1 - pulse);
+    dy = 3 * pulse;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(79, 209, 232, 0.88)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx + facingDir * 10, baseY - size * 0.48, size * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (action === 'roar') {
+    const pulse = Math.sin(p * Math.PI);
+    const tremor = Math.sin(animTick * 2.2) * 3 * pulse;
+    dx = tremor;
+    dy = -8 * pulse;
+    sx = 1 + 0.11 * pulse;
+    sy = 1 + 0.09 * pulse;
+  } else if (action === 'spin') {
+    const pulse = Math.sin(p * Math.PI);
+    dx = facingDir * 36 * pulse;
+    dy = -6 * pulse;
+    sx = Math.cos(p * Math.PI * 2) >= 0 ? 1.06 : -1.06;
+    sy = 0.96;
   } else if (action === 'cast') {
     const pulse = Math.sin(p * Math.PI);
     dy = -12 * pulse;
@@ -633,6 +739,48 @@ export function drawBattleScene(canvas, state, animTick) {
     // Mini barra HP sob inimigos em batalhas multiplas
     if (totalCount > 1) {
       drawCanvasHpBar(ctx, slot.x, slot.y + 8, 54, en.hp, en.maxHp, '#45cc6a');
+    }
+
+    // Balao de pensamento com emoji simbolizando a intencao do monstro!
+    const bInfo = getEnemyIntentBubbleInfo(en);
+    const bList = getEnemyBubbleRects(enemies);
+    const bRect = bList.find((b) => b.idx === idx);
+    if (bRect) {
+      const bobB = Math.round(Math.sin(animTick * 0.14 + idx * 1.3) * 2.5);
+      const bx = bRect.x;
+      const by = bRect.y + bobB;
+      const bw = bRect.w;
+      const bh = bRect.h;
+
+      // Bolinhas do pensamento ligando a cabeca do monstro ao balao
+      const d1x = Math.round(bRect.cx + (bRect.headX - bRect.cx) * 0.45);
+      const d1y = Math.round((by + bh) + (bRect.headY - (by + bh)) * 0.36);
+      const d2x = Math.round(bRect.cx + (bRect.headX - bRect.cx) * 0.76);
+      const d2y = Math.round((by + bh) + (bRect.headY - (by + bh)) * 0.74);
+      ctx.fillStyle = '#0d0a14';
+      ctx.beginPath(); ctx.arc(d1x, d1y, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(d2x, d2y, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = bInfo.bg;
+      ctx.beginPath(); ctx.arc(d1x, d1y, 2.7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(d2x, d2y, 1.7, 0, Math.PI * 2); ctx.fill();
+
+      // Nuvem/caixa arredondada pixel-art do balao de pensamento
+      ctx.fillStyle = '#0d0a14';
+      ctx.fillRect(bx - 2, by, bw + 4, bh);
+      ctx.fillRect(bx, by - 2, bw, bh + 4);
+      ctx.fillStyle = bInfo.border;
+      ctx.fillRect(bx - 1, by + 1, bw + 2, bh - 2);
+      ctx.fillRect(bx + 1, by - 1, bw - 2, bh + 2);
+      ctx.fillStyle = bInfo.bg;
+      ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+
+      // Emoji nitido centralizado
+      ctx.font = '14px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const labelEmoji = bInfo.badge ? `${bInfo.emoji}${bInfo.badge}` : bInfo.emoji;
+      ctx.fillText(labelEmoji, Math.round(bx + bw / 2), Math.round(by + bh / 2 + 1));
+      ctx.textBaseline = 'alphabetic';
     }
 
     // Mira dourada pulsante acima do alvo selecionado!

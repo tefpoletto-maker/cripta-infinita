@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css?v=130">
+  <link rel="stylesheet" href="css/style.css?v=133">
 </head>
 <body>
   <div id="app" class="phone-shell">
@@ -124,6 +124,9 @@
         <!-- Lista de placas de 1 a 3 inimigos clicaveis para selecionar alvo -->
         <div id="enemy-plates-wrap" class="enemy-plates-wrap hidden"></div>
 
+        <!-- Faixa visual em tela anunciando cada acao individual do combate -->
+        <div id="combat-action-banner" class="combat-action-banner hidden" aria-live="polite"></div>
+
         <!-- Placa do Heroi + Tipos Defensivos + Ate 2 Evocacoes com barra de vida -->
         <div id="pkmn-hero-plate" class="pkmn-plate hero-plate hidden">
           <div class="pkmn-row">
@@ -176,6 +179,7 @@
 
       <!-- PAINEL COMBATE ESTILO POKEMON -->
       <div id="panel-combat" class="action-panel hidden">
+        <div id="enemy-intent-panel" class="enemy-intent-window" role="button" tabindex="0" title="Toque para abrir a janela detalhada das intencoes dos monstros"></div>
         <div id="pkmn-root-menu" class="pkmn-cmd-grid">
           <button id="cmd-fight" class="pkmn-cmd fight">LUTAR</button>
           <button id="cmd-bag" class="pkmn-cmd bag">MOCHILA</button>
@@ -212,16 +216,22 @@
       <div id="tt-desc" class="tt-desc"></div>
     </div>
 
-    <!-- MODAL GENERICO -->
+    <!-- MODAL GENERICO (+ SEGUNDA JANELA OPCIONAL DE ATRIBUTOS ATUAIS) -->
     <div id="modal-overlay" class="modal-overlay hidden">
-      <div class="modal-card" id="modal-card">
-        <h3 id="modal-title">Titulo</h3>
-        <div id="modal-body" class="modal-body"></div>
-        <div id="modal-actions" class="modal-actions"></div>
+      <div class="modal-stack">
+        <div class="modal-card secondary-modal-card hidden" id="modal-secondary-card">
+          <h3 id="modal-sec-title">Atributos Atuais</h3>
+          <div id="modal-sec-body" class="modal-sec-body"></div>
+        </div>
+        <div class="modal-card" id="modal-card">
+          <h3 id="modal-title">Titulo</h3>
+          <div id="modal-body" class="modal-body"></div>
+          <div id="modal-actions" class="modal-actions"></div>
+        </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="js/game.js?v=132"></script>
+  <script type="module" src="js/game.js?v=133"></script>
 </body>
 </html>
