@@ -47,7 +47,7 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=127';
+} from './data.js?v=128';
 import {
   ROOM_TYPES,
   ROOM_META,
@@ -980,6 +980,7 @@ function isClassUnlocked(cls) {
   if (!cls.unlock || cls.unlock.mode === 'free') return true;
   const unlocked = state.meta.unlockedClasses || ['warrior', 'mage', 'rogue'];
   if (cls.unlock.mode === 'challenge') {
+    if (unlocked.includes(cls.id)) return true;
     const allOtherIds = HERO_CLASSES.filter((c) => !c.isPeasant).map((c) => c.id);
     const cleared10 = state.meta.clearedFloor10Classes || [];
     return allOtherIds.length > 0 && allOtherIds.every((id) => cleared10.includes(id));
@@ -997,13 +998,33 @@ function openClassUnlockModal(cls) {
       return `<div class="tree-node ${ok ? 'unlocked' : ''}">${ok ? '[OK]' : '[ ]'} <strong>${c.name}</strong> ${owned ? '(Superar 10o Andar)' : '(Bloqueada | Superar 10o Andar)'}</div>`;
     }).join('');
     const doneCount = reqClasses.filter((c) => cleared10.includes(c.id)).length;
+    const actions = [];
+    if (cls.unlock.tempBetaPriceLabel) {
+      actions.push({
+        label: `Comprar com Dinheiro Real (${cls.unlock.tempBetaPriceLabel} | Play Store)`,
+        cls: 'btn-gold',
+        onClick: () => {
+          state.meta.unlockedClasses = [...new Set([...(state.meta.unlockedClasses || []), cls.id])];
+          state.meta.selectedClassId = cls.id;
+          writeSave(state.meta);
+          sfx.treasure();
+          closeModal();
+          renderMenu();
+        },
+      });
+    }
+    actions.push({
+      label: cls.unlock.tempBetaPriceLabel ? 'Fechar' : 'Entendi',
+      cls: cls.unlock.tempBetaPriceLabel ? 'btn-secondary' : 'btn-primary',
+      onClick: closeModal,
+    });
     openModal(
       `Classe Desafio: ${cls.name}`,
       `<p>${cls.unlock.desc}</p>
        <p><strong>Progresso:</strong> ${doneCount}/${reqClasses.length} classes concluidas no 10o Andar:</p>
        ${checklistHtml}
        <p>O Campones e mais fraco e nao evolui para Prestigio, mas possui uma <strong>Arvore de 5 Oficios em Escada</strong> ate o Nv.20.</p>`,
-      [{ label: 'Entendi', cls: 'btn-primary', onClick: closeModal }]
+      actions
     );
     return;
   }
@@ -1122,7 +1143,7 @@ function renderMenu() {
       : '';
     const lockTag = !unlocked
       ? (cls.unlock.mode === 'challenge'
-        ? '<span class="class-badge-lock">DESAFIO (Andar 10 c/ 8 classes)</span>'
+        ? `<span class="class-badge-lock">DESAFIO (Andar 10 c/ 8 classes${cls.unlock.tempBetaPriceLabel ? ` ou ${cls.unlock.tempBetaPriceLabel}` : ''})</span>`
         : `<span class="class-badge-lock">BLOQUEADA (${cls.unlock.soulsCost} Almas ou ${cls.unlock.priceLabel})</span>`)
       : (conquered30
         ? '<span class="class-badge-clear">★ ANDAR 30</span>'

@@ -825,7 +825,11 @@ export const EXTRA_HERO_CLASSES = [
     name: 'Campones',
     sprite: 'peasant',
     isPeasant: true,
-    unlock: { mode: 'challenge', desc: 'Desbloqueado APENAS ao concluir o 10o Andar com TODAS as outras 8 classes do jogo!' },
+    unlock: {
+      mode: 'challenge',
+      tempBetaPriceLabel: 'R$ 100,00',
+      desc: 'Desbloqueado ao concluir o 10o Andar com TODAS as outras 8 classes do jogo (ou temporariamente por R$ 100,00 no Beta).',
+    },
     role: 'Desafio sem prestigio: 5 Oficios em escada livre ate Nv.20',
     stats: { hp: 46, mp: 30, atk: 7, mag: 6, def: 1, mdef: 1, crit: 0.06, dodge: 0.06 },
     levelGrowth: { maxHp: 2, maxMp: 1 },
