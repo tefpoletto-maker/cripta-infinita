@@ -16,6 +16,7 @@ export const ROOM_TYPES = {
   ALTAR: 'altar',
   MERCHANT: 'merchant',
   FOUNTAIN: 'fountain',
+  RESPEC: 'respec',
   BOSS: 'boss',
 };
 
@@ -33,6 +34,7 @@ export const ROOM_META = {
   altar: { icon: '*', label: 'Altar', color: '#e84c88' },
   merchant: { icon: 'M', label: 'Mercador', color: '#3d6ae8' },
   fountain: { icon: '~', label: 'Fonte', color: '#4fd1e8' },
+  respec: { icon: 'R', label: 'Resetador', color: '#c77dff' },
   boss: { icon: 'B', label: 'Chefe', color: '#ff2e63' },
 };
 
@@ -43,7 +45,7 @@ const DIRS = [
   { key: 'W', dx: -1, dy: 0, opp: 'E' },
 ];
 
-export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode = false) {
+export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode = false, playerLevel = 0) {
   const isInfinite = Boolean(infiniteMode || floorNum > 30);
   // Mantem o numero inicial nos primeiros andares (11, 13, 15, 17, 18) e reduz o teto nos andares altos ate ~26 salas (max 27 em 7x7)!
   const size = isInfinite
@@ -203,6 +205,20 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
     hasDistortion = Math.random() < distChance;
   }
   if (hasDistortion) specialTypes.push(ROOM_TYPES.DISTORTION);
+
+  // Sala Especial do Resetador em andares avancados (foco quando o jogador ja alcancou ou esta perto do nivel maximo Nv.20!)
+  let hasRespec = false;
+  if (isInfinite) {
+    hasRespec = Math.random() < 0.45;
+  } else if (floorNum >= 14) {
+    if (floorNum === 16 || floorNum === 21 || floorNum === 26 || floorNum === 29) {
+      hasRespec = true;
+    } else {
+      const respecChance = playerLevel >= 19 ? 0.50 : 0.30;
+      hasRespec = Math.random() < respecChance;
+    }
+  }
+  if (hasRespec) specialTypes.push(ROOM_TYPES.RESPEC);
   for (let i = 0; i < eliteCount; i++) specialTypes.push(ROOM_TYPES.ELITE);
 
   const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];

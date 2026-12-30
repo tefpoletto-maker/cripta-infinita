@@ -1341,3 +1341,23 @@ html, body {
   0%, 100% { transform: translateY(0); filter: drop-shadow(0 2px 5px rgba(247, 213, 71, 0.58)); }
   50% { transform: translateY(-2px); filter: drop-shadow(0 3px 10px rgba(255, 226, 102, 0.95)); }
 }
+
+/* === EQUIPAMENTO COSMICO (AURA ROXA PULSANTE + REFINO ATE +5) === */
+.cosmic-aura-card {
+  background: linear-gradient(180deg, #2b1345 0%, #150826 100%) !important;
+  border-color: #d870ff !important;
+  box-shadow: 0 0 11px rgba(216, 112, 255, 0.55), inset 0 0 10px rgba(172, 78, 255, 0.28) !important;
+  animation: cosmicAuraPulse 2.3s ease-in-out infinite;
+}
+.cosmic-aura-card img,
+.cosmic-aura-card .item-icon {
+  filter: drop-shadow(0 0 6px rgba(224, 136, 255, 0.95));
+}
+@keyframes cosmicAuraPulse {
+  0%, 100% {
+    box-shadow: 0 0 9px rgba(208, 102, 255, 0.48), inset 0 0 8px rgba(156, 68, 240, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(232, 150, 255, 0.86), inset 0 0 14px rgba(196, 108, 255, 0.42);
+  }
+}

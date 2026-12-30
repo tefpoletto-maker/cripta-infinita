@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=125';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=126';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -1064,13 +1064,23 @@ export const EQUIP_SLOTS = [
 ];
 
 export const MAX_UPGRADE_LVL = 3;
+export const COSMIC_MAX_UPGRADE_LVL = 5;
 
 export const EQUIP_RARITIES = [
   { id: 'common', label: 'Comum', color: '#cfd6e6', mult: 1.0, sell: 14, maxEnchants: 1 },
   { id: 'uncommon', label: 'Incomum', color: '#58e083', mult: 1.35, sell: 24, maxEnchants: 1 },
   { id: 'rare', label: 'Raro', color: '#59a6ff', mult: 1.75, sell: 38, maxEnchants: 1 },
   { id: 'legendary', label: 'Lendario', color: '#ffae2b', mult: 2.3, sell: 68, maxEnchants: 2 },
+  { id: 'cosmic', label: 'Cosmico', color: '#d870ff', mult: 3.05, sell: 210, maxEnchants: 3, isCosmic: true },
 ];
+
+export function isCosmicEquip(item) {
+  return Boolean(item && (item.isCosmic || item.rarity === 4));
+}
+
+export function getItemMaxUpgrade(item) {
+  return isCosmicEquip(item) ? COSMIC_MAX_UPGRADE_LVL : MAX_UPGRADE_LVL;
+}
 
 export function getMaxEnchants(item) {
   if (!item) return 1;
@@ -1140,6 +1150,18 @@ export const ARMOR_SETS = {
     bonus2: '+10% Esquiva, +15% Efeito de Pocoes e +14 MP Max',
     bonus3: 'Instinto de Sobrevivencia (+25% preservar pocao, cura 10% HP ao vencer e +4 MP/turno)',
   },
+  cosmic: {
+    id: 'cosmic', name: 'Cosmico', elementType: 'neutral', color: '#d870ff', isCosmicSet: true, maxPieces: 4,
+    pieces: {
+      weapon: 'Lamina Astral do Vazio',
+      helmet: 'Coroa Singular do Cosmos',
+      armor: 'Manto Nebular do Infinito',
+      accessory: 'Orbe Astral do Infinito',
+    },
+    bonus2: '+5 ATQ/MAG, +4 DEF/DEFM e +24 HP/MP Max',
+    bonus3: 'Convergencia Astral (+18% dano em habilidades, +8% Roubo de Vida, -12% dano recebido e +4 MP/turno)',
+    bonus4: 'Singularidade Plena (+10% Critico/Esquiva, +20% Penetracao de Armadura e +25 Barreira inicial)',
+  },
 };
 
 // 5 Familias de Armas por Classe (15 armas tematicas com attackType para o ataque basico!)
@@ -1168,7 +1190,7 @@ export const WEAPON_TEMPLATES = {
   ...EXTRA_WEAPON_TEMPLATES,
 };
 
-const ARMOR_SET_KEYS = Object.keys(ARMOR_SETS);
+const ARMOR_SET_KEYS = Object.keys(ARMOR_SETS).filter((k) => k !== 'cosmic');
 
 export const STARTER_GEAR = {
   warrior: {
@@ -1276,6 +1298,97 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
   };
 }
 
+// Equipamento Cosmico Exclusivo (Raridade 4 com Aura Roxa, Set Proprio Omni-Atributos p/ qualquer build, Refino ate +5!)
+export function generateCosmicEquipment(floor, forcedSlot = null) {
+  const slot = forcedSlot || EQUIP_SLOTS[Math.floor(Math.random() * EQUIP_SLOTS.length)].id;
+  const rarity = 4;
+  const rInfo = EQUIP_RARITIES[4];
+  const setObj = ARMOR_SETS.cosmic;
+  const power = (1 + (Math.max(1, floor) - 1) * 0.40) * rInfo.mult;
+  const upgradeLvl = Math.random() < 0.18 ? 1 : 0;
+
+  let stats;
+  if (slot === 'weapon') {
+    stats = {
+      atk: Math.max(5, Math.round(2.30 * power)),
+      mag: Math.max(5, Math.round(2.30 * power)),
+      def: Math.max(2, Math.round(0.75 * power)),
+      mdef: Math.max(2, Math.round(0.75 * power)),
+      maxHp: Math.round(5.5 * power),
+      maxMp: Math.round(5.0 * power),
+      crit: Number(Math.min(0.14, 0.04 + 0.008 * power).toFixed(2)),
+      dodge: Number(Math.min(0.12, 0.03 + 0.007 * power).toFixed(2)),
+    };
+    return {
+      id: `cos_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+      slot: 'weapon',
+      name: setObj.pieces.weapon,
+      rarity,
+      isCosmic: true,
+      setId: 'cosmic',
+      attackType: 'neutral',
+      weaponEffect: 'arcane',
+      effectLabel: 'Cosmico | Omni-Atributos + +3 MP/turno (Refina ate +5)',
+      upgradeLvl,
+      spentGold: 0,
+      enchants: [],
+      stats,
+      sell: Math.round(rInfo.sell * (1 + (Math.max(1, floor) - 1) * 0.22 + upgradeLvl * 0.25)),
+    };
+  }
+
+  if (slot === 'helmet') {
+    stats = {
+      def: Math.max(3, Math.round(1.65 * power)),
+      mdef: Math.max(3, Math.round(1.65 * power)),
+      atk: Math.max(2, Math.round(0.95 * power)),
+      mag: Math.max(2, Math.round(0.95 * power)),
+      maxHp: Math.round(7.5 * power),
+      maxMp: Math.round(7.5 * power),
+      crit: Number(Math.min(0.12, 0.03 + 0.007 * power).toFixed(2)),
+      dodge: Number(Math.min(0.12, 0.03 + 0.007 * power).toFixed(2)),
+    };
+  } else if (slot === 'armor') {
+    stats = {
+      def: Math.max(4, Math.round(2.15 * power)),
+      mdef: Math.max(4, Math.round(2.15 * power)),
+      atk: Math.max(2, Math.round(1.05 * power)),
+      mag: Math.max(2, Math.round(1.05 * power)),
+      maxHp: Math.round(12.5 * power),
+      maxMp: Math.round(8.0 * power),
+      crit: Number(Math.min(0.12, 0.03 + 0.007 * power).toFixed(2)),
+      dodge: Number(Math.min(0.12, 0.03 + 0.007 * power).toFixed(2)),
+    };
+  } else {
+    stats = {
+      atk: Math.max(3, Math.round(1.25 * power)),
+      mag: Math.max(3, Math.round(1.25 * power)),
+      def: Math.max(2, Math.round(1.05 * power)),
+      mdef: Math.max(2, Math.round(1.05 * power)),
+      maxHp: Math.round(8.5 * power),
+      maxMp: Math.round(8.5 * power),
+      crit: Number(Math.min(0.18, 0.05 + 0.013 * power).toFixed(2)),
+      dodge: Number(Math.min(0.18, 0.05 + 0.013 * power).toFixed(2)),
+    };
+  }
+
+  return {
+    id: `cos_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+    slot,
+    name: setObj.pieces[slot],
+    rarity,
+    isCosmic: true,
+    setId: 'cosmic',
+    elementType: 'neutral',
+    effectLabel: 'Cosmico | Omni-Atributos p/ qualquer build (Refina ate +5)',
+    upgradeLvl,
+    spentGold: 0,
+    enchants: [],
+    stats,
+    sell: Math.round(rInfo.sell * (1 + (Math.max(1, floor) - 1) * 0.22 + upgradeLvl * 0.25)),
+  };
+}
+
 export function formatEquipStats(stats) {
   if (!stats) return 'Sem bonus';
   const labels = {
@@ -1330,6 +1443,7 @@ const SET_PIECE_ICONS = {
   gladiator: { helmet: 'sets/gladiador_elmo', armor: 'sets/gladiador_couraca', accessory: 'sets/gladiador_colar' },
   sentinel: { helmet: 'sets/sentinela_elmo', armor: 'sets/sentinela_armadura', accessory: 'sets/sentinela_medalhao' },
   wanderer: { helmet: 'sets/andarilho_capuz', armor: 'sets/andarilho_manto', accessory: 'sets/andarilho_amuleto' },
+  cosmic: { weapon: 'sets/cosmico_arma', helmet: 'sets/cosmico_elmo', armor: 'sets/cosmico_manto', accessory: 'sets/cosmico_orbe' },
 };
 
 export function rollRandomCrystal() {
@@ -1340,6 +1454,9 @@ export function rollRandomCrystal() {
 
 export function getEquipIconKey(item) {
   if (!item) return 'item_armor';
+  if (item.setId && SET_PIECE_ICONS[item.setId] && SET_PIECE_ICONS[item.setId][item.slot]) {
+    return SET_PIECE_ICONS[item.setId][item.slot];
+  }
   if (item.slot === 'weapon') {
     const n = (item.name || '').toLowerCase();
     if (n.includes('alambique') || n.includes('frasco')) return 'item_pot_poison';

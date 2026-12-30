@@ -11,7 +11,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=125';
+} from './sprites.js?v=126';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -34,6 +34,9 @@ import {
   TRAPS,
   xpRequiredForLevel,
   MAX_UPGRADE_LVL,
+  COSMIC_MAX_UPGRADE_LVL,
+  isCosmicEquip,
+  getItemMaxUpgrade,
   getMaxEnchants,
   EQUIP_SLOTS,
   EQUIP_RARITIES,
@@ -42,15 +45,16 @@ import {
   rollRandomCrystal,
   getEquipIconKey,
   generateEquipment,
+  generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=125';
+} from './data.js?v=126';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=125';
+} from './dungeon.js?v=126';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -244,6 +248,7 @@ function resumeSavedRun() {
     blockBossSchedule: parsed.blockBossSchedule || buildSemiScriptedBossSchedule(),
     usedBlockBossSprites: parsed.usedBlockBossSprites || {},
     firstCombatDone: parsed.firstCombatDone ?? ((parsed.level || 0) > 0 || (parsed.floor || 1) > 1),
+    respecCount: parsed.respecCount || 0,
     runExtraSprites: Array.isArray(parsed.runExtraSprites) ? parsed.runExtraSprites : [],
     pendingReward: parsed.pendingReward || null,
     floorMod: parsed.floorMod || FLOOR_MODIFIERS[0],
@@ -345,6 +350,7 @@ function resumeSavedRun() {
     if (currRoom.type === ROOM_TYPES.BOSS && currRoom.cleared) openPortalEvent();
     else if (currRoom.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.BLACKSMITH) triggerBlacksmithEvent(currRoom);
+    else if (currRoom.type === ROOM_TYPES.RESPEC) triggerRespecEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.REST && !currRoom.cleared) triggerRestEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.TRAP && !currRoom.cleared) triggerTrapEvent(currRoom);
     else if (currRoom.type === ROOM_TYPES.TREASURE && !currRoom.cleared) triggerTreasureEvent(currRoom);
@@ -764,6 +770,10 @@ function getActiveArmorSets(equipment) {
     const item = equipment[slot];
     if (item && item.setId) counts[item.setId] = (counts[item.setId] || 0) + 1;
   });
+  // O Conjunto Cosmico exclusivo inclui tambem a Arma Cosmica (ate 4/4 pecas!)
+  if (equipment.weapon && equipment.weapon.setId === 'cosmic') {
+    counts.cosmic = (counts.cosmic || 0) + 1;
+  }
   return counts;
 }
 
@@ -792,11 +802,14 @@ function getEffectiveStats(r) {
 
   Object.values(r.equipment).forEach((item) => {
     if (!item) return;
-    const upgMult = 1 + (item.upgradeLvl || 0) * 0.25;
+    const upgLvl = item.upgradeLvl || 0;
+    const upgMult = 1 + upgLvl * 0.25;
+    const cosmicRefBonus = isCosmicEquip(item) ? upgLvl * 0.01 : 0;
     if (item.stats) {
       for (const [k, v] of Object.entries(item.stats)) {
         if (k === 'revealAdjacent') eq.revealAdjacent += v;
-        else if (k === 'crit' || k === 'dodge' || k === 'lifesteal') eq[k] += v;
+        else if (k === 'crit' || k === 'dodge') eq[k] += v + cosmicRefBonus;
+        else if (k === 'lifesteal') eq[k] += v;
         else eq[k] += Math.round(v * upgMult);
       }
     }
@@ -847,6 +860,16 @@ function getEffectiveStats(r) {
 
   if ((sets.wanderer || 0) >= 2) { eq.dodge += 0.10; eq.potionPower += 0.15; eq.maxMp += 14; }
   if ((sets.wanderer || 0) >= 3) { eq.potionSaveChance += 0.25; eq.postCombatHealPct += 0.10; eq.turnMpRegen += 4; }
+
+  if ((sets.cosmic || 0) >= 2) {
+    eq.atk += 5; eq.mag += 5; eq.def += 4; eq.mdef += 4; eq.maxHp += 24; eq.maxMp += 24;
+  }
+  if ((sets.cosmic || 0) >= 3) {
+    eq.skillDmgPct += 0.18; eq.lifesteal += 0.08; eq.dmgReduction += 0.12; eq.turnMpRegen += 4;
+  }
+  if ((sets.cosmic || 0) >= 4) {
+    eq.crit += 0.10; eq.dodge += 0.10; eq.armorPierce += 0.20; eq.startShield += 25;
+  }
 
   const maxHp = r.baseMaxHp + eq.maxHp;
   const maxMp = r.baseMaxMp + eq.maxMp;
@@ -1375,6 +1398,7 @@ function startRun(bonusAdItem = null) {
     blockBossSchedule,
     usedBlockBossSprites: {},
     firstCombatDone: false,
+    respecCount: 0,
     runExtraSprites,
     rareSpawnsThisRun: 0,
     rareDefeatedCount: 0,
@@ -1495,8 +1519,10 @@ function loadFloor(floorNum) {
   r.floorRevealMap = false;
   r.skeletonReviveUsed = false;
   r.adReviveUsedThisFloor = false;
+  // Chance rarissima (~3.5% a partir do Andar 5) de o Mercador oferecer 1 Equipamento Cosmico a preco altissimo!
+  const rareCosmicShop = floorNum >= 5 && Math.random() < 0.035;
   r.merchantStock = [
-    generateEquipment(floorNum, floorNum >= 3 ? 1 : 0, null, r.cls.id),
+    rareCosmicShop ? generateCosmicEquipment(floorNum) : generateEquipment(floorNum, floorNum >= 3 ? 1 : 0, null, r.cls.id),
     generateEquipment(floorNum, floorNum >= 2 ? 1 : 0, null, r.cls.id),
   ];
   const healPick = floorNum >= 3 && Math.random() < 0.45
@@ -1513,7 +1539,7 @@ function loadFloor(floorNum) {
     makeConsumable(scrollPick),
     ...(r.merchantHasCrystal ? [] : [makeConsumable(healPick === 'potion_hp' ? 'potion_mp' : 'potion_hp')]),
   ];
-  r.maze = generateFloorMaze(floorNum, Boolean(r.floorMod && r.floorMod.extraTreasure), Boolean(r.infiniteMode));
+  r.maze = generateFloorMaze(floorNum, Boolean(r.floorMod && r.floorMod.extraTreasure), Boolean(r.infiniteMode), r.level || 0);
   if (r.flags && r.flags.has('peasant_map_vision')) {
     r.maze.rooms.forEach((rm) => { rm.discovered = true; });
   }
@@ -1857,7 +1883,8 @@ function dispatchPendingReward() {
     return true;
   }
   if (pr.kind === 'secret_boss_loot') {
-    offerEquipmentDrop(pr.leg, 'CHEFE SECRETO (LENDARIO)', () => {
+    const lbl = isCosmicEquip(pr.leg) ? 'CHEFE SECRETO (COSMICO)' : 'CHEFE SECRETO (LENDARIO)';
+    offerEquipmentDrop(pr.leg, lbl, () => {
       if (!pr.addedCrys && pr.crys) lootOrSwapItem(pr.crys, 'CHEFE SECRETO', () => openPortalEvent());
       else openPortalEvent();
     });
@@ -2142,16 +2169,24 @@ function getFloorRefineMult() {
 }
 
 function getUpgradeCost(item) {
+  if (isCosmicEquip(item)) {
+    const cosmicSteps = [190, 340, 560, 890, 1360];
+    const stepBase = cosmicSteps[Math.min(cosmicSteps.length - 1, item.upgradeLvl || 0)];
+    return Math.round(stepBase * getFloorRefineMult());
+  }
   const base = (30 + (item.rarity || 0) * 18) * ((item.upgradeLvl || 0) + 1);
   return Math.round(base * getFloorRefineMult());
 }
 
 function getItemScaledStats(item) {
   if (!item) return null;
-  const mult = 1 + (item.upgradeLvl || 0) * 0.25;
+  const upgLvl = item.upgradeLvl || 0;
+  const mult = 1 + upgLvl * 0.25;
+  const cosmicRefBonus = isCosmicEquip(item) ? upgLvl * 0.01 : 0;
   const out = {};
   for (const [k, v] of Object.entries(item.stats || {})) {
-    if (k === 'crit' || k === 'dodge' || k === 'lifesteal' || k === 'revealAdjacent') out[k] = v;
+    if (k === 'crit' || k === 'dodge') out[k] = Number((v + cosmicRefBonus).toFixed(2));
+    else if (k === 'lifesteal' || k === 'revealAdjacent') out[k] = v;
     else out[k] = Math.round(v * mult);
   }
   return out;
@@ -2182,13 +2217,14 @@ function openEquipModal() {
           <span class="equip-item-stats">Encontre em Baus ou Elites</span>
         </div>`;
     }
-    const rar = EQUIP_RARITIES[item.rarity || 0];
+    const rar = EQUIP_RARITIES[item.rarity || 0] || EQUIP_RARITIES[0];
+    const cosmicCls = isCosmicEquip(item) ? ' cosmic-aura-card' : '';
     const setObj = item.setId ? ARMOR_SETS[item.setId] : null;
     const icon = getEquipIconKey(item);
     const enchList = getItemEnchants(item);
     const maxEnch = getMaxEnchants(item) + (r.flags.has('peasant_extra_enchant') ? 1 : 0);
     return `
-      <div class="equip-slot-card" style="border-color:${rar.color}">
+      <div class="equip-slot-card${cosmicCls}" style="border-color:${rar.color}">
         <div class="equip-top-row">
           ${itemIconImg(icon)}
           <div>
@@ -2208,9 +2244,11 @@ function openEquipModal() {
     .filter(([, count]) => count >= 1)
     .map(([setId, count]) => {
       const s = ARMOR_SETS[setId];
-      return `<div class="tree-node ${count >= 2 ? 'unlocked' : ''}">
-        <strong style="color:${s.color}">Conjunto ${s.name} (${count}/3 pecas)</strong> ${renderTypeBadge(s.elementType)}<br>
-        [2p] ${s.bonus2}<br>[3p] ${s.bonus3}
+      const maxPcs = s.maxPieces || 3;
+      const b4Html = s.bonus4 ? `<br>[4p] ${s.bonus4}` : '';
+      return `<div class="tree-node ${count >= 2 ? 'unlocked' : ''}${s.isCosmicSet ? ' cosmic-aura-card' : ''}">
+        <strong style="color:${s.color}">Conjunto ${s.name} (${count}/${maxPcs} pecas)</strong> ${renderTypeBadge(s.elementType)}<br>
+        [2p] ${s.bonus2}<br>[3p] ${s.bonus3}${b4Html}
       </div>`;
     }).join('') || '<p class="hint-text">Nenhum conjunto ativo.</p>';
 
@@ -2223,8 +2261,9 @@ function openEquipModal() {
       continue;
     }
     if (it.itemKind === 'equip') {
-      const rar = EQUIP_RARITIES[it.rarity || 0];
-      bpCards.push(`<div class="bp-card" style="border-color:${rar.color}">
+      const rar = EQUIP_RARITIES[it.rarity || 0] || EQUIP_RARITIES[0];
+      const cosmicCls = isCosmicEquip(it) ? ' cosmic-aura-card' : '';
+      bpCards.push(`<div class="bp-card${cosmicCls}" style="border-color:${rar.color}">
         <div class="bp-card-top">
           ${itemIconImg(getEquipIconKey(it))}
           <div class="bp-card-meta">
@@ -2367,10 +2406,11 @@ function openMerchantSellModal(afterClose = null) {
     : `<div class="backpack-grid">${r.backpack.map((it, idx) => {
         const val = (it.sell || 10) + (it.spentGold || 0);
         const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
-        const rarColor = it.itemKind === 'equip' ? EQUIP_RARITIES[it.rarity || 0].color : '#f7f2e4';
+        const rarColor = it.itemKind === 'equip' ? (EQUIP_RARITIES[it.rarity || 0] || EQUIP_RARITIES[0]).color : '#f7f2e4';
+        const cosmicCls = it.itemKind === 'equip' && isCosmicEquip(it) ? ' cosmic-aura-card' : '';
         const stackable = isStackableConsumable(it);
         const qty = getItemQty(it);
-        return `<div class="bp-card" style="border-color:${it.itemKind === 'equip' ? rarColor : 'var(--border)'}">
+        return `<div class="bp-card${cosmicCls}" style="border-color:${it.itemKind === 'equip' ? rarColor : 'var(--border)'}">
           <div class="bp-card-top">
             ${itemIconImg(icon)}
             <div class="bp-card-meta">
@@ -2405,16 +2445,18 @@ function openMerchantSellModal(afterClose = null) {
   });
 }
 
-function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discountPct = 0) {
+function openBlacksmithModal(afterClose = null, maxCap = null, discountPct = 0) {
   const r = state.run;
   const rows = EQUIP_SLOTS.map((slot) => {
     const item = r.equipment[slot.id];
     if (!item) return `<div class="bp-row"><span class="equip-slot-lbl">${slot.label}: Vazio</span></div>`;
-    const rar = EQUIP_RARITIES[item.rarity || 0];
+    const rar = EQUIP_RARITIES[item.rarity || 0] || EQUIP_RARITIES[0];
+    const cosmicCls = isCosmicEquip(item) ? ' cosmic-aura-card' : '';
+    const slotCap = maxCap !== null ? maxCap : getItemMaxUpgrade(item);
     const cost = Math.max(5, Math.round(getUpgradeCost(item) * (1 - discountPct)));
-    const maxed = (item.upgradeLvl || 0) >= maxCap;
+    const maxed = (item.upgradeLvl || 0) >= slotCap;
     const can = !maxed && r.gold >= cost;
-    return `<div class="bp-row" style="border-color:${rar.color}">
+    return `<div class="bp-row${cosmicCls}" style="border-color:${rar.color}">
       <div class="bp-info">
         ${itemIconImg(getEquipIconKey(item))}
         <div class="bp-text">
@@ -2423,16 +2465,19 @@ function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discou
         </div>
       </div>
       ${maxed
-        ? `<span class="equip-slot-lbl" style="color:#f7d547">MAX +${maxCap}</span>`
+        ? `<span class="equip-slot-lbl" style="color:${isCosmicEquip(item) ? '#e8b3ff' : '#f7d547'}">MAX +${slotCap}</span>`
         : `<button class="btn btn-sm btn-gold bs-upg-btn" data-slot="${slot.id}" ${can ? '' : 'disabled'}>Forjar (${cost}g)</button>`}
     </div>`;
   }).join('');
 
   const usedRefines = r.floorRefines || 0;
   const multPct = Math.round(getFloorRefineMult() * 100);
+  const capText = maxCap !== null
+    ? `ate +${maxCap}`
+    : `ate +${MAX_UPGRADE_LVL} (Cosmicos ate +${COSMIC_MAX_UPGRADE_LVL})`;
   openModal(
     `Ferreiro (Ouro: ${r.gold}g)`,
-    `<p>Refina equipamentos equipados (+25% por nivel, ate +${maxCap}${discountPct > 0 ? `, -${Math.round(discountPct * 100)}% ouro` : ''}).</p>
+    `<p>Refina equipamentos equipados (+25% por nivel, ${capText}${discountPct > 0 ? `, -${Math.round(discountPct * 100)}% ouro` : ''}).</p>
      <div class="choice-mod"><strong>Refinos no Andar ${r.floor}:</strong> ${usedRefines} | <strong>Preco:</strong> ${multPct}%</div>
      <div class="backpack-list">${rows}</div>`,
     [{ label: 'Concluir', cls: 'btn-primary', onClick: () => { closeModal(); if (afterClose) afterClose(); } }]
@@ -2441,8 +2486,10 @@ function openBlacksmithModal(afterClose = null, maxCap = MAX_UPGRADE_LVL, discou
   document.querySelectorAll('.bs-upg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const item = r.equipment[btn.dataset.slot];
+      if (!item) return;
+      const slotCap = maxCap !== null ? maxCap : getItemMaxUpgrade(item);
       const cost = Math.max(5, Math.round(getUpgradeCost(item) * (1 - discountPct)));
-      if (!item || r.gold < cost || (item.upgradeLvl || 0) >= maxCap) return;
+      if (r.gold < cost || (item.upgradeLvl || 0) >= slotCap) return;
       r.gold -= cost;
       r.floorRefines = (r.floorRefines || 0) + 1;
       item.upgradeLvl = (item.upgradeLvl || 0) + 1;
@@ -2541,17 +2588,19 @@ function openEnchanterModal(afterClose = null, feeOverride = 0, crystalIdx = nul
 function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
   const r = state.run;
   const incIcon = incomingItem.itemKind === 'equip' ? getEquipIconKey(incomingItem) : incomingItem.icon;
-  const incColor = incomingItem.itemKind === 'equip' ? EQUIP_RARITIES[incomingItem.rarity || 0].color : '#e0b8ff';
+  const incColor = incomingItem.itemKind === 'equip' ? (EQUIP_RARITIES[incomingItem.rarity || 0] || EQUIP_RARITIES[0]).color : '#e0b8ff';
+  const incCosmicCls = incomingItem.itemKind === 'equip' && isCosmicEquip(incomingItem) ? ' cosmic-aura-card' : '';
   const incStats = incomingItem.itemKind === 'equip'
     ? `${formatEquipStats(getItemScaledStats(incomingItem))} | ${getEquipTypeTagHtml(incomingItem)}`
     : (incomingItem.desc || '');
 
   const rows = r.backpack.map((it, idx) => {
     const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
-    const col = it.itemKind === 'equip' ? EQUIP_RARITIES[it.rarity || 0].color : '#f7f2e4';
+    const col = it.itemKind === 'equip' ? (EQUIP_RARITIES[it.rarity || 0] || EQUIP_RARITIES[0]).color : '#f7f2e4';
     const sub = it.itemKind === 'equip' ? formatEquipStats(getItemScaledStats(it)) : (it.desc || '');
     const qtyTag = isStackableConsumable(it) ? ` <span class="stack-badge">x${getItemQty(it)}/${MAX_CONSUMABLE_STACK}</span>` : '';
-    return `<div class="bp-row">
+    const rowCosCls = it.itemKind === 'equip' && isCosmicEquip(it) ? ' cosmic-aura-card' : '';
+    return `<div class="bp-row${rowCosCls}">
       <div class="bp-info">
         ${itemIconImg(icon)}
         <div class="bp-text">
@@ -2566,7 +2615,7 @@ function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
   openModal(
     `Mochila Cheia (${r.backpack.length}/${MAX_BACKPACK})`,
     `<p>${reasonLabel}: escolha qual item substituir:</p>
-     <div class="bp-row" style="border-color:${incColor}">
+     <div class="bp-row${incCosmicCls}" style="border-color:${incColor}">
        <div class="bp-info">
          ${itemIconImg(incIcon)}
          <div class="bp-text">
@@ -2624,15 +2673,18 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
   const r = state.run;
   const curr = r.equipment[newItem.slot];
   const slotObj = EQUIP_SLOTS.find((s) => s.id === newItem.slot);
-  const newRar = EQUIP_RARITIES[newItem.rarity || 0];
+  const newRar = EQUIP_RARITIES[newItem.rarity || 0] || EQUIP_RARITIES[0];
+  const newCosCls = isCosmicEquip(newItem) ? ' cosmic-aura-card' : '';
   const newSet = newItem.setId ? ARMOR_SETS[newItem.setId] : null;
   const bagHasRoom = r.backpack.length < MAX_BACKPACK;
 
+  const currRar = curr ? (EQUIP_RARITIES[curr.rarity || 0] || EQUIP_RARITIES[0]) : null;
+  const currCosCls = curr && isCosmicEquip(curr) ? ' cosmic-aura-card' : '';
   const currHtml = curr
-    ? `<div class="equip-slot-card" style="border-color:${EQUIP_RARITIES[curr.rarity || 0].color}">
+    ? `<div class="equip-slot-card${currCosCls}" style="border-color:${currRar.color}">
          <div class="equip-top-row">${itemIconImg(getEquipIconKey(curr))}<div>
            <span class="equip-slot-lbl">ATUAL (${slotObj.label})</span>
-           <div class="equip-item-name" style="color:${EQUIP_RARITIES[curr.rarity || 0].color}">${curr.name}${curr.upgradeLvl ? ` +${curr.upgradeLvl}` : ''}</div>
+           <div class="equip-item-name" style="color:${currRar.color}">${curr.name}${curr.upgradeLvl ? ` +${curr.upgradeLvl}` : ''}</div>
          </div></div>
          <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(curr))}</span>
          <span class="equip-slot-lbl">${getEquipTypeTagHtml(curr)}</span>
@@ -2641,7 +2693,7 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
     : `<div class="equip-slot-card"><span class="equip-slot-lbl">ATUAL (${slotObj.label})</span><span class="equip-item-name" style="color:#776c91">Slot Vazio</span></div>`;
 
   const newHtml = `
-    <div class="equip-slot-card" style="border-color:${newRar.color}">
+    <div class="equip-slot-card${newCosCls}" style="border-color:${newRar.color}">
       <div class="equip-top-row">${itemIconImg(getEquipIconKey(newItem))}<div>
         <span class="equip-slot-lbl">NOVO (${newRar.label} | ${getMaxEnchants(newItem)} enc.)</span>
         <div class="equip-item-name" style="color:${newRar.color}">${newItem.name}${newItem.upgradeLvl ? ` +${newItem.upgradeLvl}` : ''}</div>
@@ -2758,6 +2810,7 @@ function enterRoom(room, { isTeleport = false } = {}) {
     if (room.type === ROOM_TYPES.BOSS) openPortalEvent();
     else if (room.type === ROOM_TYPES.BLACKSMITH) triggerBlacksmithEvent(room);
     else if (room.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(room);
+    else if (room.type === ROOM_TYPES.RESPEC) triggerRespecEvent(room);
     else if (room.isBossAntechamber) {
       const dirNames = { N: 'Norte (▲)', S: 'Sul (▼)', E: 'Leste (▶)', W: 'Oeste (◀)' };
       setLog(`${isTeleport ? 'Teleportou para a ' : ''}Antecamara do Chefe: porta rubra ao ${dirNames[room.bossDir] || 'lado'}.`);
@@ -2785,6 +2838,7 @@ function enterRoom(room, { isTeleport = false } = {}) {
     case ROOM_TYPES.ALTAR: triggerAltarEvent(room); break;
     case ROOM_TYPES.MERCHANT: triggerMerchantEvent(room); break;
     case ROOM_TYPES.FOUNTAIN: triggerFountainEvent(room); break;
+    case ROOM_TYPES.RESPEC: triggerRespecEvent(room); break;
     default: room.cleared = true; updateGameUI();
   }
 }
@@ -5043,12 +5097,17 @@ function winCombat() {
     if (wasSecretBoss) {
       const crys = rollRandomCrystal();
       const addedCrys = addToBackpack(r, crys);
-      const leg = generateEquipment(r.floor + 1, 3, null, r.cls.id);
+      // Monstro Especial (Chefe Secreto): alta chance (45%) de derrubar Equipamento Cosmico exclusivo!
+      const isCosDrop = Math.random() < 0.45;
+      const leg = isCosDrop
+        ? generateCosmicEquipment(r.floor + 1)
+        : generateEquipment(r.floor + 1, 3, null, r.cls.id);
+      const dropLbl = isCosDrop ? 'CHEFE SECRETO (COSMICO)' : 'CHEFE SECRETO (LENDARIO)';
       r.pendingReward = { kind: 'secret_boss_loot', leg, crys, addedCrys };
-      setLog(`★ CHEFE SECRETO DERROTADO! +${gold} Ouro, +${souls} Almas, +${xp} XP${addedCrys ? ` + ${crys.name}` : ''}!${clearMsg}`);
+      setLog(`★ CHEFE SECRETO DERROTADO! +${gold} Ouro, +${souls} Almas, +${xp} XP${addedCrys ? ` + ${crys.name}` : ''}${isCosDrop ? ' + RELIQUIA COSMICA!' : ''}!${clearMsg}`);
       gainXp(xp, () => {
         r.pendingReward = null;
-        offerEquipmentDrop(leg, 'CHEFE SECRETO (LENDARIO)', () => {
+        offerEquipmentDrop(leg, dropLbl, () => {
           if (!addedCrys) lootOrSwapItem(crys, 'CHEFE SECRETO', () => openPortalEvent());
           else openPortalEvent();
         });
@@ -5084,9 +5143,18 @@ function winCombat() {
     if (wasDistortion) r.distortionsCleared = (r.distortionsCleared || 0) + 1;
     r.rareDefeatedCount = (r.rareDefeatedCount || 0) + 1;
     extraItem = rollRandomCrystal();
-    if (Math.random() < (wasDistortion ? 0.72 : 0.65)) droppedEquip = generateEquipment(r.floor, 2, null, r.cls.id);
+    // Monstros Especiais (Encontros Raros e Salas Distorcidas): fonte principal de Equipamentos Cosmicos!
+    const cosmicChance = wasDistortion ? 0.22 : 0.25;
+    if (Math.random() < cosmicChance) {
+      droppedEquip = generateCosmicEquipment(r.floor);
+    } else if (Math.random() < (wasDistortion ? 0.72 : 0.65)) {
+      droppedEquip = generateEquipment(r.floor, 2, null, r.cls.id);
+    }
   } else if (wasElite) {
-    droppedEquip = generateEquipment(r.floor, 1, null, r.cls.id);
+    const eliteCosmicChance = r.floor >= 16 ? 0.08 : (r.floor >= 7 ? 0.05 : 0);
+    droppedEquip = Math.random() < eliteCosmicChance
+      ? generateCosmicEquipment(r.floor)
+      : generateEquipment(r.floor, 1, null, r.cls.id);
     if (Math.random() < (0.15 + dropBonus * 0.5) * stoneMult) extraItem = rollRandomCrystal();
     else if (Math.random() < 0.22 + dropBonus) extraItem = rollRandomConsumable(r.floor, true);
   } else {
@@ -5188,9 +5256,134 @@ function finishEvent(room, msg) {
 
 function triggerBlacksmithEvent(room) {
   room.cleared = true;
-  setEventUI('blacksmith', 'Sala do Ferreiro', 'A bigorna arde em brasas. Aqui voce pode melhorar seus equipamentos pagando Ouro.', [
+  setEventUI('blacksmith', 'Sala do Ferreiro', 'A bigorna arde em brasas. Equipamentos comuns a lendarios refinam ate +3; Equipamentos Cosmicos refinam ate +5.', [
     { label: 'Abrir Bigorna do Ferreiro', cls: 'btn-gold', onClick: () => openBlacksmithModal(() => triggerBlacksmithEvent(room)) },
     { label: 'Sair da Forjaria', cls: 'btn-secondary', onClick: () => finishEvent(room, 'Voce saiu da sala do Ferreiro.') },
+  ]);
+}
+
+function removePassiveBonusFromRun(r, pb) {
+  if (!r || !pb) return;
+  if (pb.maxHp) r.baseMaxHp = Math.max(12, r.baseMaxHp - pb.maxHp);
+  if (pb.maxMp) r.baseMaxMp = Math.max(6, r.baseMaxMp - pb.maxMp);
+  if (pb.atk) r.baseAtk = Math.max(1, r.baseAtk - pb.atk);
+  if (pb.mag) r.baseMag = Math.max(1, (r.baseMag ?? r.baseAtk) - pb.mag);
+  if (pb.def) r.baseDef = Math.max(0, r.baseDef - pb.def);
+  if (pb.mdef) r.baseMdef = Math.max(0, (r.baseMdef ?? r.baseDef) - pb.mdef);
+  if (pb.crit) r.baseCrit = Math.max(0, Number((r.baseCrit - pb.crit).toFixed(4)));
+  if (pb.dodge) r.baseDodge = Math.max(0, Number((r.baseDodge - pb.dodge).toFixed(4)));
+  for (const [k, v] of Object.entries(pb)) {
+    if (k in r.passives) {
+      r.passives[k] = Math.max(0, Number(((r.passives[k] || 0) - v).toFixed(4)));
+    }
+  }
+}
+
+function resetRunSkillsAndTree(r, onComplete = null) {
+  if (!r || r.level < 1) return;
+  const hpRatio = r.hp / Math.max(1, r.maxHp);
+  const mpRatio = r.mp / Math.max(1, r.maxMp);
+
+  if (r.cls.isPeasant) {
+    Object.values(r.cls.crafts || {}).forEach((cr) => {
+      const cur = (r.peasantCrafts && r.peasantCrafts[cr.id]) || 0;
+      for (let stepIdx = 1; stepIdx <= cur; stepIdx++) {
+        const st = cr.steps && cr.steps[stepIdx];
+        if (!st) continue;
+        if (st.passiveBonus) removePassiveBonusFromRun(r, st.passiveBonus);
+        if (st.flag) r.flags.delete(st.flag);
+      }
+    });
+    r.peasantCrafts = { cook: 0, smith: 0, locksmith: 0, petdad: 0, teacher: 0 };
+  } else {
+    Object.entries(r.branchChoices || {}).forEach(([lvlStr, pick]) => {
+      const br = r.cls.branches && r.cls.branches[pick];
+      const nd = br && br.nodes && br.nodes[Number(lvlStr)];
+      if (!nd) return;
+      if (nd.passiveBonus) removePassiveBonusFromRun(r, nd.passiveBonus);
+      if (nd.flag) r.flags.delete(nd.flag);
+    });
+    if (r.prestigeId && r.cls.prestiges && r.cls.prestiges[r.prestigeId]) {
+      const prest = r.cls.prestiges[r.prestigeId];
+      if (prest.passiveBonus) removePassiveBonusFromRun(r, prest.passiveBonus);
+      if (prest.flag) r.flags.delete(prest.flag);
+      [11, 13, 15, 17, 19].forEach((lv) => {
+        if (r.level >= lv && prest.nodes && prest.nodes[lv]) {
+          const pNode = prest.nodes[lv];
+          if (pNode.passiveBonus) removePassiveBonusFromRun(r, pNode.passiveBonus);
+          if (pNode.flag) r.flags.delete(pNode.flag);
+        }
+      });
+    }
+    r.branchChoices = {};
+    r.prestigeId = null;
+    r.heroSprite = r.cls.sprite;
+  }
+
+  r.skills = r.cls.baseDefenseSkill
+    ? [{ ...r.cls.baseSkill }, { ...r.cls.baseDefenseSkill }]
+    : [{ ...r.cls.baseSkill }];
+  r.pendingSkills = [];
+  r.ultimate = null;
+  r.unlockedNodes = [];
+  syncHeroCaps(r);
+  r.hp = Math.max(1, Math.min(r.maxHp, Math.round(r.maxHp * hpRatio)));
+  r.mp = Math.max(0, Math.min(r.maxMp, Math.round(r.maxMp * mpRatio)));
+
+  r.levelQueue = [];
+  if (r.cls.isPeasant) {
+    const capLv = Math.min(20, r.level);
+    for (let lv = 1; lv <= capLv; lv++) r.levelQueue.push(lv);
+  } else {
+    [1, 3, 5, 7, 9, 10, 11, 13, 15, 17, 19, 20].forEach((lv) => {
+      if (r.level >= lv) r.levelQueue.push(lv);
+    });
+  }
+  r.postLevelCallback = () => {
+    saveActiveRun();
+    if (onComplete) onComplete();
+  };
+  processNextLevelUp();
+}
+
+function getRespecCost(r) {
+  return Math.round((260 + (r.floor || 1) * 18) * (1 + (r.respecCount || 0) * 0.65));
+}
+
+function triggerRespecEvent(room) {
+  const r = state.run;
+  room.cleared = true;
+  const cost = getRespecCost(r);
+  const canAfford = r.gold >= cost && r.level >= 1;
+  const targetWhat = r.cls.isPeasant
+    ? 'todos os seus Oficios e habilidades aprendidas'
+    : 'seus Ramos, Classe de Prestigio, Habilidades e Ultimate';
+  const desc = `A Ampulheta Astral permite reescrever ${targetWhat} mantendo Nivel (${r.level}), Atributos, Equipamentos e Mochila. Custo atual: ${cost}g (Ouro: ${r.gold}g).`;
+
+  setEventUI('respec_master', 'Camara do Resetador Astral', desc, [
+    {
+      label: `Resetar Habilidades (${cost}g)`,
+      cls: 'btn-gold',
+      disabled: !canAfford,
+      onClick: () => {
+        if (r.gold < cost || r.level < 1) return;
+        r.gold -= cost;
+        r.respecCount = (r.respecCount || 0) + 1;
+        const hPt = getHeroPoint();
+        playHeroAnim('cast', 26);
+        vfx.flash('#d870ff', 0.28);
+        vfx.spawnEffect('summon', hPt.x, hPt.y, hPt.x, hPt.y);
+        sfx.portal();
+        setLog(`Ampulheta Astral ativada (-${cost}g)! Escolha novamente suas habilidades e evolucao!`);
+        updateGameUI();
+        resetRunSkillsAndTree(r, () => triggerRespecEvent(room));
+      },
+    },
+    {
+      label: 'Sair da Camara',
+      cls: 'btn-secondary',
+      onClick: () => finishEvent(room, 'Voce deixou a Camara do Resetador Astral.'),
+    },
   ]);
 }
 
@@ -5324,10 +5517,12 @@ function triggerMerchantEvent(room) {
       shelfSlots.push({ sold: true });
       return;
     }
-    const price = Math.round(item.sell * 2.38);
-    const rar = EQUIP_RARITIES[item.rarity || 0];
+    const isCos = isCosmicEquip(item);
+    const price = Math.round(item.sell * (isCos ? 2.55 : 2.38));
+    const rar = EQUIP_RARITIES[item.rarity || 0] || EQUIP_RARITIES[0];
     shelfSlots.push({
       sold: false,
+      isCosmic: isCos,
       name: `${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''}`,
       sub: formatEquipStats(getItemScaledStats(item)),
       icon: getEquipIconKey(item),
@@ -5378,7 +5573,7 @@ function triggerMerchantEvent(room) {
       return;
     }
     const card = document.createElement('button');
-    card.className = 'shop-card';
+    card.className = `shop-card${slot.isCosmic ? ' cosmic-aura-card' : ''}`;
     card.style.borderColor = slot.borderColor;
     card.disabled = slot.disabled;
     card.innerHTML = `
@@ -6619,6 +6814,15 @@ const ISAAC_ROOM_ICONS = {
     '.KPMKP.',
     '..KMK..',
     '...K...',
+  ],
+  respec: [
+    'KYYYYYK',
+    '.KPPPK.',
+    '..KPK..',
+    '...K...',
+    '..KPK..',
+    '.KPMMK.',
+    'KYYYYYK',
   ],
   elite: [
     'K.KKKKK.K',
