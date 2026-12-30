@@ -47,7 +47,7 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=128';
+} from './data.js?v=129';
 import {
   ROOM_TYPES,
   ROOM_META,
@@ -322,17 +322,27 @@ function resumeSavedRun() {
     else delete sk.cd;
     if (fresh.mpGain !== undefined) sk.mpGain = fresh.mpGain;
     if (fresh.type) sk.type = fresh.type;
+    if (fresh.category) sk.category = fresh.category;
+    if (fresh.adaptiveOff !== undefined) sk.adaptiveOff = fresh.adaptiveOff;
+    if (fresh.defScaling !== undefined) sk.defScaling = fresh.defScaling;
+    if (fresh.strikeMult !== undefined) sk.strikeMult = fresh.strikeMult;
+    if (fresh.summonsElemental !== undefined) sk.summonsElemental = fresh.summonsElemental;
+    if (fresh.holy !== undefined) sk.holy = fresh.holy;
     if (fresh.healBase !== undefined) sk.healBase = fresh.healBase;
     if (fresh.shieldBase !== undefined) sk.shieldBase = fresh.shieldBase;
     if (fresh.stunChance !== undefined) sk.stunChance = fresh.stunChance;
     if (fresh.desc) sk.desc = fresh.desc;
-    if (!sk.modTag && fresh.mult !== undefined) sk.mult = fresh.mult;
+    if (!sk.modTag) {
+      if (fresh.mult !== undefined) sk.mult = fresh.mult;
+      if (fresh.pierceBonus !== undefined) sk.pierceBonus = fresh.pierceBonus;
+    }
   });
   if (restored.ultimate && skillIndex.has(restored.ultimate.id)) {
     const fu = skillIndex.get(restored.ultimate.id);
     restored.ultimate.mp = fu.mp;
     restored.ultimate.mult = fu.mult;
     restored.ultimate.desc = fu.desc;
+    if (fu.adaptiveOff !== undefined) restored.ultimate.adaptiveOff = fu.adaptiveOff;
   }
   state.run = restored;
   compactConsumableStacks(state.run);
@@ -1719,6 +1729,7 @@ function formatGrowthText(g) {
   if (g.mag) parts.push(`+${g.mag} MAG`);
   if (g.atkOdd) parts.push(`+${g.atkOdd} ATQ (impares)`);
   if (g.magOdd) parts.push(`+${g.magOdd} MAG (impares)`);
+  if (g.magEven) parts.push(`+${g.magEven} MAG (pares)`);
   if (g.def) parts.push(`+${g.def} DEF`);
   if (g.mdef) parts.push(`+${g.mdef} DEFM`);
   if (g.crit) parts.push(`+${Math.round(g.crit * 100)}% CRIT`);
@@ -1737,6 +1748,7 @@ function gainXp(amount, afterCallback = null) {
     applyPassiveBonus(growth);
     if (growth.atkOdd && r.level % 2 === 1) r.baseAtk += growth.atkOdd;
     if (growth.magOdd && r.level % 2 === 1) r.baseMag = (r.baseMag ?? r.baseAtk) + growth.magOdd;
+    if (growth.magEven && r.level % 2 === 0) r.baseMag = (r.baseMag ?? r.baseAtk) + growth.magEven;
     r.hp = Math.min(r.maxHp, r.hp + 3);
     r.mp = Math.min(r.maxMp, r.mp + 2);
     r.levelQueue.push(r.level);
@@ -2902,7 +2914,8 @@ function computeEnemyIntent(e) {
     const style = e.atkStyle === 'physical' ? 'physical' : 'magic';
     const baseOff = style === 'magic' ? (e.mag ?? e.atk) : e.atk;
     const val = Math.round((e.chill > 0 ? baseOff * 0.78 : baseOff) * 1.65);
-    const healPct = e.phase >= 2 ? 0.16 : 0.20;
+    const curFl = state.run ? state.run.floor : 6;
+    const healPct = curFl <= 5 ? 0.11 : (e.phase >= 2 ? 0.16 : 0.20);
     const stTag = style === 'magic' ? 'MAG' : 'FIS';
     return { type: 'regen_blast', style, label: `[${stTag}] ${tShort}EXPLOSAO+CURA (${val})`, cls: '', dmg: val, healPct };
   }
@@ -2968,13 +2981,13 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
   const earlyQuad = Math.min(7, Math.max(0, floor - 3));
   // Andares 11..30 escalam ate <1% de vitoria no Andar 30; Modo Infinito (31+) segue exponencial continuo jogavel
   const capped10 = Math.min(20, over10);
-  const lateHpMult = (capped10 > 0 ? Math.pow(1.064, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
-  const lateAtkMult = (capped10 > 0 ? Math.pow(1.068, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
-  const lateDefAdd = (capped10 > 0 ? Math.round(capped10 * 1.4) : 0) + (over30 > 0 ? over30 * 3 : 0);
+  const lateHpMult = (capped10 > 0 ? Math.pow(1.046, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
+  const lateAtkMult = (capped10 > 0 ? Math.pow(1.048, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.10, over30) : 1.0);
+  const lateDefAdd = (capped10 > 0 ? Math.round(capped10 * 0.95) : 0) + (over30 > 0 ? over30 * 3 : 0);
 
-  const hpScale = (1.00 + (floor - 1) * 0.34 + earlyQuad * earlyQuad * 0.05) * lateHpMult;
-  const atkScale = (0.96 + (floor - 1) * 0.25 + earlyQuad * earlyQuad * 0.03) * lateAtkMult;
-  const xpScale = 0.78 + (floor - 1) * 0.16 + Math.max(0, floor - 8) * 0.05;
+  const hpScale = (0.94 + (floor - 1) * 0.33 + earlyQuad * earlyQuad * 0.045) * lateHpMult;
+  const atkScale = (0.90 + (floor - 1) * 0.24 + earlyQuad * earlyQuad * 0.028) * lateAtkMult;
+  const xpScale = 0.92 + (floor - 1) * 0.14 + Math.max(0, floor - 10) * 0.03;
   // Economia calibrada p/ Early/Mid/Late (evita inflacao de dezenas de milhares de Gold em andares medios/altos!)
   const goldScale = 0.44 + Math.pow(Math.max(0, floor - 1), 0.62) * 0.12;
 
@@ -2998,14 +3011,14 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
 
   // Normaliza os 6 Bosses do Bloco 1 (Andares 1..4) para que qualquer um sorteado no Andar 1..4 tenha dificuldade justa!
   const isEarlyBlockBoss = isBoss && !isSecretBoss && floor >= 1 && floor <= 4;
-  const earlyBossHp = isEarlyBlockBoss ? [0.72, 0.88, 1.04, 1.16][floor - 1] : 1.0;
-  const earlyBossAtk = isEarlyBlockBoss ? [0.76, 0.90, 1.02, 1.12][floor - 1] : 1.0;
-  const earlyBossDef = isEarlyBlockBoss ? [0.75, 0.88, 1.00, 1.00][floor - 1] : 1.0;
+  const earlyBossHp = isEarlyBlockBoss ? [0.55, 0.72, 0.88, 1.00][floor - 1] : 1.0;
+  const earlyBossAtk = isEarlyBlockBoss ? [0.64, 0.78, 0.90, 1.00][floor - 1] : 1.0;
+  const earlyBossDef = isEarlyBlockBoss ? [0.58, 0.74, 0.88, 0.96][floor - 1] : 1.0;
 
   const hpVal = Math.max(18, Math.round(base.hp * hpScale * hpGrp * rngHp * varHpMult * earlyBossHp));
   const atkVal = Math.max(5, Math.round(base.atk * atkScale * atkGrp * rngAtk * varAtkMult * earlyBossAtk));
   const magVal = Math.max(5, Math.round((base.mag ?? base.atk) * atkScale * atkGrp * rngAtk * varAtkMult * earlyBossAtk));
-  const defScale = 1 + (floor - 1) * 0.18;
+  const defScale = 1 + (floor - 1) * 0.17;
   const defVal = Math.round(base.def * defScale * earlyBossDef) + varDefAdd;
   const mdefVal = Math.round((base.mdef ?? base.def) * defScale * earlyBossDef) + varDefAdd;
 
@@ -3626,7 +3639,7 @@ function summonCustomCreature(kind) {
     skeleton: { name: 'Esqueleto', sprite: 'summon_skeleton', element: 'cursed', dmgStyle: 'physical', hpBase: 14, hpFloor: 11, atkMult: 0.52, taunt: 0.44, sh: 3 },
     zombie: { name: 'Zumbi', sprite: 'summon_zombie', element: 'cursed', dmgStyle: 'physical', hpBase: 18, hpFloor: 12, atkMult: 0.48, taunt: 0.50, sh: 4 },
     wolf: { name: 'Lobo Aliado', sprite: 'pet_wolf', element: 'earth', dmgStyle: 'physical', hpBase: 14, hpFloor: 10, atkMult: 0.50, taunt: 0.30, sh: 2 },
-    spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', dmgStyle: 'magic', hpBase: 16, hpFloor: 11, atkMult: 0.54, taunt: 0.34, sh: 6 },
+    spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', dmgStyle: 'magic', hpBase: 16, hpFloor: 11, atkMult: 0.66, taunt: 0.34, sh: 6 },
     dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', dmgStyle: 'physical', hpBase: 18, hpFloor: 11, atkMult: 0.50, taunt: 0.52, sh: 4 },
     cat: { name: 'Gato Laranja', sprite: 'pet_cat', element: 'lightning', dmgStyle: 'physical', hpBase: 12, hpFloor: 9, atkMult: 0.66, taunt: 0.24, sh: 0 },
     steam_bot: { name: 'Robo de Vapor', sprite: 'pet_steam_bot', element: 'earth', dmgStyle: 'physical', hpBase: 19, hpFloor: 12, atkMult: 0.54, taunt: 0.48, sh: 5 },
@@ -3672,13 +3685,16 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   const mult = multOverride !== null ? multOverride : (skill.mult || 1);
   const atkType = getSkillAttackType(skill, eff);
   const dmgStyle = getSkillDmgStyle(skill);
-  const baseOff = dmgStyle === 'magic' ? eff.mag : eff.atk;
+  const hasLinkPact = skill.id === 'bx_base' && r.flags.has('bx_link') && (r.summons || []).some((s) => s && s.hp > 0);
+  const baseOff = (skill.adaptiveOff ? Math.max(eff.atk, eff.mag) : (dmgStyle === 'magic' ? eff.mag : eff.atk))
+    + Math.round(eff.def * (skill.defScaling || 0))
+    + (hasLinkPact ? Math.round(eff.mag * 0.38) : 0);
   const targetDefStat = dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def;
 
   let atkTotal = baseOff * (1 + eff.skillDmgPct);
   if (r.dodgeFury > 0) atkTotal *= 1.25;
   if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
-  if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.45;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.30;
   if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
 
   // Multiplicador de Vantagem de Tipos (1.25x / 0.75x padrao; 1.5x / 0.5x no Eco Elemental)
@@ -3707,12 +3723,12 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   if (r.nextCritGuaranteed) r.nextCritGuaranteed = false;
   const critMult = 1.65 + (r.passives.critMultBonus || 0);
 
-  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
+  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (isCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
   let effDef = targetDefStat * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
-  if (e.acid > 0) effDef *= 0.70;
+  if (e.acid > 0) effDef *= 0.62;
 
   let raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (isCrit ? critMult : 1);
   let dmg = Math.max(2, Math.round(raw - effDef * 0.62));
@@ -3739,7 +3755,7 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   if (eff.weaponEffect === 'chill' && Math.random() < 0.5) e.chill = Math.max(e.chill, 2);
   if (eff.weaponEffect === 'earth') r.shield += 6;
 
-  const totalHealPct = eff.lifesteal + (skill.minorHealPct || 0) + (r.beastTurns > 0 && r.flags.has('sh_beast_fury') ? 0.15 : 0);
+  const totalHealPct = eff.lifesteal + (skill.minorHealPct || 0) + (hasLinkPact ? 0.12 : 0) + (r.beastTurns > 0 && r.flags.has('sh_beast_fury') ? 0.15 : 0);
   if (totalHealPct > 0 && hpLost > 0) {
     healHero(hpLost * totalHealPct * (1 + eff.healPower));
   }
@@ -4110,9 +4126,17 @@ function executeSkill(skill, isUltimate = false) {
       r.shield += sh;
       vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
     }
+    if (skill.strikeMult && getLivingEnemyIndices().length > 0) {
+      const sTarget = ensureValidTarget();
+      if (sTarget >= 0) {
+        const ePt = getEnemyPoint(sTarget);
+        totalDmgAll += computeDamageHit(skill, sTarget, skill.strikeMult).dmg;
+        vfx.spawnEffect(getVfxForType(atkType, 'shadow_combo'), hPt.x, hPt.y, ePt.x, ePt.y);
+      }
+    }
     sfx.summon();
     addFloaterAt(`${sm.name}!`, '#8ae8ff', hPt.x, hPt.y, true);
-    notes.push(`Evocou ${sm.name} (${sm.hp} HP)`);
+    notes.push(`Evocou ${sm.name} (${sm.hp} HP${totalDmgAll > 0 ? `, ${totalDmgAll} dano` : ''})`);
   } else if (skill.type === 'curse_wave') {
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
@@ -4547,7 +4571,7 @@ function runSummonsAttackPhase() {
       const hits = ((r.flags.has('ev_double_strike') || r.flags.has('peasant_pack_love')) && (e.burn > 0 || e.chill > 0 || e.stun > 0 || e.poison > 0 || (e.acid || 0) > 0)) ? 2 : 1;
       const tm = getEffectiveTypeMatch(sm.element, e.types);
       let smDef = (sm.dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def);
-      if ((e.acid || 0) > 0) smDef *= 0.70;
+      if ((e.acid || 0) > 0) smDef *= 0.62;
       const raw = Math.max(2, Math.round(sm.atk * hits * tm.mult - smDef * 0.4));
       const dealt = dealDamageToEnemy(e, raw);
       if (sm.shieldPerTurn > 0) r.shield += sm.shieldPerTurn;
@@ -4591,7 +4615,7 @@ function enemyTurnPhase() {
     if (e.poison > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.poisonPower || 0))); e.poison -= 1; }
     if (e.burn > 0) { dot += Math.round((6 + r.floor * 2) * (1 + (r.passives.burnPower || 0))); e.burn -= 1; }
     if (e.bleed > 0) { dot += Math.round((7 + r.floor * 2) * (1 + (r.passives.bleedPower || 0))); e.bleed -= 1; }
-    if ((e.acid || 0) > 0) e.acid -= 1;
+    if ((e.acid || 0) > 0) { dot += Math.round((4 + r.floor * 1.6) * (1 + (r.passives.poisonPower || 0) * 0.5)); e.acid -= 1; }
     if (dot > 0) {
       const ePt = getEnemyPoint(idx);
       e.hp = Math.max(0, e.hp - dot);
@@ -4684,10 +4708,11 @@ function executeSingleEnemyAction(idx) {
   }
   if (e.stunImmune > 0) e.stunImmune -= 1;
 
-  // Chefes crescem gradativamente ao longo dos turnos (+6% ATQ/MAG a cada 2 turnos)
+  // Chefes crescem gradativamente ao longo dos turnos (+4% nos Andares 1..5; +6% a partir do Andar 6)
   if (e.isBoss && e.turnCount > 0 && e.turnCount % 2 === 0) {
-    const atkStep = Math.max(1, Math.round(e.atk * 0.06));
-    const magStep = Math.max(1, Math.round((e.mag ?? e.atk) * 0.06));
+    const bsRate = r.floor <= 5 ? 0.04 : 0.06;
+    const atkStep = Math.max(1, Math.round(e.atk * bsRate));
+    const magStep = Math.max(1, Math.round((e.mag ?? e.atk) * bsRate));
     e.atk += atkStep;
     e.mag = (e.mag ?? e.atk) + magStep;
     e.bossScaleStacks = (e.bossScaleStacks || 0) + atkStep;
@@ -6350,7 +6375,10 @@ function estimateSkillDamage(skill, isUltimate = false) {
 
   const eff = getEffectiveStats(r);
   const dmgStyle = getSkillDmgStyle(skill);
-  const baseOff = dmgStyle === 'magic' ? eff.mag : eff.atk;
+  const hasLinkPact = skill.id === 'bx_base' && r.flags.has('bx_link') && (r.summons || []).some((s) => s && s.hp > 0);
+  const baseOff = (skill.adaptiveOff ? Math.max(eff.atk, eff.mag) : (dmgStyle === 'magic' ? eff.mag : eff.atk))
+    + Math.round(eff.def * (skill.defScaling || 0))
+    + (hasLinkPact ? Math.round(eff.mag * 0.38) : 0);
   const targetDefStat = dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def;
   let mult = skill.mult || 1;
   let atkType = getSkillAttackType(skill, eff);
@@ -6393,7 +6421,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
   }
   if (r.dodgeFury > 0) atkTotal *= 1.25;
   if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
-  if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) atkTotal *= 1.45;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) atkTotal *= 1.30;
   if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
 
   const typeMatch = getEffectiveTypeMatch(atkType, e.types);
@@ -6408,12 +6436,12 @@ function estimateSkillDamage(skill, isUltimate = false) {
   if (r.prestigeId === 'warlock') atkTotal *= (1 + (1 - r.hp / Math.max(1, r.maxHp)) * 0.45);
 
   const critMult = 1.65 + (r.passives.critMultBonus || 0);
-  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0));
+  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
   let effDef = targetDefStat * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
-  if ((e.acid || 0) > 0) effDef *= 0.70;
+  if ((e.acid || 0) > 0) effDef *= 0.62;
 
   const raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (forceCrit ? critMult : 1);
   let perHit = Math.max(2, Math.round(raw - effDef * 0.62));

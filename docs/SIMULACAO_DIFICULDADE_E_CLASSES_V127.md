@@ -91,3 +91,40 @@ Caso deseje calibrar a curva mantendo **intactos** a nova economia de Ouro e o f
    * **Clerigo e Artifice**: Subir o atributo primario base em `+1` (`Clerigo: 10 MAG` e ataque basico magico/sagrado; `Artifice: 9 ATQ / 10 MAG` e `+1 DEF`) para compensar a divisao hibrida nos primeiros andares.
    * **Mago (Ramo B / Evocador vs Arquimago)**: Permitir que `Prisao de Pedra` (`Nv.5` do Ramo B) ja evoque um Elemental menor ou conceda perfuracao parcial, e ajustar levemente a `Ressonancia Arcana` do Arquimago de `+45%` para `+35%` para aproximar os dois ramos.
    * **Paladino e Guardiao Espiritual**: Adicionar escalonamento ofensivo leve baseado em Defesa/Barreira nos golpes principais para nao perderem por exaustao para a cura de `16%` dos Bosses.
+
+## 7. Resultados Pos Aplicacao do Rebalanceamento (?v=129)
+
+Todos os ajustes da Secao 6 foram aplicados ao codigo (`data.js`, `classes_extra.js` e `game.js`) e revalidados no simulador Monte Carlo (`11.400` novas partidas completas nas 4 faixas principais):
+
+### Nova Curva Global de Dificuldade (Media das 19 Builds)
+
+| Faixa de Progressao da Conta | A1 % | A2 % | A5 % | A10 % | A15 % | A20 % | A25 % | A30 % | Nivel / Ouro no A17 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1. Conta Nova** (`0` Reliquias, sem Ad) | `19,5%` | `6,1%` | `1,0%` | `0,4%` | `0,1%` | `0,0%` | `0,0%` | `0,0%` | `Nv.24,5` / `4.445g` |
+| **2. Pre Andar 10** (`Rubi + Safira + Broquel Nv.5`, sem Ad) | `35,9%` | `20,4%` | `5,0%` | `1,7%` | `0,7%` | `0,0%` | `0,0%` | `0,0%` | `Nv.24,4` / `3.784g` |
+| **3. Endgame sem Ad** (`Espada Runica + Rubi + Dente Nv.7`) | `93,2%` | `86,5%` | `53,4%` | `36,4%` | `22,5%` | `3,2%` | `0,4%` | `0,0%` | `Nv.24,5` / `4.084g` |
+| **4. Endgame Maximo com Ad** (`Espada + Dente + Presa Nv.7` + `1` Ad/Andar) | `95,4%` | `91,7%` | `78,5%` | `64,9%` | `50,0%` | `18,7%` | `5,9%` | **`0,7%`** | `Nv.24,6` / `3.998g` |
+
+### Novo Desempenho das 19 Builds no Endgame Maximo (`?v=129`)
+
+| Classe e Build | A1 % | A5 % | A10 % | A15 % | A20 % | A25 % | A30 % | Andar Medio |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Ladino: Assassino** | `98,0%` | `85,3%` | `82,7%` | `78,7%` | `64,7%` | `18,7%` | `0,7%` | `19,8` |
+| **Artifice: Alquimista** | `100,0%` | `97,3%` | `93,3%` | `80,0%` | `28,7%` | `0,7%` | `0,0%` | `18,7` |
+| **Druida: Guardiao Espiritual** | `100,0%` | `94,7%` | `91,3%` | `68,7%` | `32,7%` | `7,3%` | `0,0%` | `18,4` |
+| **Clerigo: Inquisidor** | `100,0%` | `97,3%` | `95,3%` | `89,3%` | `4,0%` | `2,7%` | `1,3%` | `18,3` |
+| **Explorador: Patrulheiro** | `98,0%` | `77,3%` | `73,3%` | `69,3%` | `34,7%` | `22,7%` | `3,3%` | `17,4` |
+| **Bruxo: Necromante** | `100,0%` | `99,3%` | `75,3%` | `72,0%` | `11,3%` | `2,7%` | `0,0%` | `17,0` |
+| **Mago: Evocador** | `99,3%` | `66,7%` | `52,0%` | `51,3%` | `47,3%` | `34,7%` | `8,0%` | `16,1` |
+| **Guerreiro: Mercenario** | `100,0%` | `96,0%` | `85,3%` | `48,7%` | `16,0%` | `0,7%` | `0,0%` | `16,0` |
+| **Druida: Xama** | `99,3%` | `83,3%` | `76,7%` | `70,7%` | `16,7%` | `4,0%` | `0,0%` | `16,0` |
+| **Artifice: Mecanico** | `100,0%` | `91,3%` | `58,7%` | `52,0%` | `26,0%` | `14,7%` | `0,0%` | `15,8` |
+| **Explorador: Cacador** | `98,7%` | `73,3%` | `70,7%` | `57,3%` | `35,3%` | `2,0%` | `0,0%` | `15,4` |
+| **Clerigo: Sacerdote** | `100,0%` | `84,7%` | `76,0%` | `57,3%` | `0,0%` | `0,0%` | `0,0%` | `14,5` |
+| **Mago: Arquimago** | `100,0%` | `81,3%` | `77,3%` | `41,3%` | `4,0%` | `0,0%` | `0,0%` | `13,9` |
+| **Bruxo: Warlock** | `100,0%` | `70,7%` | `65,3%` | `47,3%` | `11,3%` | `0,0%` | `0,0%` | `13,3` |
+| **Ladino: Trapaceiro** | `98,0%` | `74,7%` | `54,7%` | `30,0%` | `21,3%` | `0,7%` | `0,0%` | `12,5` |
+| **Guerreiro: Paladino** | `99,3%` | `68,7%` | `56,0%` | `34,0%` | `0,0%` | `0,0%` | `0,0%` | `10,8` |
+| **Campones: Ferreiro + Chaveiro + Cozinha** | `77,3%` | `67,3%` | `20,7%` | `0,7%` | `0,0%` | `0,0%` | `0,0%` | `7,4` |
+| **Campones: Ferreiro + Cozinha + Pet** | `68,0%` | `50,7%` | `16,0%` | `1,3%` | `0,7%` | `0,0%` | `0,0%` | `5,9` |
+| **Campones: Pai de Pet + Prof. + Cozinha** | `77,3%` | `30,7%` | `12,0%` | `0,0%` | `0,0%` | `0,0%` | `0,0%` | `5,1` |

@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=128';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=129';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -181,7 +181,7 @@ export const STATUS_TOOLTIPS = {
   },
   acid: {
     title: 'Corrosao Acida (ACIDO)',
-    desc: 'Reduz 30% da Defesa Fisica (DEF) e Defesa Magica (DEFM) do alvo enquanto durar.',
+    desc: 'Reduz 38% da Defesa Fisica (DEF) e Defesa Magica (DEFM) e causa dano corrosivo continuo.',
   },
   charge: {
     title: 'Carregando Golpe de Chefe',
@@ -302,7 +302,7 @@ export const HERO_CLASSES = [
             skill: {
               id: 'w_b1', name: 'Golpe de Escudo', mp: 11, type: 'attack_shield', category: 'defense',
               attackType: 'earth', targetMode: 'multi2',
-              mult: 0.98, shieldBase: 16, desc: 'Onda de escudo de Terra em ate 2 alvos e gera Barreira.',
+              mult: 1.18, defScaling: 0.45, shieldBase: 16, desc: 'Onda de escudo de Terra em ate 2 alvos (escala com DEF) e gera Barreira.',
             },
           },
           3: {
@@ -345,8 +345,8 @@ export const HERO_CLASSES = [
         desc: 'Focado em sustentabilidade, dano Sagrado contra Malditos e remocao de penalidades.',
         modSummary: 'Skills de dano viram tipo [Sagrado] (+cura leve); skills de defesa ganham [Purifica].',
         passiveName: 'Aura Sagrada',
-        passiveDesc: '+25% dano extra contra Malditos e recupera 10% do dano causado como Vida.',
-        passiveBonus: { holyVsEvil: 0.25, lifesteal: 0.10, maxHp: 20, atk: 3 },
+        passiveDesc: '+25% dano extra vs Malditos, ignora 26% da defesa e recupera 10% do dano como Vida.',
+        passiveBonus: { holyVsEvil: 0.25, lifesteal: 0.10, maxHp: 20, atk: 4, armorPierce: 0.26 },
         skillMods: {
           attack: { tag: 'Sagrado', holy: true, forceAttackType: 'holy', bonusMult: 0.12, minorHealPct: 0.10 },
           defense: { tag: 'Purifica', cleanse: true },
@@ -355,12 +355,12 @@ export const HERO_CLASSES = [
           11: {
             name: 'Martelo Purificador',
             kind: 'active',
-            summary: 'Ativa (Sagrado, 2 Alvos, Recarga 1t): golpe sagrado que purifica penalidades e cura HP.',
+            summary: 'Ativa (Sagrado, 2 Alvos, Recarga 1t): golpe sagrado perfurante (escala c/ DEF) que cura e purifica.',
             skill: {
               id: 'p_11', name: 'Martelo Purificador', mp: 20, cd: 1, type: 'holy_cleanse', category: 'physical',
               attackType: 'holy', targetMode: 'multi2',
-              mult: 1.48, healBase: 20, holy: true, cleanse: true,
-              desc: 'Onda Sagrada em ate 2 alvos, cura HP e purifica. Recarga: 1t.',
+              mult: 1.62, defScaling: 0.60, pierceBonus: 0.30, healBase: 20, holy: true, cleanse: true,
+              desc: 'Onda Sagrada perfurante em ate 2 alvos (escala c/ DEF), cura HP e purifica. Recarga: 1t.',
             },
           },
           13: { name: 'Fe Inabalavel', kind: 'passive', summary: '+22 HP Maximo, +3 DEF e +8% reducao de dano.', passiveBonus: { maxHp: 22, def: 3, dmgReduction: 0.08 } },
@@ -468,12 +468,12 @@ export const HERO_CLASSES = [
           1: {
             name: 'Bola de Fogo',
             kind: 'active_passive',
-            summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+3 MAG).',
-            passiveBonus: { mag: 3 },
+            summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+2 MAG).',
+            passiveBonus: { mag: 2 },
             skill: {
               id: 'mg_a1', name: 'Bola de Fogo', mp: 15, type: 'burn', category: 'magic',
               element: 'fire', attackType: 'fire', targetMode: 'multi2',
-              mult: 1.38, desc: 'Explosao de Fogo em ate 2 inimigos com Queimadura por 3 turnos.',
+              mult: 1.30, desc: 'Explosao de Fogo em ate 2 inimigos com Queimadura por 3 turnos.',
             },
           },
           3: { name: 'Chama Intensa', kind: 'passive', summary: 'Queimadura causa +45% dano e +8% Critico magico.', passiveBonus: { burnPower: 0.45, crit: 0.08 } },
@@ -484,7 +484,7 @@ export const HERO_CLASSES = [
             skill: {
               id: 'mg_a5', name: 'Relampago', mp: 22, cd: 1, type: 'pierce', category: 'magic',
               element: 'lightning', attackType: 'lightning', targetMode: 'all',
-              mult: 1.38, bonusCrit: 0.18, desc: 'Descarga de Raio em TODOS os inimigos. Recarga: 1t.',
+              mult: 1.28, bonusCrit: 0.18, desc: 'Descarga de Raio em TODOS os inimigos. Recarga: 1t.',
             },
           },
           7: { name: 'Sobrecarga Arcana', kind: 'passive', summary: '+18% dano em todas as magias ofensivas.', passiveBonus: { skillDmgPct: 0.18 } },
@@ -500,23 +500,24 @@ export const HERO_CLASSES = [
           1: {
             name: 'Lanca de Gelo',
             kind: 'active_passive',
-            summary: 'Ativa Lanca de Gelo (Agua, 1 Alvo + Congela) + Passiva (+18 HP, +3 DEF).',
-            passiveBonus: { maxHp: 18, def: 3 },
+            summary: 'Ativa Lanca de Gelo (Agua, 1 Alvo + Congela) + Passiva (+18 HP, +3 DEF, +2 MAG).',
+            passiveBonus: { maxHp: 18, def: 3, mag: 2 },
             skill: {
               id: 'mg_b1', name: 'Lanca de Gelo', mp: 13, type: 'chill', category: 'magic',
               element: 'water', attackType: 'water', targetMode: 'single',
-              mult: 1.34, desc: 'Dano de Agua que reduz o ataque do alvo por 2 turnos.',
+              mult: 1.42, desc: 'Dano de Agua que reduz o ataque do alvo por 2 turnos.',
             },
           },
-          3: { name: 'Armadura de Rocha', kind: 'passive', summary: 'Ganha +12 Barreira sempre que lancar magia de Agua ou Terra.', flag: 'mg_rock_shield' },
+          3: { name: 'Armadura de Rocha', kind: 'passive', summary: '+15% dano magico e ganha +12 Barreira ao lancar magia de Agua ou Terra.', passiveBonus: { skillDmgPct: 0.15 }, flag: 'mg_rock_shield' },
           5: {
             name: 'Prisao de Pedra',
             kind: 'active',
-            summary: 'Ativa (Terra, 2 Alvos): esmaga ate 2 inimigos com alta chance de Stun.',
+            summary: 'Ativa (Terra, 2 Alvos + Evoca Elemental): esmaga ate 2 alvos com Stun e evoca Golem.',
             skill: {
-              id: 'mg_b5', name: 'Prisao de Pedra', mp: 21, cd: 2, type: 'heavy_stun', category: 'magic',
+              id: 'mg_b5', name: 'Prisao de Pedra', mp: 21, cd: 1, type: 'heavy_stun', category: 'magic',
               element: 'earth', attackType: 'earth', targetMode: 'multi2',
-              mult: 1.28, stunChance: 0.55, desc: 'Rochas de Terra em ate 2 alvos com chance de Stun. Recarga: 2t.',
+              mult: 1.36, stunChance: 0.55, pierceBonus: 0.25, summonsElemental: true,
+              desc: 'Rochas perfurantes em ate 2 alvos com chance de Stun e evoca Golem de Terra. Recarga: 1t.',
             },
           },
           7: { name: 'Dominio Glacial', kind: 'passive', summary: 'Inimigos congelados ou atordoados sofrem +25% de dano.', flag: 'mg_control_amp' },
@@ -531,11 +532,11 @@ export const HERO_CLASSES = [
         sprite: 'archmage',
         tag: 'Dano Bruto Amplificado',
         desc: 'Amplia drasticamente o poder destrutivo e a perfuracao das magias.',
-        modSummary: 'Todas as magias ganham [Amplificada] (+20% dano bruto e perfuracao magica).',
+        modSummary: 'Todas as magias ganham [Amplificada] (+16% dano bruto e perfuracao magica).',
         passiveName: 'Poder Arcano Supremo',
-        passiveDesc: '+20% dano bruto em todas as magias e +20 MP Maximo.',
-        passiveBonus: { skillDmgPct: 0.20, maxMp: 20, mag: 3 },
-        skillMods: { magic: { tag: 'Amplificada', bonusMult: 0.20, pierceBonus: 0.35 } },
+        passiveDesc: '+16% dano bruto em todas as magias, +2 MAG e +20 MP Maximo.',
+        passiveBonus: { skillDmgPct: 0.16, maxMp: 20, mag: 2 },
+        skillMods: { magic: { tag: 'Amplificada', bonusMult: 0.16, pierceBonus: 0.35 } },
         nodes: {
           11: {
             name: 'Explosao Estelar',
@@ -548,7 +549,7 @@ export const HERO_CLASSES = [
             },
           },
           13: { name: 'Fluxo de Mana', kind: 'passive', summary: '+24 MP Maximo e regenera +3 MP no inicio de cada turno.', passiveBonus: { maxMp: 24, turnMpRegen: 3 } },
-          15: { name: 'Ressonancia', kind: 'passive', summary: 'A cada 2 magias no combate, a proxima causa +35% dano.', flag: 'am_resonance' },
+          15: { name: 'Ressonancia', kind: 'passive', summary: 'A cada 2 magias no combate, a proxima causa +30% dano.', flag: 'am_resonance' },
           17: { name: 'Mente Brilhante', kind: 'passive', summary: '+12% Critico magico e reduz custo de MP em 1.', passiveBonus: { crit: 0.12, mpDiscount: 1 } },
           19: { name: 'Singularidade', kind: 'passive', summary: '+15% dano em todas as magias e +4 MAG.', passiveBonus: { skillDmgPct: 0.15, mag: 4 } },
           20: {
@@ -571,8 +572,8 @@ export const HERO_CLASSES = [
         desc: 'Transforma suas magias em ate 2 Elementais vivos que atacam e absorvem golpes no seu lugar.',
         modSummary: 'Magias ganham [Evocacao]: invocam Elemental do elemento da magia (ate 2 ativos!).',
         passiveName: 'Vinculo Elemental',
-        passiveDesc: 'Ate 2 Elementais simultaneos com HP proprio que atacam e atraem golpes inimigos.',
-        passiveBonus: { maxHp: 18, maxMp: 15 },
+        passiveDesc: 'Ate 2 Elementais simultaneos (+16% ATQ das evocacoes e +10% dano magico).',
+        passiveBonus: { maxHp: 18, maxMp: 15, summonPower: 0.16, skillDmgPct: 0.10 },
         skillMods: { magic: { tag: 'Evocacao', summonsElemental: true } },
         nodes: {
           11: {
@@ -754,8 +755,8 @@ export const HERO_CLASSES = [
         desc: 'Cria clones ilusorios que anulam ataques e imbui armas com Fogo, Agua e Raio.',
         modSummary: 'Golpes previos ganham [Elemental] (+35% dano elemental perfurante + efeito elemental).',
         passiveName: 'Lamina Ilusoria',
-        passiveDesc: '+12% Esquiva e ataques adicionam +22% dano Elemental que ignora armadura fisica.',
-        passiveBonus: { dodge: 0.12, elementalBonus: 0.22 },
+        passiveDesc: '+12% Esquiva, ignora 22% da defesa e adiciona +22% dano Elemental nos ataques.',
+        passiveBonus: { dodge: 0.12, elementalBonus: 0.22, armorPierce: 0.22 },
         skillMods: { attack: { tag: 'Elemental', elementalImbue: true } },
         nodes: {
           11: {
@@ -791,11 +792,11 @@ export const HERO_CLASSES = [
 
 export function xpRequiredForLevel(level) {
   const table = [
-    24, 36, 52, 72, 98, 130, 170, 220, 280, 355,
-    440, 535, 645, 770, 910, 1070, 1250, 1450, 1680, 1950,
+    14, 22, 33, 47, 65, 88, 118, 156, 204, 262,
+    330, 410, 505, 615, 740, 885, 1050, 1240, 1455, 1700,
   ];
   if (level < table.length) return table[level];
-  return Math.round(2400 * Math.pow(1.34, level - 20));
+  return Math.round(2200 * Math.pow(1.34, level - 20));
 }
 
 // Reliquias Eternas (salvas entre rodadas e aprimoraveis ate Nv.7 na Forja!)
