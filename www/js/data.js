@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=130';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=137';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -184,12 +184,12 @@ export const STATUS_TOOLTIPS = {
     desc: 'Reduz 38% da Defesa Fisica (DEF) e Defesa Magica (DEFM) e causa dano corrosivo continuo.',
   },
   charge: {
-    title: 'Carregando Golpe de Chefe',
-    desc: 'O Chefe prepara um ataque massivo por 2 turnos que tambem regenera sua Vida! Atordoe ou defenda-se!',
+    title: 'Carregando Ritual Regenerativo',
+    desc: 'Este Chefe prepara por 2 turnos uma magia vital que causa dano e restaura parte moderada da Vida. Atordoe para interromper!',
   },
   ultReady: {
     title: 'Ultimate Carregada (10/10)',
-    desc: 'Toque diretamente no Heroi na arena (ou no botao Ultimate) para liberar! Requer MP significativo.',
+    desc: 'Toque diretamente no Heroi na arena (ou no botao Ultimate) para liberar! Sem custo de MP.',
   },
   ultProg: {
     title: 'Carga da Ultimate',
@@ -493,7 +493,7 @@ export const HERO_CLASSES = [
           ultimate: {
             id: 'p_ult',
             name: 'Julgamento Celestial',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'paladin_ult',
             category: 'physical',
@@ -656,7 +656,7 @@ export const HERO_CLASSES = [
           ultimate: {
             id: 'm_ult',
             name: 'Execucao Sanguinaria',
-            mp: 41,
+            mp: 0,
             cooldown: 10,
             type: 'merc_ult',
             category: 'physical',
@@ -925,7 +925,7 @@ export const HERO_CLASSES = [
           ultimate: {
             id: 'am_ult',
             name: 'Cataclismo Meteorico',
-            mp: 48,
+            mp: 0,
             cooldown: 10,
             type: 'archmage_ult',
             category: 'magic',
@@ -1083,7 +1083,7 @@ export const HERO_CLASSES = [
           ultimate: {
             id: 'ev_ult',
             name: 'Avatar Elemental',
-            mp: 46,
+            mp: 0,
             cooldown: 10,
             type: 'evoker_ult',
             category: 'magic',
@@ -1354,7 +1354,7 @@ export const HERO_CLASSES = [
           ultimate: {
             id: 'as_ult',
             name: 'Sinfonia das Sombras',
-            mp: 41,
+            mp: 0,
             cooldown: 10,
             type: 'assassin_ult',
             category: 'physical',
@@ -1513,7 +1513,7 @@ export const HERO_CLASSES = [
           ultimate: {
             id: 'tr_ult',
             name: 'Tempestade Fantasma',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'trickster_ult',
             category: 'magic',
@@ -1782,13 +1782,14 @@ export const RARE_ENCOUNTERS = [
 ];
 
 // 6 Chefes Fixos de Marco (Andares Multiplos de 5, todos com Fase 2 Desperta!)
+// Apenas chefes mais frageis e com magia vital/sagrada/cosmica possuem canHeal: true (frequencia e potencia reduzidas).
 export const MILESTONE_BOSSES = {
-  5: { name: 'Dragao de Cinzas', sprite: 'boss_dragon', phase2Sprite: 'boss_dragon_phase2', hasPhase2: true, types: ['fire', 'lightning'], attackType: 'fire', atkStyle: 'hybrid', hp: 465, atk: 29, mag: 30, def: 11, mdef: 11, special: 'Sopro Flamejante', trait: 'burn', evil: false, minionPool: ['Demonio Menor', 'Slime de Magma'], pattern: ['debuff', 'summon_minion', 'multi', 'charge_1', 'fury', 'heavy'] },
-  10: { name: 'Anubis, Senhor dos Mortos', sprite: 'anubis', hasPhase2: true, types: ['cursed', 'holy'], attackType: 'cursed', atkStyle: 'hybrid', hp: 515, atk: 30, mag: 34, def: 11, mdef: 14, special: 'Balanca das Almas', trait: 'bleed', evil: true, minionPool: ['Mumia Antiga', 'Cavaleiro Osseo'], pattern: ['drain_mp', 'summon_minion', 'debuff', 'charge_1', 'heavy', 'multi'] },
-  15: { name: 'Kraken Abissal', sprite: 'kraken', hasPhase2: true, types: ['water', 'lightning'], attackType: 'water', atkStyle: 'hybrid', hp: 545, atk: 32, mag: 35, def: 12, mdef: 13, special: 'Maremoto Eletrico', trait: 'chill', evil: false, minionPool: ['Espectro Sifao', 'Espectro da Lanterna'], pattern: ['multi', 'drain_mp', 'summon_minion', 'charge_1', 'debuff', 'heavy'] },
-  20: { name: 'Fenix Solar Imortal', sprite: 'phoenix', hasPhase2: true, types: ['fire', 'holy'], attackType: 'fire', atkStyle: 'magic', hp: 540, atk: 24, mag: 38, def: 11, mdef: 15, special: 'Supernova Renascida', trait: 'burn', evil: false, minionPool: ['Slime de Magma', 'Sentinela Radiante'], pattern: ['debuff', 'fury', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-  25: { name: 'Siren Head, Eco do Abismo', sprite: 'siren_head', hasPhase2: true, types: ['lightning', 'cursed'], attackType: 'lightning', atkStyle: 'hybrid', hp: 560, atk: 36, mag: 38, def: 13, mdef: 14, special: 'Sirene Ensurdecedora', trait: 'chill', evil: true, minionPool: ['Espectro da Lanterna', 'Cavaleiro Osseo'], pattern: ['drain_mp', 'multi', 'summon_minion', 'charge_1', 'fury', 'heavy'] },
-  30: { name: 'Olho do Abismo, Soberano Eterno', sprite: 'boss_abyss', hasPhase2: true, types: ['cursed', 'lightning'], attackType: 'lightning', atkStyle: 'magic', hp: 620, atk: 32, mag: 44, def: 15, mdef: 17, special: 'Juizo do Abismo', trait: 'poison', evil: true, minionPool: ['Cultista de Sangue', 'Demonio Abissal'], pattern: ['fury', 'summon_minion', 'drain_mp', 'charge_1', 'multi', 'heavy'] },
+  5: { name: 'Dragao de Cinzas', sprite: 'boss_dragon', phase2Sprite: 'boss_dragon_phase2', hasPhase2: true, canHeal: false, types: ['fire', 'lightning'], attackType: 'fire', atkStyle: 'hybrid', hp: 280, atk: 29, mag: 30, def: 9, mdef: 9, special: 'Sopro Flamejante', trait: 'burn', evil: false, minionPool: ['Demonio Menor', 'Slime de Magma'], pattern: ['debuff', 'multi', 'summon_minion', 'heavy', 'fury', 'heavy'] },
+  10: { name: 'Anubis, Senhor dos Mortos', sprite: 'anubis', hasPhase2: true, canHeal: true, types: ['cursed', 'holy'], attackType: 'cursed', atkStyle: 'hybrid', hp: 285, atk: 29, mag: 34, def: 8, mdef: 12, special: 'Balanca das Almas', trait: 'bleed', evil: true, minionPool: ['Mumia Antiga', 'Cavaleiro Osseo'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'heavy', 'multi', 'attack', 'debuff', 'charge_1'] },
+  15: { name: 'Kraken Abissal', sprite: 'kraken', hasPhase2: true, canHeal: false, types: ['water', 'lightning'], attackType: 'water', atkStyle: 'hybrid', hp: 335, atk: 32, mag: 35, def: 11, mdef: 11, special: 'Maremoto Eletrico', trait: 'chill', evil: false, minionPool: ['Espectro Sifao', 'Espectro da Lanterna'], pattern: ['multi', 'drain_mp', 'summon_minion', 'debuff', 'heavy', 'multi'] },
+  20: { name: 'Fenix Solar Imortal', sprite: 'phoenix', hasPhase2: true, canHeal: true, types: ['fire', 'holy'], attackType: 'fire', atkStyle: 'magic', hp: 305, atk: 24, mag: 38, def: 8, mdef: 13, special: 'Supernova Renascida', trait: 'burn', evil: false, minionPool: ['Slime de Magma', 'Sentinela Radiante'], pattern: ['debuff', 'fury', 'summon_minion', 'heavy', 'multi', 'debuff', 'heavy', 'charge_1'] },
+  25: { name: 'Siren Head, Eco do Abismo', sprite: 'siren_head', hasPhase2: true, canHeal: false, types: ['lightning', 'cursed'], attackType: 'lightning', atkStyle: 'hybrid', hp: 355, atk: 36, mag: 38, def: 11, mdef: 12, special: 'Sirene Ensurdecedora', trait: 'chill', evil: true, minionPool: ['Espectro da Lanterna', 'Cavaleiro Osseo'], pattern: ['drain_mp', 'multi', 'summon_minion', 'fury', 'heavy', 'multi'] },
+  30: { name: 'Olho do Abismo, Soberano Eterno', sprite: 'boss_abyss', hasPhase2: true, canHeal: true, types: ['cursed', 'lightning'], attackType: 'lightning', atkStyle: 'magic', hp: 365, atk: 32, mag: 44, def: 11, mdef: 14, special: 'Juizo do Abismo', trait: 'poison', evil: true, minionPool: ['Cultista de Sangue', 'Demonio Abissal'], pattern: ['fury', 'summon_minion', 'drain_mp', 'multi', 'heavy', 'debuff', 'heavy', 'charge_1'] },
 };
 
 // 6 Blocos Semiscriptados (Andares 1..4, 6..9, 11..14, 16..19, 21..24, 26..29):
@@ -1796,57 +1797,57 @@ export const MILESTONE_BOSSES = {
 export const BOSS_BLOCKS = [
   // Bloco 1 (Andares 1 a 4): Catacumbas e Ruinas Classicas (fecha no A5 Dragao de Cinzas)
   [
-    { name: 'Rei Goblin', sprite: 'boss_goblin', types: ['earth', 'poison'], attackType: 'earth', atkStyle: 'physical', hp: 305, atk: 20, mag: 11, def: 8, mdef: 6, special: 'Grito de Guerra', trait: 'bleed', evil: false, minionPool: ['Goblin Saqueador', 'Goblin Xama'], pattern: ['attack', 'multi', 'defend', 'summon_minion', 'attack', 'charge_1', 'heavy', 'defend'] },
-    { name: 'Lich Antigo', sprite: 'boss_lich', types: ['cursed', 'water'], attackType: 'cursed', atkStyle: 'magic', hp: 300, atk: 12, mag: 22, def: 7, mdef: 10, special: 'Dreno Necrotico', trait: 'poison', evil: true, minionPool: ['Esqueleto Guerreiro', 'Espectro Sifao'], pattern: ['debuff', 'drain_mp', 'attack', 'summon_minion', 'defend', 'charge_1', 'heavy', 'multi'] },
-    { name: 'Minotauro Rei', sprite: 'boss_minotaur', types: ['earth', 'fire'], attackType: 'earth', atkStyle: 'physical', hp: 335, atk: 23, mag: 12, def: 10, mdef: 6, special: 'Machado Titanico', trait: 'bleed', evil: false, minionPool: ['Kobold Brutamontes', 'Goblin Blindado'], pattern: ['fury', 'heavy', 'summon_minion', 'multi', 'charge_1', 'defend'] },
-    { name: 'Golem de Magma', sprite: 'boss_golem', types: ['fire', 'earth'], attackType: 'fire', atkStyle: 'hybrid', hp: 355, atk: 22, mag: 21, def: 11, mdef: 9, special: 'Esmagamento Igneo', trait: 'burn', evil: false, minionPool: ['Slime de Magma', 'Armadura Animada'], pattern: ['defend', 'heavy', 'summon_minion', 'charge_1', 'fury', 'heavy'] },
-    { name: 'Urso-Coruja Alfa', sprite: 'owlbear', types: ['earth', 'neutral'], attackType: 'earth', atkStyle: 'physical', hp: 325, atk: 22, mag: 12, def: 9, mdef: 7, special: 'Investida Selvagem', trait: 'bleed', evil: false, minionPool: ['Goblin Saqueador', 'Kobold Lanceiro'], pattern: ['attack', 'fury', 'multi', 'summon_minion', 'charge_1', 'heavy'] },
-    { name: 'Abominacao de Carne', sprite: 'flesh_golem', types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'physical', hp: 345, atk: 21, mag: 18, def: 9, mdef: 8, special: 'Costura Profana', trait: 'poison', evil: true, minionPool: ['Esqueleto Guerreiro', 'Slime Acido'], pattern: ['defend', 'debuff', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
+    { name: 'Rei Goblin', sprite: 'boss_goblin', canHeal: false, types: ['earth', 'poison'], attackType: 'earth', atkStyle: 'physical', hp: 235, atk: 20, mag: 11, def: 7, mdef: 5, special: 'Grito de Guerra', trait: 'bleed', evil: false, minionPool: ['Goblin Saqueador', 'Goblin Xama'], pattern: ['attack', 'multi', 'summon_minion', 'heavy', 'defend', 'attack'] },
+    { name: 'Lich Antigo', sprite: 'boss_lich', canHeal: true, types: ['cursed', 'water'], attackType: 'cursed', atkStyle: 'magic', hp: 205, atk: 12, mag: 22, def: 5, mdef: 9, special: 'Dreno Necrotico', trait: 'poison', evil: true, minionPool: ['Esqueleto Guerreiro', 'Espectro Sifao'], pattern: ['debuff', 'drain_mp', 'attack', 'summon_minion', 'heavy', 'multi', 'defend', 'charge_1'] },
+    { name: 'Minotauro Rei', sprite: 'boss_minotaur', canHeal: false, types: ['earth', 'fire'], attackType: 'earth', atkStyle: 'physical', hp: 255, atk: 23, mag: 12, def: 9, mdef: 6, special: 'Machado Titanico', trait: 'bleed', evil: false, minionPool: ['Kobold Brutamontes', 'Goblin Blindado'], pattern: ['fury', 'heavy', 'summon_minion', 'multi', 'attack', 'heavy'] },
+    { name: 'Golem de Magma', sprite: 'boss_golem', canHeal: false, types: ['fire', 'earth'], attackType: 'fire', atkStyle: 'hybrid', hp: 270, atk: 22, mag: 21, def: 10, mdef: 8, special: 'Esmagamento Igneo', trait: 'burn', evil: false, minionPool: ['Slime de Magma', 'Armadura Animada'], pattern: ['defend', 'heavy', 'summon_minion', 'attack', 'fury', 'heavy'] },
+    { name: 'Urso-Coruja Alfa', sprite: 'owlbear', canHeal: false, types: ['earth', 'neutral'], attackType: 'earth', atkStyle: 'physical', hp: 248, atk: 22, mag: 12, def: 8, mdef: 6, special: 'Investida Selvagem', trait: 'bleed', evil: false, minionPool: ['Goblin Saqueador', 'Kobold Lanceiro'], pattern: ['attack', 'fury', 'multi', 'summon_minion', 'heavy', 'attack'] },
+    { name: 'Abominacao de Carne', sprite: 'flesh_golem', canHeal: false, types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'physical', hp: 262, atk: 21, mag: 18, def: 8, mdef: 7, special: 'Costura Profana', trait: 'poison', evil: true, minionPool: ['Esqueleto Guerreiro', 'Slime Acido'], pattern: ['defend', 'debuff', 'summon_minion', 'heavy', 'multi', 'attack'] },
   ],
   // Bloco 2 (Andares 6 a 9): Folclore, Selvas e Areias Miticas (fecha no A10 Anubis)
   [
-    { name: 'Boitata Guardiao', sprite: 'boitata', types: ['fire', 'earth'], attackType: 'fire', atkStyle: 'magic', hp: 455, atk: 22, mag: 32, def: 10, mdef: 12, special: 'Chama da Mata', trait: 'burn', evil: false, minionPool: ['Slime de Magma', 'Cultista Sombrio'], pattern: ['debuff', 'multi', 'summon_minion', 'charge_1', 'heavy', 'defend'] },
-    { name: 'Esfinge do Deserto', sprite: 'sphinx', types: ['earth', 'holy'], attackType: 'earth', atkStyle: 'magic', hp: 470, atk: 22, mag: 33, def: 12, mdef: 13, special: 'Enigma da Areia', trait: null, evil: false, minionPool: ['Mumia Antiga', 'Sentinela Radiante'], pattern: ['defend', 'drain_mp', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-    { name: 'Cerbero Infernal', sprite: 'cerberus', types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'physical', hp: 485, atk: 33, mag: 20, def: 12, mdef: 9, special: 'Mordida Tripla', trait: 'burn', evil: true, minionPool: ['Demonio Menor', 'Esqueleto Guerreiro'], pattern: ['multi', 'fury', 'summon_minion', 'debuff', 'charge_1', 'heavy'] },
-    { name: 'Fenrir Glacial', sprite: 'fenrir', types: ['water', 'cursed'], attackType: 'water', atkStyle: 'physical', hp: 495, atk: 34, mag: 19, def: 12, mdef: 10, special: 'Uivo do Inverno', trait: 'chill', evil: true, minionPool: ['Slime Glacial', 'Espectro Sifao'], pattern: ['fury', 'multi', 'summon_minion', 'debuff', 'charge_1', 'heavy'] },
-    { name: 'Grifo Soberano', sprite: 'griffin', types: ['lightning', 'holy'], attackType: 'lightning', atkStyle: 'physical', hp: 475, atk: 33, mag: 24, def: 11, mdef: 11, special: 'Mergulho Trovejante', trait: 'bleed', evil: false, minionPool: ['Sentinela Radiante', 'Harpia Veloz'], pattern: ['multi', 'fury', 'summon_minion', 'charge_1', 'heavy', 'defend'] },
-    { name: 'Basilisco Rei', sprite: 'basilisk', types: ['earth', 'poison'], attackType: 'poison', atkStyle: 'hybrid', hp: 490, atk: 31, mag: 28, def: 13, mdef: 11, special: 'Presa Petrificante', trait: 'poison', evil: false, minionPool: ['Aranha Gigante', 'Slime Acido'], pattern: ['debuff', 'defend', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
+    { name: 'Boitata Guardiao', sprite: 'boitata', canHeal: false, types: ['fire', 'earth'], attackType: 'fire', atkStyle: 'magic', hp: 335, atk: 22, mag: 32, def: 9, mdef: 11, special: 'Chama da Mata', trait: 'burn', evil: false, minionPool: ['Slime de Magma', 'Cultista Sombrio'], pattern: ['debuff', 'multi', 'summon_minion', 'heavy', 'attack', 'defend'] },
+    { name: 'Esfinge do Deserto', sprite: 'sphinx', canHeal: true, types: ['earth', 'holy'], attackType: 'earth', atkStyle: 'magic', hp: 295, atk: 20, mag: 33, def: 7, mdef: 12, special: 'Enigma da Areia', trait: null, evil: false, minionPool: ['Mumia Antiga', 'Sentinela Radiante'], pattern: ['drain_mp', 'attack', 'summon_minion', 'heavy', 'multi', 'defend', 'drain_mp', 'charge_1'] },
+    { name: 'Cerbero Infernal', sprite: 'cerberus', canHeal: false, types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'physical', hp: 355, atk: 33, mag: 20, def: 10, mdef: 8, special: 'Mordida Tripla', trait: 'burn', evil: true, minionPool: ['Demonio Menor', 'Esqueleto Guerreiro'], pattern: ['multi', 'fury', 'summon_minion', 'debuff', 'heavy', 'multi'] },
+    { name: 'Fenrir Glacial', sprite: 'fenrir', canHeal: false, types: ['water', 'cursed'], attackType: 'water', atkStyle: 'physical', hp: 362, atk: 34, mag: 19, def: 10, mdef: 9, special: 'Uivo do Inverno', trait: 'chill', evil: true, minionPool: ['Slime Glacial', 'Espectro Sifao'], pattern: ['fury', 'multi', 'summon_minion', 'debuff', 'heavy', 'attack'] },
+    { name: 'Grifo Soberano', sprite: 'griffin', canHeal: false, types: ['lightning', 'holy'], attackType: 'lightning', atkStyle: 'physical', hp: 348, atk: 33, mag: 24, def: 9, mdef: 10, special: 'Mergulho Trovejante', trait: 'bleed', evil: false, minionPool: ['Sentinela Radiante', 'Harpia Veloz'], pattern: ['multi', 'fury', 'summon_minion', 'heavy', 'attack', 'defend'] },
+    { name: 'Basilisco Rei', sprite: 'basilisk', canHeal: false, types: ['earth', 'poison'], attackType: 'poison', atkStyle: 'hybrid', hp: 360, atk: 31, mag: 28, def: 11, mdef: 10, special: 'Presa Petrificante', trait: 'poison', evil: false, minionPool: ['Aranha Gigante', 'Slime Acido'], pattern: ['debuff', 'defend', 'summon_minion', 'heavy', 'multi', 'attack'] },
   ],
   // Bloco 3 (Andares 11 a 14): Abismos, Aguas Profundas e Maldicoes (fecha no A15 Kraken Abissal)
   [
-    { name: 'Cuca Arquifeiticeira', sprite: 'cuca', types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'magic', hp: 480, atk: 20, mag: 34, def: 10, mdef: 13, special: 'Caldeirao Maldito', trait: 'poison', evil: true, minionPool: ['Slime Acido', 'Cultista de Sangue'], pattern: ['debuff', 'drain_mp', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-    { name: 'Hidra das Profundezas', sprite: 'hydra', types: ['water', 'poison'], attackType: 'water', atkStyle: 'hybrid', hp: 525, atk: 31, mag: 32, def: 13, mdef: 12, special: 'Tres Cabecas', trait: 'poison', evil: false, minionPool: ['Slime Acido', 'Slime Glacial'], pattern: ['multi', 'defend', 'summon_minion', 'charge_1', 'debuff', 'heavy'] },
-    { name: 'Medusa Imperatriz', sprite: 'medusa', types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'magic', hp: 485, atk: 22, mag: 35, def: 10, mdef: 14, special: 'Olhar Petrificante', trait: 'poison', evil: true, minionPool: ['Aranha Gigante', 'Cultista Sombrio'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-    { name: 'Mapinguari Ancestral', sprite: 'mapinguari', types: ['earth', 'cursed'], attackType: 'earth', atkStyle: 'physical', hp: 540, atk: 36, mag: 16, def: 15, mdef: 9, special: 'Rugido da Selva', trait: 'bleed', evil: true, minionPool: ['Golem de Pedra', 'Kobold Brutamontes'], pattern: ['defend', 'fury', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-    { name: 'Capelobo Devorador', sprite: 'capelobo', types: ['cursed', 'earth'], attackType: 'cursed', atkStyle: 'physical', hp: 530, atk: 35, mag: 20, def: 13, mdef: 10, special: 'Faro Sanguinario', trait: 'bleed', evil: true, minionPool: ['Cultista de Sangue', 'Lobisomem da Mata'], pattern: ['fury', 'multi', 'summon_minion', 'charge_1', 'heavy', 'debuff'] },
-    { name: 'Imperatriz Naga', sprite: 'snake_person', types: ['water', 'poison'], attackType: 'water', atkStyle: 'magic', hp: 505, atk: 26, mag: 35, def: 11, mdef: 13, special: 'Mare Peconhenta', trait: 'poison', evil: false, minionPool: ['Homem-Lagarto', 'Slime Glacial'], pattern: ['debuff', 'multi', 'summon_minion', 'charge_1', 'drain_mp', 'heavy'] },
+    { name: 'Cuca Arquifeiticeira', sprite: 'cuca', canHeal: true, types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'magic', hp: 305, atk: 19, mag: 34, def: 7, mdef: 12, special: 'Caldeirao Maldito', trait: 'poison', evil: true, minionPool: ['Slime Acido', 'Cultista de Sangue'], pattern: ['debuff', 'drain_mp', 'summon_minion', 'heavy', 'multi', 'debuff', 'attack', 'charge_1'] },
+    { name: 'Hidra das Profundezas', sprite: 'hydra', canHeal: false, types: ['water', 'poison'], attackType: 'water', atkStyle: 'hybrid', hp: 380, atk: 31, mag: 32, def: 11, mdef: 11, special: 'Tres Cabecas', trait: 'poison', evil: false, minionPool: ['Slime Acido', 'Slime Glacial'], pattern: ['multi', 'defend', 'summon_minion', 'debuff', 'heavy', 'multi'] },
+    { name: 'Medusa Imperatriz', sprite: 'medusa', canHeal: false, types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'magic', hp: 350, atk: 22, mag: 35, def: 9, mdef: 12, special: 'Olhar Petrificante', trait: 'poison', evil: true, minionPool: ['Aranha Gigante', 'Cultista Sombrio'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'heavy', 'multi', 'debuff'] },
+    { name: 'Mapinguari Ancestral', sprite: 'mapinguari', canHeal: false, types: ['earth', 'cursed'], attackType: 'earth', atkStyle: 'physical', hp: 395, atk: 36, mag: 16, def: 13, mdef: 8, special: 'Rugido da Selva', trait: 'bleed', evil: true, minionPool: ['Golem de Pedra', 'Kobold Brutamontes'], pattern: ['defend', 'fury', 'summon_minion', 'heavy', 'multi', 'heavy'] },
+    { name: 'Capelobo Devorador', sprite: 'capelobo', canHeal: false, types: ['cursed', 'earth'], attackType: 'cursed', atkStyle: 'physical', hp: 385, atk: 35, mag: 20, def: 11, mdef: 9, special: 'Faro Sanguinario', trait: 'bleed', evil: true, minionPool: ['Cultista de Sangue', 'Lobisomem da Mata'], pattern: ['fury', 'multi', 'summon_minion', 'heavy', 'debuff', 'attack'] },
+    { name: 'Imperatriz Naga', sprite: 'snake_person', canHeal: false, types: ['water', 'poison'], attackType: 'water', atkStyle: 'magic', hp: 365, atk: 26, mag: 35, def: 10, mdef: 11, special: 'Mare Peconhenta', trait: 'poison', evil: false, minionPool: ['Homem-Lagarto', 'Slime Glacial'], pattern: ['debuff', 'multi', 'summon_minion', 'drain_mp', 'heavy', 'multi'] },
   ],
   // Bloco 4 (Andares 16 a 19): Senhores da Noite e Lendas Miticas (fecha no A20 Fenix Solar Imortal)
   [
-    { name: 'Quimera Alfa', sprite: 'chimera', types: ['fire', 'poison'], attackType: 'poison', atkStyle: 'hybrid', hp: 515, atk: 33, mag: 33, def: 12, mdef: 11, special: 'Furia Tricefala', trait: 'poison', evil: false, minionPool: ['Demonio Menor', 'Aranha Gigante'], pattern: ['debuff', 'multi', 'summon_minion', 'charge_1', 'fury', 'heavy'] },
-    { name: 'Conde Vampiro', sprite: 'vampire', types: ['cursed'], attackType: 'cursed', atkStyle: 'hybrid', hp: 505, atk: 32, mag: 34, def: 11, mdef: 13, special: 'Banquete Carmesim', trait: 'bleed', evil: true, minionPool: ['Cultista de Sangue', 'Morcego Eletrico'], pattern: ['debuff', 'drain_mp', 'summon_minion', 'charge_1', 'multi', 'heavy'] },
-    { name: 'Oni Shogun', sprite: 'oni', types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'physical', hp: 535, atk: 37, mag: 22, def: 14, mdef: 10, special: 'Clava Demoniaca', trait: 'burn', evil: true, minionPool: ['Demonio Abissal', 'Cavaleiro Osseo'], pattern: ['fury', 'heavy', 'summon_minion', 'charge_1', 'multi', 'defend'] },
-    { name: 'Valquiria Suprema', sprite: 'valkyrie', types: ['holy', 'lightning'], attackType: 'holy', atkStyle: 'hybrid', hp: 520, atk: 34, mag: 34, def: 13, mdef: 14, special: 'Julgamento Celeste', trait: null, evil: false, minionPool: ['Sentinela Radiante', 'Armadura Animada'], pattern: ['defend', 'multi', 'summon_minion', 'charge_1', 'fury', 'heavy'] },
-    { name: 'Kitsune de Nove Caudas', sprite: 'kitsune', types: ['fire', 'holy'], attackType: 'fire', atkStyle: 'magic', hp: 510, atk: 24, mag: 37, def: 11, mdef: 14, special: 'Chama Raposa Astral', trait: 'burn', evil: false, minionPool: ['Espectro da Lanterna', 'Sentinela Radiante'], pattern: ['drain_mp', 'multi', 'summon_minion', 'charge_1', 'debuff', 'heavy'] },
-    { name: 'Arquidemonio da Forja', sprite: 'elite_demon_lord', types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'hybrid', hp: 540, atk: 35, mag: 34, def: 13, mdef: 12, special: 'Chama do Abismo', trait: 'burn', evil: true, minionPool: ['Demonio Abissal', 'Slime de Magma'], pattern: ['fury', 'debuff', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
+    { name: 'Quimera Alfa', sprite: 'chimera', canHeal: false, types: ['fire', 'poison'], attackType: 'poison', atkStyle: 'hybrid', hp: 375, atk: 33, mag: 33, def: 11, mdef: 10, special: 'Furia Tricefala', trait: 'poison', evil: false, minionPool: ['Demonio Menor', 'Aranha Gigante'], pattern: ['debuff', 'multi', 'summon_minion', 'fury', 'heavy', 'multi'] },
+    { name: 'Conde Vampiro', sprite: 'vampire', canHeal: true, types: ['cursed'], attackType: 'cursed', atkStyle: 'hybrid', hp: 320, atk: 31, mag: 34, def: 8, mdef: 11, special: 'Banquete Carmesim', trait: 'bleed', evil: true, minionPool: ['Cultista de Sangue', 'Morcego Eletrico'], pattern: ['debuff', 'drain_mp', 'summon_minion', 'multi', 'heavy', 'debuff', 'multi', 'charge_1'] },
+    { name: 'Oni Shogun', sprite: 'oni', canHeal: false, types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'physical', hp: 392, atk: 37, mag: 22, def: 12, mdef: 9, special: 'Clava Demoniaca', trait: 'burn', evil: true, minionPool: ['Demonio Abissal', 'Cavaleiro Osseo'], pattern: ['fury', 'heavy', 'summon_minion', 'multi', 'defend', 'heavy'] },
+    { name: 'Valquiria Suprema', sprite: 'valkyrie', canHeal: false, types: ['holy', 'lightning'], attackType: 'holy', atkStyle: 'hybrid', hp: 380, atk: 34, mag: 34, def: 11, mdef: 12, special: 'Julgamento Celeste', trait: null, evil: false, minionPool: ['Sentinela Radiante', 'Armadura Animada'], pattern: ['defend', 'multi', 'summon_minion', 'fury', 'heavy', 'attack'] },
+    { name: 'Kitsune de Nove Caudas', sprite: 'kitsune', canHeal: true, types: ['fire', 'holy'], attackType: 'fire', atkStyle: 'magic', hp: 315, atk: 22, mag: 37, def: 7, mdef: 13, special: 'Chama Raposa Astral', trait: 'burn', evil: false, minionPool: ['Espectro da Lanterna', 'Sentinela Radiante'], pattern: ['drain_mp', 'multi', 'summon_minion', 'debuff', 'heavy', 'attack', 'multi', 'charge_1'] },
+    { name: 'Arquidemonio da Forja', sprite: 'elite_demon_lord', canHeal: false, types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'hybrid', hp: 395, atk: 35, mag: 34, def: 12, mdef: 11, special: 'Chama do Abismo', trait: 'burn', evil: true, minionPool: ['Demonio Abissal', 'Slime de Magma'], pattern: ['fury', 'debuff', 'summon_minion', 'heavy', 'multi', 'heavy'] },
   ],
   // Bloco 5 (Andares 21 a 24): Titans e Fendas Dimensionais (fecha no A25 Siren Head)
   [
-    { name: 'Manticora Real', sprite: 'manticore', types: ['fire', 'poison'], attackType: 'poison', atkStyle: 'physical', hp: 535, atk: 36, mag: 24, def: 13, mdef: 11, special: 'Chuva de Espinhos', trait: 'poison', evil: false, minionPool: ['Demonio Abissal', 'Aranha Gigante'], pattern: ['multi', 'debuff', 'summon_minion', 'charge_1', 'fury', 'heavy'] },
-    { name: 'Ciclope Tita', sprite: 'cyclops', types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 570, atk: 39, mag: 16, def: 16, mdef: 9, special: 'Terremoto Colossal', trait: 'bleed', evil: false, minionPool: ['Golem de Pedra', 'Armadura Animada'], pattern: ['defend', 'fury', 'summon_minion', 'charge_1', 'heavy', 'attack'] },
-    { name: 'Devorador de Mentes Ancestral', sprite: 'mind_flayer', types: ['cursed', 'lightning'], attackType: 'cursed', atkStyle: 'magic', hp: 520, atk: 20, mag: 40, def: 10, mdef: 16, special: 'Colapso Mental', trait: 'chill', evil: true, minionPool: ['Espectro Sifao', 'Cultista de Sangue'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-    { name: 'Tengu Lorde dos Ventos', sprite: 'tengu', types: ['lightning'], attackType: 'lightning', atkStyle: 'hybrid', hp: 525, atk: 35, mag: 36, def: 12, mdef: 13, special: 'Furacao Eletrico', trait: 'bleed', evil: false, minionPool: ['Espectro da Lanterna', 'Morcego Eletrico'], pattern: ['multi', 'fury', 'summon_minion', 'charge_1', 'heavy', 'defend'] },
-    { name: 'Mothman Profeta do Vazio', sprite: 'mothman', types: ['cursed', 'lightning'], attackType: 'lightning', atkStyle: 'hybrid', hp: 530, atk: 33, mag: 37, def: 12, mdef: 14, special: 'Pressagio Rubro', trait: 'chill', evil: true, minionPool: ['Espectro Sifao', 'Morcego Eletrico'], pattern: ['debuff', 'multi', 'summon_minion', 'charge_1', 'drain_mp', 'heavy'] },
-    { name: 'Olho Tirano Arcano', sprite: 'floating_eye', types: ['cursed', 'lightning'], attackType: 'cursed', atkStyle: 'magic', hp: 545, atk: 20, mag: 40, def: 11, mdef: 16, special: 'Raio Desintegrador', trait: 'burn', evil: true, minionPool: ['Cultista de Sangue', 'Armadura Animada'], pattern: ['drain_mp', 'multi', 'summon_minion', 'charge_1', 'heavy', 'debuff'] },
+    { name: 'Manticora Real', sprite: 'manticore', canHeal: false, types: ['fire', 'poison'], attackType: 'poison', atkStyle: 'physical', hp: 390, atk: 36, mag: 24, def: 11, mdef: 10, special: 'Chuva de Espinhos', trait: 'poison', evil: false, minionPool: ['Demonio Abissal', 'Aranha Gigante'], pattern: ['multi', 'debuff', 'summon_minion', 'fury', 'heavy', 'multi'] },
+    { name: 'Ciclope Tita', sprite: 'cyclops', canHeal: false, types: ['earth'], attackType: 'earth', atkStyle: 'physical', hp: 415, atk: 39, mag: 16, def: 14, mdef: 8, special: 'Terremoto Colossal', trait: 'bleed', evil: false, minionPool: ['Golem de Pedra', 'Armadura Animada'], pattern: ['defend', 'fury', 'summon_minion', 'heavy', 'attack', 'heavy'] },
+    { name: 'Devorador de Mentes Ancestral', sprite: 'mind_flayer', canHeal: true, types: ['cursed', 'lightning'], attackType: 'cursed', atkStyle: 'magic', hp: 330, atk: 19, mag: 40, def: 7, mdef: 14, special: 'Colapso Mental', trait: 'chill', evil: true, minionPool: ['Espectro Sifao', 'Cultista de Sangue'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'heavy', 'multi', 'drain_mp', 'debuff', 'charge_1'] },
+    { name: 'Tengu Lorde dos Ventos', sprite: 'tengu', canHeal: false, types: ['lightning'], attackType: 'lightning', atkStyle: 'hybrid', hp: 380, atk: 35, mag: 36, def: 10, mdef: 12, special: 'Furacao Eletrico', trait: 'bleed', evil: false, minionPool: ['Espectro da Lanterna', 'Morcego Eletrico'], pattern: ['multi', 'fury', 'summon_minion', 'heavy', 'defend', 'multi'] },
+    { name: 'Mothman Profeta do Vazio', sprite: 'mothman', canHeal: false, types: ['cursed', 'lightning'], attackType: 'lightning', atkStyle: 'hybrid', hp: 385, atk: 33, mag: 37, def: 10, mdef: 12, special: 'Pressagio Rubro', trait: 'chill', evil: true, minionPool: ['Espectro Sifao', 'Morcego Eletrico'], pattern: ['debuff', 'multi', 'summon_minion', 'drain_mp', 'heavy', 'multi'] },
+    { name: 'Olho Tirano Arcano', sprite: 'floating_eye', canHeal: false, types: ['cursed', 'lightning'], attackType: 'cursed', atkStyle: 'magic', hp: 395, atk: 20, mag: 40, def: 10, mdef: 14, special: 'Raio Desintegrador', trait: 'burn', evil: true, minionPool: ['Cultista de Sangue', 'Armadura Animada'], pattern: ['drain_mp', 'multi', 'summon_minion', 'heavy', 'debuff', 'heavy'] },
   ],
   // Bloco 6 (Andares 26 a 29): Camara de Contencao Profunda SCP (fecha no A30 Olho do Abismo)
   [
-    { name: 'SCP-049 Doutor da Peste', sprite: 'scp_049_plague_doctor', types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'magic', hp: 535, atk: 24, mag: 39, def: 12, mdef: 15, special: 'A Cura Final', trait: 'poison', evil: true, minionPool: ['Esqueleto Guerreiro', 'Cultista de Sangue'], pattern: ['debuff', 'drain_mp', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-    { name: 'SCP-106 O Velho do Abismo', sprite: 'scp_106_old_man', types: ['cursed', 'poison'], attackType: 'cursed', atkStyle: 'magic', hp: 550, atk: 26, mag: 40, def: 13, mdef: 16, special: 'Dimensao de Bolso', trait: 'poison', evil: true, minionPool: ['Espectro Sifao', 'Demonio Abissal'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'charge_1', 'heavy', 'defend'] },
-    { name: 'SCP-096 O Timido Enfurecido', sprite: 'scp_096_shy_guy', types: ['cursed'], attackType: 'cursed', atkStyle: 'physical', hp: 545, atk: 42, mag: 20, def: 12, mdef: 11, special: 'Furia Incontrolavel', trait: 'bleed', evil: true, minionPool: ['Cavaleiro Osseo', 'Demonio Abissal'], pattern: ['fury', 'multi', 'summon_minion', 'charge_1', 'fury', 'heavy'] },
-    { name: 'SCP-682 Reptil Indestrutivel', sprite: 'scp_682_reptile', types: ['earth', 'poison'], attackType: 'poison', atkStyle: 'hybrid', hp: 590, atk: 39, mag: 34, def: 16, mdef: 14, special: 'Adaptacao Absoluta', trait: 'poison', evil: true, minionPool: ['Golem de Pedra', 'Demonio Abissal'], pattern: ['defend', 'fury', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-    { name: 'SCP-939 Matriarca das Vozes', sprite: 'scp_939_dog', types: ['cursed', 'poison'], attackType: 'cursed', atkStyle: 'physical', hp: 560, atk: 41, mag: 24, def: 14, mdef: 12, special: 'Eco Predatorio', trait: 'bleed', evil: true, minionPool: ['Demonio Abissal', 'Cultista de Sangue'], pattern: ['multi', 'fury', 'summon_minion', 'charge_1', 'heavy', 'debuff'] },
-    { name: 'SCP-087 Entidade da Escadaria', sprite: 'scp_087_ghost', types: ['cursed', 'water'], attackType: 'cursed', atkStyle: 'magic', hp: 550, atk: 24, mag: 42, def: 12, mdef: 16, special: 'Abismo Sem Fim', trait: 'chill', evil: true, minionPool: ['Espectro Sifao', 'Cavaleiro Osseo'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'charge_1', 'multi', 'heavy'] },
+    { name: 'SCP-049 Doutor da Peste', sprite: 'scp_049_plague_doctor', canHeal: true, types: ['poison', 'cursed'], attackType: 'poison', atkStyle: 'magic', hp: 340, atk: 22, mag: 39, def: 8, mdef: 13, special: 'A Cura Final', trait: 'poison', evil: true, minionPool: ['Esqueleto Guerreiro', 'Cultista de Sangue'], pattern: ['debuff', 'drain_mp', 'summon_minion', 'heavy', 'multi', 'debuff', 'attack', 'charge_1'] },
+    { name: 'SCP-106 O Velho do Abismo', sprite: 'scp_106_old_man', canHeal: false, types: ['cursed', 'poison'], attackType: 'cursed', atkStyle: 'magic', hp: 400, atk: 26, mag: 40, def: 11, mdef: 14, special: 'Dimensao de Bolso', trait: 'poison', evil: true, minionPool: ['Espectro Sifao', 'Demonio Abissal'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'heavy', 'defend', 'multi'] },
+    { name: 'SCP-096 O Timido Enfurecido', sprite: 'scp_096_shy_guy', canHeal: false, types: ['cursed'], attackType: 'cursed', atkStyle: 'physical', hp: 395, atk: 42, mag: 20, def: 10, mdef: 10, special: 'Furia Incontrolavel', trait: 'bleed', evil: true, minionPool: ['Cavaleiro Osseo', 'Demonio Abissal'], pattern: ['fury', 'multi', 'summon_minion', 'fury', 'heavy', 'multi'] },
+    { name: 'SCP-682 Reptil Indestrutivel', sprite: 'scp_682_reptile', canHeal: false, types: ['earth', 'poison'], attackType: 'poison', atkStyle: 'hybrid', hp: 425, atk: 39, mag: 34, def: 14, mdef: 12, special: 'Adaptacao Absoluta', trait: 'poison', evil: true, minionPool: ['Golem de Pedra', 'Demonio Abissal'], pattern: ['defend', 'fury', 'summon_minion', 'heavy', 'multi', 'heavy'] },
+    { name: 'SCP-939 Matriarca das Vozes', sprite: 'scp_939_dog', canHeal: false, types: ['cursed', 'poison'], attackType: 'cursed', atkStyle: 'physical', hp: 405, atk: 41, mag: 24, def: 12, mdef: 10, special: 'Eco Predatorio', trait: 'bleed', evil: true, minionPool: ['Demonio Abissal', 'Cultista de Sangue'], pattern: ['multi', 'fury', 'summon_minion', 'heavy', 'debuff', 'multi'] },
+    { name: 'SCP-087 Entidade da Escadaria', sprite: 'scp_087_ghost', canHeal: false, types: ['cursed', 'water'], attackType: 'cursed', atkStyle: 'magic', hp: 395, atk: 24, mag: 42, def: 10, mdef: 14, special: 'Abismo Sem Fim', trait: 'chill', evil: true, minionPool: ['Espectro Sifao', 'Cavaleiro Osseo'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'multi', 'heavy', 'drain_mp'] },
   ],
 ];
 
@@ -1860,16 +1861,16 @@ export const BOSSES = [
   ...BOSS_BLOCKS[5], MILESTONE_BOSSES[30],
 ];
 
-// CHEFES SECRETOS (raros e com condicoes ocultas — nem todo jogador casual encontra!
+// CHEFES SECRETOS (raros e com condicoes ocultas, nem todo jogador casual encontra!
 // Derrotar um Chefe Secreto garante Equipamento Lendario + Pedra de Encantamento!)
 export const SECRET_BOSSES = [
-  { name: 'Mula Sem Cabeca Infernal', sprite: 'mula_sem_cabeca', secretTag: 'CHEFE SECRETO', minFloor: 6, types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'hybrid', hp: 495, atk: 32, mag: 32, def: 12, mdef: 12, special: 'Galope das Brasas', trait: 'burn', evil: true, minionPool: ['Demonio Menor', 'Cultista Sombrio'], pattern: ['fury', 'debuff', 'summon_minion', 'charge_1', 'multi', 'heavy'] },
-  { name: 'SCP-173 A Estatua Absoluta', sprite: 'scp_173_statue', secretTag: 'CHEFE SECRETO', minFloor: 7, types: ['earth', 'neutral'], attackType: 'earth', atkStyle: 'physical', hp: 520, atk: 37, mag: 16, def: 17, mdef: 10, special: 'Piscar Mortal', trait: 'bleed', evil: false, minionPool: ['Armadura Animada', 'Golem de Pedra'], pattern: ['defend', 'heavy', 'multi', 'charge_1', 'heavy'] },
-  { name: 'Doge Samurai, Mestre da Lamina', sprite: 'doge_samurai', secretTag: 'CHEFE SECRETO', minFloor: 8, types: ['neutral', 'lightning'], attackType: 'lightning', atkStyle: 'physical', hp: 505, atk: 38, mag: 20, def: 13, mdef: 12, special: 'Corte Relampago', trait: 'bleed', evil: false, minionPool: ['Cavaleiro Osseo', 'Sentinela Radiante'], pattern: ['fury', 'multi', 'charge_1', 'heavy', 'defend'] },
-  { name: 'ET de Varginha, Soberano Estelar', sprite: 'et_varginha', secretTag: 'CHEFE SECRETO', minFloor: 11, types: ['lightning', 'poison'], attackType: 'lightning', atkStyle: 'magic', hp: 515, atk: 20, mag: 38, def: 11, mdef: 16, special: 'Feixe Cosmico', trait: 'chill', evil: false, minionPool: ['Espectro Sifao', 'Cultista Sombrio'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
-  { name: 'Chupa-Cu de Goianinha, Terror Noturno', sprite: 'chupa_cu_goianinha', secretTag: 'CHEFE SECRETO', minFloor: 12, peasantBoost: true, types: ['cursed'], attackType: 'cursed', atkStyle: 'physical', hp: 530, atk: 38, mag: 24, def: 13, mdef: 12, special: 'Emboscada da Meia-Noite', trait: 'bleed', evil: true, minionPool: ['Cultista de Sangue', 'Esqueleto Arqueiro'], pattern: ['fury', 'multi', 'summon_minion', 'charge_1', 'heavy'] },
-  { name: 'Sapo Mago Arquiarcanista', sprite: 'frog_wizard', secretTag: 'CHEFE SECRETO', minFloor: 14, types: ['water', 'lightning'], attackType: 'water', atkStyle: 'magic', hp: 525, atk: 22, mag: 40, def: 11, mdef: 16, special: 'Diluvio Arcano', trait: 'chill', evil: false, minionPool: ['Slime Glacial', 'Espectro da Lanterna'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'charge_1', 'multi', 'heavy'] },
-  { name: 'Nyan Cat, Entidade Cosmica', sprite: 'nyan_cat', secretTag: 'CHEFE ULTRA SECRETO', minFloor: 18, hasPhase2: true, types: ['holy', 'lightning'], attackType: 'holy', atkStyle: 'magic', hp: 560, atk: 28, mag: 42, def: 13, mdef: 16, special: 'Arco-Iris Estelar', trait: 'burn', evil: false, minionPool: ['Sentinela Radiante', 'Espectro da Lanterna'], pattern: ['multi', 'fury', 'summon_minion', 'charge_1', 'heavy', 'multi'] },
+  { name: 'Mula Sem Cabeca Infernal', sprite: 'mula_sem_cabeca', secretTag: 'CHEFE SECRETO', minFloor: 6, canHeal: false, types: ['fire', 'cursed'], attackType: 'fire', atkStyle: 'hybrid', hp: 360, atk: 32, mag: 32, def: 10, mdef: 10, special: 'Galope das Brasas', trait: 'burn', evil: true, minionPool: ['Demonio Menor', 'Cultista Sombrio'], pattern: ['fury', 'debuff', 'summon_minion', 'multi', 'heavy', 'multi'] },
+  { name: 'SCP-173 A Estatua Absoluta', sprite: 'scp_173_statue', secretTag: 'CHEFE SECRETO', minFloor: 7, canHeal: false, types: ['earth', 'neutral'], attackType: 'earth', atkStyle: 'physical', hp: 380, atk: 37, mag: 16, def: 14, mdef: 9, special: 'Piscar Mortal', trait: 'bleed', evil: false, minionPool: ['Armadura Animada', 'Golem de Pedra'], pattern: ['defend', 'heavy', 'multi', 'heavy', 'attack'] },
+  { name: 'Doge Samurai, Mestre da Lamina', sprite: 'doge_samurai', secretTag: 'CHEFE SECRETO', minFloor: 8, canHeal: false, types: ['neutral', 'lightning'], attackType: 'lightning', atkStyle: 'physical', hp: 368, atk: 38, mag: 20, def: 11, mdef: 10, special: 'Corte Relampago', trait: 'bleed', evil: false, minionPool: ['Cavaleiro Osseo', 'Sentinela Radiante'], pattern: ['fury', 'multi', 'heavy', 'defend', 'multi'] },
+  { name: 'ET de Varginha, Soberano Estelar', sprite: 'et_varginha', secretTag: 'CHEFE SECRETO', minFloor: 11, canHeal: false, types: ['lightning', 'poison'], attackType: 'lightning', atkStyle: 'magic', hp: 372, atk: 20, mag: 38, def: 9, mdef: 14, special: 'Feixe Cosmico', trait: 'chill', evil: false, minionPool: ['Espectro Sifao', 'Cultista Sombrio'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'heavy', 'multi', 'drain_mp'] },
+  { name: 'Chupa-Cu de Goianinha, Terror Noturno', sprite: 'chupa_cu_goianinha', secretTag: 'CHEFE SECRETO', minFloor: 12, peasantBoost: true, canHeal: false, types: ['cursed'], attackType: 'cursed', atkStyle: 'physical', hp: 385, atk: 38, mag: 24, def: 11, mdef: 10, special: 'Emboscada da Meia-Noite', trait: 'bleed', evil: true, minionPool: ['Cultista de Sangue', 'Esqueleto Arqueiro'], pattern: ['fury', 'multi', 'summon_minion', 'heavy', 'debuff', 'multi'] },
+  { name: 'Sapo Mago Arquiarcanista', sprite: 'frog_wizard', secretTag: 'CHEFE SECRETO', minFloor: 14, canHeal: true, types: ['water', 'lightning'], attackType: 'water', atkStyle: 'magic', hp: 325, atk: 20, mag: 40, def: 8, mdef: 14, special: 'Diluvio Arcano', trait: 'chill', evil: false, minionPool: ['Slime Glacial', 'Espectro da Lanterna'], pattern: ['drain_mp', 'debuff', 'summon_minion', 'multi', 'heavy', 'drain_mp', 'attack', 'charge_1'] },
+  { name: 'Nyan Cat, Entidade Cosmica', sprite: 'nyan_cat', secretTag: 'CHEFE ULTRA SECRETO', minFloor: 18, hasPhase2: true, canHeal: true, types: ['holy', 'lightning'], attackType: 'holy', atkStyle: 'magic', hp: 335, atk: 26, mag: 42, def: 9, mdef: 14, special: 'Arco-Iris Estelar', trait: 'burn', evil: false, minionPool: ['Sentinela Radiante', 'Espectro da Lanterna'], pattern: ['multi', 'fury', 'summon_minion', 'heavy', 'multi', 'attack', 'heavy', 'charge_1'] },
 ];
 
 // ==========================================

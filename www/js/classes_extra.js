@@ -231,7 +231,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'nc_ult',
             name: 'Exercito dos Mortos',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'necro_ult',
             category: 'magic',
@@ -386,7 +386,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'wl_ult',
             name: 'Apocalipse de Sangue',
-            mp: 41,
+            mp: 0,
             cooldown: 10,
             type: 'warlock_ult',
             category: 'magic',
@@ -630,7 +630,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'ht_ult',
             name: 'Cacada Elemental',
-            mp: 41,
+            mp: 0,
             cooldown: 10,
             type: 'hunter_ult',
             category: 'physical',
@@ -791,7 +791,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'wd_ult',
             name: 'Furia da Matilha',
-            mp: 41,
+            mp: 0,
             cooldown: 10,
             type: 'warden_ult',
             category: 'physical',
@@ -1033,7 +1033,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'sh_ult',
             name: 'Cataclismo Primal',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'shaman_ult',
             category: 'magic',
@@ -1196,7 +1196,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'sg_ult',
             name: 'Despertar da Floresta',
-            mp: 46,
+            mp: 0,
             cooldown: 10,
             type: 'spirit_ult',
             category: 'magic',
@@ -1446,7 +1446,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'pr_ult',
             name: 'Milagre Solar',
-            mp: 46,
+            mp: 0,
             cooldown: 10,
             type: 'priest_ult',
             category: 'magic',
@@ -1616,7 +1616,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'iq_ult',
             name: 'Cruzada Final',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'paladin_ult',
             category: 'physical',
@@ -1863,7 +1863,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'al_ult',
             name: 'Grande Obra Alquimica',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'alchemist_ult',
             category: 'magic',
@@ -2029,7 +2029,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'mc_ult',
             name: 'Protocolo Tita a Vapor',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'mechanic_ult',
             category: 'physical',
@@ -2360,7 +2360,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'bz_ult',
             name: 'Ragnarok Sangrento',
-            mp: 42,
+            mp: 0,
             cooldown: 10,
             type: 'berzerker_ult',
             category: 'physical',
@@ -2518,7 +2518,7 @@ export const EXTRA_HERO_CLASSES = [
           ultimate: {
             id: 'tot_ult',
             name: 'Santuario dos Ancestrais',
-            mp: 44,
+            mp: 0,
             cooldown: 10,
             type: 'totemic_ult',
             category: 'physical',

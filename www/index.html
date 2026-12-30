@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css?v=133">
+  <link rel="stylesheet" href="css/style.css?v=137">
 </head>
 <body>
   <div id="app" class="phone-shell">
@@ -60,11 +60,12 @@
         <button id="btn-forge-back" class="btn btn-sm">Voltar</button>
         <h2>Forja Eterna</h2>
         <div class="top-bar-right">
+          <div class="meta-pill">Slots: <strong id="forge-eq-cnt">0/3</strong></div>
           <div class="meta-pill">Almas: <strong id="forge-souls">0</strong></div>
           <button class="gear-btn" data-open-settings="1" title="Configuracoes" aria-label="Configuracoes">⚙</button>
         </div>
       </header>
-      <p class="hint-text">Reliquias permanentes (equipe ate 3).</p>
+      <p id="forge-hint-bar" class="hint-text">Reliquias permanentes: forje e escolha ate 3 para equipar.</p>
       <div id="relic-list" class="relic-list"></div>
     </section>
 
@@ -82,12 +83,12 @@
             <span id="hud-floor" class="floor-badge">Andar 1</span>
           </div>
           <div class="hud-bars">
-            <div class="mini-bar-row">
+            <div class="mini-bar-row hp-row">
               <span class="lbl hp">HP</span>
               <div class="track"><div id="bar-hp" class="fill hp"></div></div>
               <span id="txt-hp" class="val">118/118</span>
             </div>
-            <div class="mini-bar-row">
+            <div class="mini-bar-row mp-row">
               <span class="lbl mp">MP</span>
               <div class="track"><div id="bar-mp" class="fill mp"></div></div>
               <span id="txt-mp" class="val">45/45</span>
@@ -134,9 +135,15 @@
             <div id="pkmn-h-types" class="type-pills"></div>
             <span id="pkmn-h-lvl" class="pkmn-lvl">Nv.0</span>
           </div>
-          <div class="pkmn-hp-wrap">
-            <span class="pkmn-hp-lbl">HP</span>
-            <div class="pkmn-track"><div id="pkmn-h-hpbar" class="pkmn-fill"></div></div>
+          <div class="pkmn-bars-group">
+            <div class="pkmn-hp-wrap">
+              <span class="pkmn-hp-lbl">HP</span>
+              <div class="pkmn-track"><div id="pkmn-h-hpbar" class="pkmn-fill"></div></div>
+            </div>
+            <div class="pkmn-mp-wrap">
+              <span class="pkmn-mp-lbl">MP</span>
+              <div class="pkmn-mp-track"><div id="pkmn-h-mpbar" class="pkmn-mp-fill"></div></div>
+            </div>
           </div>
           <div class="pkmn-meta-row">
             <span id="pkmn-h-hptxt" class="pkmn-sub">86/86</span>
@@ -180,6 +187,7 @@
       <!-- PAINEL COMBATE ESTILO POKEMON -->
       <div id="panel-combat" class="action-panel hidden">
         <div id="enemy-intent-panel" class="enemy-intent-window" role="button" tabindex="0" title="Toque para abrir a janela detalhada das intencoes dos monstros"></div>
+        <div id="combat-turn-lock-banner" class="combat-turn-lock-bar hidden" aria-live="polite">⏳ Turno em andamento... Aguarde sua vez</div>
         <div id="pkmn-root-menu" class="pkmn-cmd-grid">
           <button id="cmd-fight" class="pkmn-cmd fight">LUTAR</button>
           <button id="cmd-bag" class="pkmn-cmd bag">MOCHILA</button>
@@ -210,6 +218,9 @@
       </div>
     </section>
 
+    <!-- AVISO FLUTUANTE NAO-BLOQUEANTE DE SAQUE / COMPRA -->
+    <div id="item-toast" class="item-toast hidden" aria-live="polite"></div>
+
     <!-- TOOLTIP FLUTUANTE DE STATUS / TIPOS / EVOCACOES (HOVER E TOQUE) -->
     <div id="combat-tooltip" class="combat-tooltip hidden">
       <div id="tt-title" class="tt-title"></div>
@@ -232,6 +243,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js?v=134"></script>
+  <script type="module" src="js/game.js?v=137"></script>
 </body>
 </html>

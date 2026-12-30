@@ -47,27 +47,20 @@ const DIRS = [
 
 export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode = false, forceRespecRoom = false) {
   const isInfinite = Boolean(infiniteMode || floorNum > 30);
-  // Mantem o numero inicial nos primeiros andares (11, 13, 15, 17, 18) e reduz o teto nos andares altos ate ~26 salas (max 27 em 7x7)!
-  const size = isInfinite
-    ? 7
-    : (floorNum <= 2 ? 5 : (floorNum <= 8 ? 6 : 7));
+  // Ritmo Mobile Enxuto e Denso: grade compacta 5x5 com 8 a 13 salas em todos os andares (mesmo nos profundos)!
+  const size = 5;
   let baseRooms;
   if (isInfinite) {
-    baseRooms = 20 + Math.floor(Math.random() * 9); // 20 a 28 salas livremente randomizadas no Modo Infinito
-  } else if (floorNum === 1) baseRooms = 11;
-  else if (floorNum === 2) baseRooms = 13;
-  else if (floorNum === 3) baseRooms = 15;
-  else if (floorNum === 4) baseRooms = 17;
-  else if (floorNum === 5) baseRooms = 18;
-  else if (floorNum <= 10) baseRooms = 19 + Math.floor((floorNum - 6) * 0.4); // 19 a 20 salas (Ato 2)
-  else if (floorNum <= 15) baseRooms = 21 + Math.floor((floorNum - 11) * 0.35); // 21 a 22 salas (Ato 3)
-  else if (floorNum <= 20) baseRooms = 22 + Math.floor((floorNum - 16) * 0.35); // 22 a 23 salas (Ato 4)
-  else if (floorNum <= 25) baseRooms = 24 + Math.floor((floorNum - 21) * 0.35); // 24 a 25 salas (Ato 5)
-  else baseRooms = 26; // Teto enxuto de 25 a 27 salas no Ato 6 (Andares 26 a 30)
+    baseRooms = 10 + Math.floor(Math.random() * 4); // 10 a 13 salas no Modo Infinito
+  } else if (floorNum === 1) baseRooms = 8;
+  else if (floorNum === 2) baseRooms = 9;
+  else if (floorNum <= 4) baseRooms = 10;
+  else if (floorNum <= 8) baseRooms = 11;
+  else if (floorNum <= 20) baseRooms = 12;
+  else baseRooms = 13; // Teto maximo absoluto de 13 salas nos Andares 21 a 30
 
-  const rngVar = isInfinite ? 0 : (Math.floor(Math.random() * 3) - 1); // -1, 0 ou +1 sala
-  const maxCap = isInfinite ? 28 : 27;
-  const targetRooms = Math.max(10, Math.min(maxCap, size * size - 4, baseRooms + rngVar));
+  const rngVar = isInfinite ? 0 : (floorNum <= 2 ? (Math.random() < 0.35 ? 1 : 0) : (Math.floor(Math.random() * 3) - 1));
+  const targetRooms = Math.max(8, Math.min(13, baseRooms + rngVar));
   const rooms = new Map();
 
   const keyOf = (x, y) => `${x},${y}`;
@@ -192,23 +185,22 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
     .sort((a, b) => Number(isBehindOnlyAntechamber(a)) - Number(isBehindOnlyAntechamber(b)));
   const nearSlots = [...nearDeadEnds, ...nearCorridors].filter(isAvailableSlot);
 
-  // Distribuicao semiscriptada calibrada para o teto enxuto de ate 27 salas (mantem corredores de combate equilibrados!)
+  // Distribuicao semiscriptada calibrada para o teto enxuto e denso de 8 a 13 salas por andar!
   let eliteCount;
   if (isInfinite) {
-    eliteCount = 2 + Math.floor(Math.random() * 3); // 2 a 4 Elites aleatorios no Modo Infinito
+    eliteCount = 1 + (Math.random() < 0.55 ? 1 : 0); // 1 a 2 Elites no Modo Infinito
   } else if (floorNum === 1) eliteCount = Math.random() < 0.05 ? 1 : 0;
-  else if (floorNum === 2) eliteCount = 1;
-  else if (floorNum <= 12) eliteCount = 2;
-  else eliteCount = 3;
+  else if (floorNum <= 14) eliteCount = 1;
+  else eliteCount = Math.random() < 0.45 ? 2 : 1;
 
   // Salas Distorcidas (Andares 6+): 1a fenda garantida no Andar 7 e garantida nos Andares 28 e 29
   let hasDistortion = false;
   if (isInfinite) {
-    hasDistortion = Math.random() < 0.75;
+    hasDistortion = Math.random() < 0.70;
   } else if (floorNum === 7 || floorNum === 28 || floorNum === 29) {
     hasDistortion = true;
   } else if (floorNum >= 6) {
-    const distChance = floorNum <= 10 ? 0.38 : (floorNum <= 15 ? 0.55 : (floorNum <= 22 ? 0.65 : 0.80));
+    const distChance = floorNum <= 10 ? 0.38 : (floorNum <= 15 ? 0.52 : (floorNum <= 22 ? 0.62 : 0.78));
     hasDistortion = Math.random() < distChance;
   }
 
@@ -226,30 +218,38 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
     }
   }
 
-  // 2) Salas utilitarias seguras e eventos preenchem as vagas restantes
-  const utilityTypes = [
-    ROOM_TYPES.TREASURE,
-    ROOM_TYPES.BLACKSMITH, // Ferreiro dedicado!
-    ROOM_TYPES.MERCHANT,
-  ];
-  if (extraTreasure || (isInfinite ? Math.random() < 0.75 : floorNum >= 5)) utilityTypes.push(ROOM_TYPES.TREASURE);
-  if (!bossParent) utilityTypes.push(ROOM_TYPES.REST);
+  // 2) Salas utilitarias seguras e eventos respeitam piso minimo de combates comuns para progressao densa!
+  const utilityTypes = [];
   if (forceRespecRoom) utilityTypes.push(ROOM_TYPES.RESPEC);
+  if (!bossParent) utilityTypes.push(ROOM_TYPES.REST);
+  utilityTypes.push(ROOM_TYPES.TREASURE);
+  if (floorNum === 1) {
+    utilityTypes.push(Math.random() < 0.55 ? ROOM_TYPES.MERCHANT : ROOM_TYPES.BLACKSMITH);
+  } else if (floorNum === 2) {
+    utilityTypes.push(Math.random() < 0.50 ? ROOM_TYPES.BLACKSMITH : ROOM_TYPES.MERCHANT);
+    if (targetRooms >= 10) utilityTypes.push(utilityTypes.includes(ROOM_TYPES.MERCHANT) ? ROOM_TYPES.BLACKSMITH : ROOM_TYPES.MERCHANT);
+  } else {
+    utilityTypes.push(ROOM_TYPES.BLACKSMITH, ROOM_TYPES.MERCHANT);
+  }
+  if (extraTreasure) utilityTypes.push(ROOM_TYPES.TREASURE);
 
   const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];
-  const eventSlots = isInfinite
-    ? (2 + Math.floor(Math.random() * 2))
-    : (floorNum >= 10 ? 3 : 2);
+  const eventSlots = floorNum <= 3 ? 0 : 1;
 
   const remainingSlots = [
     ...farSlots.filter((r) => !usedDangerKeys.has(r.key)),
     ...nearSlots,
   ];
+  // Garante sempre pelo menos 2 a 3 salas de Combate comum no andar (alem de reservedCombat adjacente ao Hub!)
+  const minExtraCombats = reservedCombat ? 2 : 3;
+  const maxNonCombat = Math.max(forceRespecRoom ? 2 : 1, remainingSlots.length - minExtraCombats);
+  const cappedUtility = utilityTypes.slice(0, maxNonCombat);
+  const cappedEvents = Math.max(0, Math.min(eventSlots, maxNonCombat - cappedUtility.length));
 
   remainingSlots.forEach((room, idx) => {
-    if (idx < utilityTypes.length) {
-      room.type = utilityTypes[idx];
-    } else if (idx < utilityTypes.length + eventSlots) {
+    if (idx < cappedUtility.length) {
+      room.type = cappedUtility[idx];
+    } else if (idx < cappedUtility.length + cappedEvents) {
       room.type = eventPool[Math.floor(Math.random() * eventPool.length)];
     } else {
       room.type = ROOM_TYPES.COMBAT;

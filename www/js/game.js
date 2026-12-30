@@ -13,7 +13,7 @@ import {
   getSummonSlotCoords,
   getEnemyIntentBubbleInfo,
   getEnemyBubbleRects,
-} from './sprites.js?v=133';
+} from './sprites.js?v=137';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -56,14 +56,14 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=134';
+} from './data.js?v=137';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=131';
+} from './dungeon.js?v=137';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -76,6 +76,14 @@ const MAX_ACTIVE_SKILLS = 4;
 const MAX_SUMMONS = 2;
 const MAX_RUN_SOULS = 200;
 const MAX_ULT_CHARGE = 10;
+const MAX_COMBAT_TURNS = 40;
+
+function getCombatOvertimeMult(r) {
+  const rd = (r && r.combatRound) || 1;
+  if (rd <= 22) return 1.0;
+  if (rd <= 34) return 1 + (rd - 22) * 0.14;
+  return 2.68 + (rd - 34) * 0.55;
+}
 
 function getFloorSoulCap(floor) {
   // Media de ate 15 almas no 1o andar, decaindo suavemente (~196 almas somadas ate o andar 30, teto 200/run)
@@ -277,6 +285,7 @@ function resumeSavedRun() {
     baseMag: parsed.baseMag ?? (cls.stats.mag ?? parsed.baseAtk ?? 8),
     baseMdef: parsed.baseMdef ?? (cls.stats.mdef ?? parsed.baseDef ?? 2),
     ultCharge: parsed.ultCharge ?? (parsed.ultimate ? MAX_ULT_CHARGE : 0),
+    combatRound: parsed.combatRound || 1,
     passives: {
       dmgReduction: 0,
       healPower: 0,
@@ -320,6 +329,15 @@ function resumeSavedRun() {
     if (en.chargeStage === undefined) en.chargeStage = 0;
     if (en.phase === undefined) en.phase = 1;
     if (en.bossScaleStacks === undefined) en.bossScaleStacks = 0;
+    if (en.basePhase1MaxHp === undefined) en.basePhase1MaxHp = en.maxHp;
+    if (en.canHeal === undefined) {
+      const refBoss = [...BOSSES, ...SECRET_BOSSES].find((b) => b && b.sprite === en.sprite);
+      en.canHeal = Boolean(en.isBoss && refBoss && refBoss.canHeal);
+    }
+    if (en.healsUsed === undefined) en.healsUsed = 0;
+    if (en.maxHeals === undefined) en.maxHeals = en.canHeal ? ((restored.floor || 1) <= 9 ? 1 : 2) : 0;
+    if (en.lastHealTurn === undefined) en.lastHealTurn = -99;
+    if (!en.canHeal && en.chargeStage > 0) en.chargeStage = 0;
   });
   // Sincroniza custos/recargas atualizadas de habilidades em saves antigos
   const skillIndex = new Map();
@@ -366,12 +384,14 @@ function resumeSavedRun() {
     if (fresh.mult !== undefined) sk.mult = fresh.mult;
     if (fresh.pierceBonus !== undefined) sk.pierceBonus = fresh.pierceBonus;
   });
-  if (restored.ultimate && skillIndex.has(restored.ultimate.id)) {
-    const fu = skillIndex.get(restored.ultimate.id);
-    restored.ultimate.mp = fu.mp;
-    restored.ultimate.mult = fu.mult;
-    restored.ultimate.desc = fu.desc;
-    if (fu.adaptiveOff !== undefined) restored.ultimate.adaptiveOff = fu.adaptiveOff;
+  if (restored.ultimate) {
+    restored.ultimate.mp = 0;
+    if (skillIndex.has(restored.ultimate.id)) {
+      const fu = skillIndex.get(restored.ultimate.id);
+      restored.ultimate.mult = fu.mult;
+      restored.ultimate.desc = fu.desc;
+      if (fu.adaptiveOff !== undefined) restored.ultimate.adaptiveOff = fu.adaptiveOff;
+    }
   }
   state.run = restored;
   compactConsumableStacks(state.run);
@@ -513,7 +533,40 @@ function addFloaterAt(text, color, x, y, big = false) {
 }
 
 function itemIconImg(key, extraCls = '') {
-  return `<img class="item-icon${extraCls ? ` ${extraCls}` : ''}" src="assets/items/${key}.png?v=133" alt="">`;
+  return `<img class="item-icon${extraCls ? ` ${extraCls}` : ''}" src="assets/items/${key}.png?v=136" alt="" onerror="this.onerror=null;this.src='assets/items/item_armor.png'">`;
+}
+
+let itemToastTimer = null;
+function showItemToast(item, sourceLabel = 'Saque') {
+  if (!item) return;
+  const r = state.run;
+  const isEq = item.itemKind === 'equip' || Boolean(item.slot);
+  const isCrys = item.itemKind === 'crystal';
+  const iconKey = isEq ? getEquipIconKey(item) : (item.icon || 'item_backpack');
+  const rarObj = isEq ? (EQUIP_RARITIES[item.rarity || 0] || EQUIP_RARITIES[0]) : null;
+  const isCos = isEq && isCosmicEquip(item);
+  const borderCol = isCos ? '#d870ff' : (rarObj ? rarObj.color : (isCrys ? '#c77dff' : '#66e693'));
+  const tierSound = isCos ? 4 : (rarObj ? (item.rarity || 0) : (isCrys ? 2 : 1));
+  sfx.itemAcquire(tierSound);
+  if (r) {
+    const hPt = getHeroPoint();
+    vfx.spawnEffect(isCrys || isCos ? 'holy' : 'coin_burst', hPt.x, hPt.y, hPt.x, hPt.y);
+  }
+  const el = $('item-toast');
+  if (!el) return;
+  if (itemToastTimer) clearTimeout(itemToastTimer);
+  el.style.borderColor = borderCol;
+  el.innerHTML = `
+    ${itemIconImg(iconKey)}
+    <div class="item-toast-text">
+      <strong style="color:${borderCol}">${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''}</strong>
+      <span style="color:#cfd8ef">${sourceLabel} (guardado na mochila)</span>
+    </div>
+  `;
+  el.classList.remove('hidden');
+  itemToastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+  }, 2300);
 }
 
 function getEquipSetBadgeHtml(item, runObj = state.run) {
@@ -522,12 +575,24 @@ function getEquipSetBadgeHtml(item, runObj = state.run) {
     const s = ARMOR_SETS[item.setId];
     const maxPcs = s.maxPieces || 3;
     let worn = 0;
+    let isThisEquipped = false;
     if (runObj && runObj.equipment) {
       Object.values(runObj.equipment).forEach((eqIt) => {
-        if (eqIt && eqIt.setId === item.setId) worn += 1;
+        if (!eqIt) return;
+        if (eqIt.setId === item.setId) worn += 1;
+        if (eqIt === item || (item.id && eqIt.id === item.id)) isThisEquipped = true;
       });
     }
-    return `<span class="equip-set-badge">Set: <span style="color:${s.color}">Conjunto ${s.name}</span> (${worn}/${maxPcs} equip.)</span>`;
+    if (isThisEquipped) {
+      return `<span class="equip-set-badge">Set: <span style="color:${s.color}">Conjunto ${s.name}</span> (${worn}/${maxPcs} equip.)</span>`;
+    }
+    const currInSlot = (runObj && runObj.equipment && item.slot) ? runObj.equipment[item.slot] : null;
+    const replacesSameSet = Boolean(currInSlot && currInSlot.setId === item.setId);
+    const nextWorn = Math.min(maxPcs, worn + (replacesSameSet ? 0 : 1));
+    const countNote = replacesSameSet
+      ? `(mantem ${worn}/${maxPcs})`
+      : `(fica ${nextWorn}/${maxPcs} ao equipar)`;
+    return `<span class="equip-set-badge">Set: <span style="color:${s.color}">Conjunto ${s.name}</span> ${countNote}</span>`;
   }
   return '<span class="equip-set-badge" style="color:#96a0bf">Set: Sem Conjunto (Arma)</span>';
 }
@@ -953,7 +1018,7 @@ function showItemReceivedModal(item, sourceLabel = 'Recompensa', afterCb = null)
   const html = `
     <div class="item-showcase-box${isCos ? ' cosmic-aura-card' : ''}" style="border-color:${borderCol}">
       <span class="equip-slot-lbl">${sourceLabel} | ${catLabel}</span>
-      <img class="item-showcase-sprite" style="border-color:${borderCol}" src="assets/items/${iconKey}.png?v=133" alt="${item.name}">
+      <img class="item-showcase-sprite" style="border-color:${borderCol}" src="assets/items/${iconKey}.png?v=136" alt="${item.name}" onerror="this.onerror=null;this.src='assets/items/item_armor.png'">
       <strong style="font-size:13px;color:${titleColor}">${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''}</strong>
       <span class="equip-item-stats" style="font-size:10px">${subStats}</span>
       ${typeAndSetHtml}
@@ -1736,13 +1801,25 @@ function renderMenu() {
   }
 }
 
+let forgeNoticeMsg = '';
 function renderForge() {
   sanitizeEquippedRelics();
   $('forge-souls').textContent = state.meta.souls;
+  const eqCount = state.meta.equippedRelics.length;
+  if ($('forge-eq-cnt')) $('forge-eq-cnt').textContent = `${eqCount}/3`;
+  const hintEl = $('forge-hint-bar');
+  if (hintEl) {
+    if (forgeNoticeMsg) {
+      hintEl.textContent = forgeNoticeMsg;
+      hintEl.classList.add('forged-ok');
+    } else {
+      hintEl.textContent = `Reliquias ativas: ${eqCount}/3 slots equipados. Forje e toque em Equipar para ativar.`;
+      hintEl.classList.remove('forged-ok');
+    }
+  }
   const list = $('relic-list');
   list.innerHTML = '';
 
-  const bestCleared = getHighestClearedFloor();
   PERMANENT_RELICS.forEach((rel) => {
     const owned = state.meta.ownedRelics.includes(rel.id);
     const unlocked = isRelicUnlocked(rel);
@@ -1786,9 +1863,12 @@ function renderForge() {
         state.meta.ownedRelics.push(rel.id);
         state.meta.relicLevels = state.meta.relicLevels || {};
         state.meta.relicLevels[rel.id] = 1;
-        if (state.meta.equippedRelics.length < 3) state.meta.equippedRelics.push(rel.id);
         writeSave(state.meta);
         sfx.treasure();
+        const slotsNow = state.meta.equippedRelics.length;
+        forgeNoticeMsg = slotsNow < 3
+          ? `Reliquia ${rel.name} forjada! Toque em Equipar para usa-la (Slots ${slotsNow}/3).`
+          : `Reliquia ${rel.name} forjada! Desequipe uma ativa se quiser usa-la (Slots 3/3).`;
         renderForge();
       });
       btnBox.appendChild(btn);
@@ -1805,6 +1885,7 @@ function renderForge() {
           state.meta.relicLevels[rel.id] = lvl + 1;
           writeSave(state.meta);
           sfx.upgrade();
+          forgeNoticeMsg = `${rel.name} aprimorada para Nv.${lvl + 1}!`;
           renderForge();
         });
         btnBox.appendChild(upgBtn);
@@ -1812,11 +1893,22 @@ function renderForge() {
 
       const eqBtn = document.createElement('button');
       eqBtn.className = `btn btn-sm ${equipped ? 'btn-secondary' : 'btn-primary'}`;
-      eqBtn.textContent = equipped ? 'Remover' : 'Equipar';
-      if (!equipped && state.meta.equippedRelics.length >= 3) eqBtn.disabled = true;
+      if (equipped) {
+        eqBtn.textContent = `Desequipar (${eqCount}/3)`;
+      } else if (eqCount >= 3) {
+        eqBtn.textContent = 'Slots 3/3';
+        eqBtn.disabled = true;
+      } else {
+        eqBtn.textContent = `Equipar (${eqCount}/3)`;
+      }
       eqBtn.addEventListener('click', () => {
-        if (equipped) state.meta.equippedRelics = state.meta.equippedRelics.filter((id) => id !== rel.id);
-        else state.meta.equippedRelics.push(rel.id);
+        if (equipped) {
+          state.meta.equippedRelics = state.meta.equippedRelics.filter((id) => id !== rel.id);
+          forgeNoticeMsg = `${rel.name} removida (Slots ${state.meta.equippedRelics.length}/3).`;
+        } else if (state.meta.equippedRelics.length < 3) {
+          state.meta.equippedRelics.push(rel.id);
+          forgeNoticeMsg = `${rel.name} equipada (Slots ${state.meta.equippedRelics.length}/3)!`;
+        }
         writeSave(state.meta);
         sfx.click();
         renderForge();
@@ -2459,9 +2551,9 @@ function dispatchPendingReward() {
   if (pr.kind === 'secret_boss_loot') {
     const lbl = isCosmicEquip(pr.leg) ? 'CHEFE SECRETO (COSMICO)' : 'CHEFE SECRETO (LENDARIO)';
     offerEquipmentDrop(pr.leg, lbl, () => {
-      if (!pr.addedCrys && pr.crys) lootOrSwapItem(pr.crys, 'CHEFE SECRETO', () => openPortalEvent());
+      if (!pr.addedCrys && pr.crys) openBackpackFullSwapModal(pr.crys, 'Pedra do Chefe Secreto', () => openPortalEvent());
       else openPortalEvent();
-    });
+    }, { extraItem: pr.crys, extraAdded: pr.addedCrys });
     return true;
   }
   return false;
@@ -2560,7 +2652,7 @@ function processNextLevelUp() {
     r.unlockedNodes.push({ lvl: 20, name: ultNode.name });
     openModal(
       `NIVEL 20: ULTIMATE DESBLOQUEADA!`,
-      `<div class="choice-card" style="border-color:var(--border-gold)"><strong>${ultNode.ultimate.name} (${ultNode.ultimate.mp} MP)</strong><p>${ultNode.summary}</p><p>Carrega em 10 turnos (persiste entre lutas). Quando a aura dourada brilhar, toque no Heroi para ativar!</p></div>`,
+      `<div class="choice-card" style="border-color:var(--border-gold)"><strong>${ultNode.ultimate.name} (Sem custo de MP)</strong><p>${ultNode.summary}</p><p>Carrega em 10 turnos (persiste entre lutas) e nao consome MP. Quando a aura dourada brilhar, toque no Heroi para ativar!</p></div>`,
       [{ label: 'Empunhar Ultimate!', cls: 'btn-gold', onClick: () => { closeModal(); processNextLevelUp(); } }]
     );
   }
@@ -3171,7 +3263,7 @@ function openEnchanterModal(afterClose = null, feeOverride = 0, crystalIdx = nul
 }
 
 // Modal de troca quando a Mochila esta cheia (10/10): permite descartar outro item da mochila no lugar do item novo!
-function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
+function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null, opts = {}) {
   const r = state.run;
   const incIcon = incomingItem.itemKind === 'equip' ? getEquipIconKey(incomingItem) : incomingItem.icon;
   const incColor = incomingItem.itemKind === 'equip' ? (EQUIP_RARITIES[incomingItem.rarity || 0] || EQUIP_RARITIES[0]).color : '#e0b8ff';
@@ -3196,7 +3288,7 @@ function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
           ${setLine}
         </div>
       </div>
-      <button class="btn btn-sm btn-primary bp-swap-btn" data-idx="${idx}">Descartar</button>
+      <button class="btn btn-sm btn-primary bp-swap-btn" data-idx="${idx}">Trocar</button>
     </div>`;
   }).join('');
 
@@ -3216,14 +3308,15 @@ function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
      <div class="backpack-list">${rows}</div>`,
     [
       {
-        label: `Descartar ${incomingItem.name}`,
+        label: opts.cancelLabel || `Descartar ${incomingItem.name}`,
         cls: 'btn-secondary',
         onClick: () => {
           sfx.click();
           closeModal();
-          setLog(`Mochila cheia: voce descartou ${incomingItem.name}.`);
+          setLog(opts.cancelLog || `Mochila cheia: voce descartou ${incomingItem.name}.`);
           updateGameUI();
-          if (onDone) onDone();
+          if (opts.onCancel) opts.onCancel();
+          else if (onDone) onDone();
         },
       },
     ]
@@ -3234,10 +3327,11 @@ function openBackpackFullSwapModal(incomingItem, reasonLabel, onDone = null) {
       const idx = Number(btn.dataset.idx);
       const removed = r.backpack[idx];
       if (!removed) return;
+      if (opts.onSwapConfirmed && opts.onSwapConfirmed() === false) return;
       r.backpack.splice(idx, 1, incomingItem);
       sfx.equip();
       closeModal();
-      setLog(`Descartou ${removed.name} e guardou ${incomingItem.name} na mochila!`);
+      setLog(`Substituiu ${removed.name} por ${incomingItem.name} na mochila!`);
       updateGameUI();
       if (onDone) onDone();
     });
@@ -3249,7 +3343,11 @@ function lootOrSwapItem(item, sourceLabel, afterCb = null) {
   const r = state.run;
   if (addToBackpack(r, item)) {
     updateGameUI();
-    showItemReceivedModal(item, sourceLabel, afterCb);
+    if (item.itemKind === 'crystal' || afterCb) {
+      showItemReceivedModal(item, sourceLabel, afterCb);
+    } else {
+      showItemToast(item, sourceLabel);
+    }
     return true;
   }
   sfx.itemAcquire(item.itemKind === 'crystal' ? 2 : 1);
@@ -3257,14 +3355,13 @@ function lootOrSwapItem(item, sourceLabel, afterCb = null) {
   return false;
 }
 
-// Sem reciclagem instantanea! Se a mochila estiver cheia, o jogador pode descartar outro item dela!
-function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
+// Cartao Unificado de Saque (consolida Equipamento + Item Extra + Recompensas / Bau do Chefe em UM unico modal!)
+function offerEquipmentDrop(newItem, sourceLabel, afterCb = null, opts = {}) {
   const r = state.run;
   const curr = r.equipment[newItem.slot];
   const slotObj = EQUIP_SLOTS.find((s) => s.id === newItem.slot);
   const newRar = EQUIP_RARITIES[newItem.rarity || 0] || EQUIP_RARITIES[0];
   const newCosCls = isCosmicEquip(newItem) ? ' cosmic-aura-card' : '';
-  const newSet = newItem.setId ? ARMOR_SETS[newItem.setId] : null;
   const bagHasRoom = r.backpack.length < MAX_BACKPACK;
 
   const currRar = curr ? (EQUIP_RARITIES[curr.rarity || 0] || EQUIP_RARITIES[0]) : null;
@@ -3282,22 +3379,29 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
        </div>`
     : `<div class="equip-slot-card"><span class="equip-slot-lbl">ATUAL (${slotObj.label})</span><span class="equip-item-name" style="color:#776c91">Slot Vazio</span></div>`;
 
+  const showcaseIcon = getEquipIconKey(newItem);
   const newHtml = `
     <div class="equip-slot-card${newCosCls}" style="border-color:${newRar.color}">
-      <div class="equip-top-row">${itemIconImg(getEquipIconKey(newItem))}<div>
-        <span class="equip-slot-lbl">NOVO (${newRar.label} | ${getMaxEnchants(newItem)} enc.)</span>
-        <div class="equip-item-name" style="color:${newRar.color}">${newItem.name}${newItem.upgradeLvl ? ` +${newItem.upgradeLvl}` : ''}</div>
-      </div></div>
+      <div class="equip-top-row">
+        <img class="item-icon" style="width:42px;height:42px;border-color:${newRar.color}" src="assets/items/${showcaseIcon}.png?v=136" alt="${newItem.name}" onerror="this.onerror=null;this.src='assets/items/item_armor.png'">
+        <div>
+          <span class="equip-slot-lbl">NOVO (${newRar.label} | ${getMaxEnchants(newItem)} enc.)</span>
+          <div class="equip-item-name" style="color:${newRar.color}">${newItem.name}${newItem.upgradeLvl ? ` +${newItem.upgradeLvl}` : ''}</div>
+        </div>
+      </div>
       <span class="equip-item-stats">${formatEquipStats(getItemScaledStats(newItem))}</span>
-      <span class="equip-slot-lbl">${getEquipTypeTagHtml(newItem)}${newSet ? ` | Set <span style="color:${newSet.color}">${newSet.name}</span>` : ''}</span>
+      ${getEquipSetBadgeHtml(newItem, r)}
+      <span class="equip-slot-lbl">${getEquipTypeTagHtml(newItem)}</span>
       ${newItem.effectLabel ? `<span class="equip-slot-lbl" style="color:#ffd085">${newItem.effectLabel}</span>` : ''}
     </div>`;
 
-  const equipBtnLabel = 'Equipar';
-
-  const actions = [
+  const actions = [];
+  if (Array.isArray(opts.topActions)) {
+    opts.topActions.forEach((act) => actions.push(act));
+  }
+  actions.push(
     {
-      label: equipBtnLabel,
+      label: 'Equipar',
       cls: 'btn-gold',
       onClick: () => {
         r.equipment[newItem.slot] = newItem;
@@ -3328,7 +3432,7 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
     {
       label: bagHasRoom
         ? `Guardar na Mochila (${r.backpack.length}/${MAX_BACKPACK})`
-        : 'Guardar na Mochila (Cheia)',
+        : 'Guardar na Mochila (10/10: Trocar)',
       cls: 'btn-primary',
       onClick: () => {
         const asBag = { ...newItem, itemKind: 'equip' };
@@ -3354,22 +3458,37 @@ function offerEquipmentDrop(newItem, sourceLabel, afterCb = null) {
         updateGameUI();
         if (afterCb) afterCb();
       },
-    },
-  ];
+    }
+  );
 
-  const showcaseIcon = getEquipIconKey(newItem);
   const tierSnd = isCosmicEquip(newItem) ? 4 : (newItem.rarity || 0);
   sfx.itemAcquire(tierSnd);
   const hPtDrop = getHeroPoint();
   vfx.spawnEffect(tierSnd >= 2 ? 'holy' : 'coin_burst', hPtDrop.x, hPtDrop.y, hPtDrop.x, hPtDrop.y);
-  const headerShowcase = `
-    <div class="item-showcase-box${newCosCls}" style="border-color:${newRar.color};padding:8px">
-      <img class="item-showcase-sprite" style="border-color:${newRar.color};width:56px;height:56px" src="assets/items/${showcaseIcon}.png?v=133" alt="${newItem.name}">
-      <strong style="font-size:12.5px;color:${newRar.color}">${newItem.name}${newItem.upgradeLvl ? ` +${newItem.upgradeLvl}` : ''}</strong>
-      ${getEquipSetBadgeHtml(newItem, r)}
-    </div>
-  `;
-  openModal(`Item Encontrado (${sourceLabel})`, `${headerShowcase}<div class="equip-compare">${currHtml}${newHtml}</div>`, actions);
+
+  const summaryBanner = opts.rewardSummary
+    ? `<div class="unified-loot-pill">${opts.rewardSummary}</div>`
+    : '';
+  let extraStrip = '';
+  if (opts.extraItem) {
+    const ex = opts.extraItem;
+    const exIcon = ex.itemKind === 'equip' ? getEquipIconKey(ex) : (ex.icon || 'item_backpack');
+    const exCol = ex.itemKind === 'crystal' ? '#c77dff' : '#66e693';
+    const exStatus = opts.extraAdded
+      ? 'ja guardado na mochila!'
+      : 'mochila 10/10 (escolher troca ao confirmar)';
+    extraStrip = `
+      <div class="unified-extra-strip" style="border-color:${exCol}">
+        ${itemIconImg(exIcon)}
+        <div style="min-width:0;flex:1">
+          <strong style="font-size:10.5px;color:${exCol}">+ ${ex.name}</strong>
+          <div style="font-size:8.5px;color:#d6def2">${ex.desc || ''} (${exStatus})</div>
+        </div>
+      </div>
+    `;
+  }
+  const titleTxt = opts.modalTitle || `Saque: ${sourceLabel}`;
+  openModal(titleTxt, `${summaryBanner}${extraStrip}<div class="equip-compare">${currHtml}${newHtml}</div>`, actions);
 }
 
 // ==========================================
@@ -3408,7 +3527,7 @@ function enterRoom(room, { isTeleport = false } = {}) {
     r.mode = 'explore';
     r.enemies = [];
     r.isBoss = false;
-    r.entitySprite = room.type === ROOM_TYPES.BOSS ? 'portal' : (room.isBossAntechamber ? 'campfire' : null);
+    r.entitySprite = room.type === ROOM_TYPES.BOSS ? 'portal' : (room.isBossAntechamber ? 'campfire' : (room.type === ROOM_TYPES.TREASURE ? 'chest' : null));
     if (room.type === ROOM_TYPES.BOSS) openPortalEvent();
     else if (room.type === ROOM_TYPES.BLACKSMITH) triggerBlacksmithEvent(room);
     else if (room.type === ROOM_TYPES.MERCHANT) triggerMerchantEvent(room);
@@ -3551,6 +3670,7 @@ function estimateEnemyMoveVsHero(e, power, style) {
     stabMult: stab,
     typeMult: tmMult,
     statusAtkMult: statusMult,
+    otherMult: getCombatOvertimeMult(r),
     randomMult: 0.925,
   });
 }
@@ -3558,17 +3678,19 @@ function estimateEnemyMoveVsHero(e, power, style) {
 function computeEnemyIntent(e) {
   const atkTypeInfo = COMBAT_TYPES[normalizeType(e.attackType)] || COMBAT_TYPES.neutral;
   const tShort = atkTypeInfo.id !== 'neutral' ? `[${atkTypeInfo.short}] ` : '';
+  const curRound = (state.run && state.run.combatRound) || 1;
+  if (!e.canHeal && e.chargeStage > 0) e.chargeStage = 0;
 
-  // Ciclo de carga de 2 turnos do Chefe -> Explosao Regenerativa!
-  if (e.chargeStage === 1) {
+  // Ciclo de carga de 2 turnos exclusivo dos Chefes mais frageis com magia vital/sagrada!
+  if (e.canHeal && e.chargeStage === 1) {
     return { type: 'charge_2', style: 'magic', label: 'CARREGANDO 2/2! (CUIDADO)', cls: 'buff', dmg: 0 };
   }
-  if (e.chargeStage === 2) {
+  if (e.canHeal && e.chargeStage === 2) {
     const style = e.atkStyle === 'physical' ? 'physical' : 'magic';
-    const power = 104;
+    const power = 92;
     const val = estimateEnemyMoveVsHero(e, power, style);
     const curFl = state.run ? state.run.floor : 6;
-    const healPct = curFl <= 5 ? 0.11 : (e.phase >= 2 ? 0.16 : 0.20);
+    const healPct = curFl <= 5 ? 0.07 : (e.phase >= 2 ? 0.08 : 0.10);
     const stTag = style === 'magic' ? 'MAG' : 'FIS';
     return { type: 'regen_blast', style, power, acc: 0.95, label: `[${stTag}] ${tShort}EXPLOSAO+CURA (~${val})`, cls: '', dmg: val, healPct };
   }
@@ -3577,15 +3699,28 @@ function computeEnemyIntent(e) {
   let type = pattern[e.turnCount % pattern.length];
   if (type === 'summon_minion') {
     const livingCnt = state.run && state.run.enemies ? state.run.enemies.filter((x) => x && x.hp > 0).length : 1;
-    const capReached = (e.summonsUsed || 0) >= (e.maxSummons ?? 99);
-    if (livingCnt >= 3 || capReached) type = 'attack';
+    const capReached = (e.summonsUsed || 0) >= (e.maxSummons ?? 3);
+    if (livingCnt >= 3 || capReached || curRound >= 30) type = 'attack';
+  }
+  if (type === 'charge_1') {
+    const canStartHeal = Boolean(e.canHeal)
+      && curRound < 30
+      && e.hp <= Math.round(e.maxHp * 0.72)
+      && (e.healsUsed || 0) < (e.maxHeals || 0)
+      && (e.turnCount - (e.lastHealTurn ?? -99)) >= 8;
+    if (!canStartHeal) {
+      type = e.atkStyle === 'magic' ? (e.trait ? 'debuff' : 'attack') : 'attack';
+    }
+  }
+  if (type === 'defend' && curRound >= 30) {
+    type = 'attack';
   }
 
   const style = getEnemyMoveStyle(e, type);
   const stTag = style === 'magic' ? 'MAG' : 'FIS';
 
   if (type === 'charge_1') {
-    return { type: 'charge_1', style: 'magic', power: 0, acc: 1.0, label: 'CARREGANDO 1/2 (+ESC)', cls: 'buff', dmg: 0, shield: Math.round(10 + e.def * 1.5) };
+    return { type: 'charge_1', style: 'magic', power: 0, acc: 1.0, label: 'CARREGANDO 1/2 (+ESC)', cls: 'buff', dmg: 0, shield: Math.round(6 + e.def * 0.85) };
   }
   if (type === 'summon_minion') {
     return { type: 'summon_minion', style: 'magic', power: 0, acc: 1.0, label: 'INVOCAR LACAIO!', cls: 'buff', dmg: 0 };
@@ -3640,15 +3775,15 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
   const over30 = Math.max(0, floor - 30);
   const earlyQuad = Math.min(7, Math.max(0, floor - 3));
   const capped10 = Math.min(20, over10);
-  const lateHpMult = (capped10 > 0 ? Math.pow(1.045, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.18, over30) : 1.0);
-  const lateAtkMult = (capped10 > 0 ? Math.pow(1.048, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.18, over30) : 1.0);
-  const lateDefAdd = (capped10 > 0 ? Math.round(capped10 * 0.95) : 0) + (over30 > 0 ? over30 * 5 : 0);
+  const lateHpMult = (capped10 > 0 ? Math.pow(1.020, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.18, over30) : 1.0);
+  const lateAtkMult = (capped10 > 0 ? Math.pow(1.018, capped10) : 1.0) * (over30 > 0 ? Math.pow(1.18, over30) : 1.0);
+  const lateDefAdd = (capped10 > 0 ? Math.round(capped10 * 0.40) : 0) + (over30 > 0 ? over30 * 5 : 0);
 
   const hpScale = (0.94 + (floor - 1) * 0.33 + earlyQuad * earlyQuad * 0.045) * lateHpMult;
   const atkScale = (0.90 + (floor - 1) * 0.24 + earlyQuad * earlyQuad * 0.028) * lateAtkMult;
-  const xpScale = 0.92 + (floor - 1) * 0.14 + Math.max(0, floor - 10) * 0.03;
-  // Economia calibrada p/ Early/Mid/Late (evita inflacao de dezenas de milhares de Gold em andares medios/altos!)
-  const goldScale = 0.44 + Math.pow(Math.max(0, floor - 1), 0.62) * 0.12;
+  // Recompensas concentradas para andares enxutos e densos de 8 a 13 salas (mesma curva de nivel e ouro sem grind!)
+  const xpScale = (0.92 + (floor - 1) * 0.14 + Math.max(0, floor - 10) * 0.03) * 1.65;
+  const goldScale = (0.44 + Math.pow(Math.max(0, floor - 1), 0.62) * 0.12) * 1.52;
 
   const hpGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.70 : 0.54);
   const atkGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.70 : 0.56);
@@ -3703,6 +3838,11 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
     pattern: base.pattern || ['attack', 'heavy', 'defend'],
     hp: hpVal,
     maxHp: hpVal,
+    basePhase1MaxHp: hpVal,
+    canHeal: Boolean(isBoss && base.canHeal),
+    healsUsed: 0,
+    maxHeals: (isBoss && base.canHeal) ? (floor <= 9 ? 1 : 2) : 0,
+    lastHealTurn: -99,
     atk: atkVal,
     mag: magVal,
     def: defVal,
@@ -3713,7 +3853,7 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
     bossScaleStacks: 0,
     chargeStage: 0,
     summonsUsed: 0,
-    maxSummons: (isBoss && floor <= 2) ? 3 : 99,
+    maxSummons: isBoss ? (floor <= 2 ? 2 : 3) : 99,
     xp: Math.round((isBoss ? 88 : base.xp) * xpScale * rewardGrp * (fMod.xpMult || 1)),
     gold: Math.round((isBoss ? 48 : base.gold) * goldScale * rewardGrp * (fMod.goldMult || 1)),
     souls: isBoss
@@ -3740,6 +3880,7 @@ function startCombat(room, tier) {
   r.isSecretBoss = false;
   r.turnLock = false;
   r.usedItemThisTurn = false;
+  r.combatRound = 1;
   r.shield = eff.startShield;
   r.combatArmorBonus = 0;
   r.guardDmgReduction = 0;
@@ -4088,16 +4229,23 @@ function triggerBossPhase2(e, idx) {
   e.phase = 2;
   e.sprite = e.phase2Sprite || e.sprite;
   e.name = `${e.name.replace(/ \(Forma 2\)$/i, '')} (Forma 2)`;
-  e.maxHp = Math.round(e.maxHp * 1.25);
+  const baseP1 = e.basePhase1MaxHp || e.maxHp;
+  e.maxHp = Math.max(24, Math.round(baseP1 * 0.68));
   e.hp = e.maxHp;
-  e.atk = Math.round(e.atk * 1.24);
-  e.mag = Math.round((e.mag ?? e.atk) * 1.24);
-  e.def += 3;
-  e.mdef = (e.mdef ?? e.def) + 3;
-  e.shield = Math.round(24 + r.floor * 5);
+  e.atk = Math.round(e.atk * 1.20);
+  e.mag = Math.round((e.mag ?? e.atk) * 1.20);
+  e.def += 1;
+  e.mdef = (e.mdef ?? e.def) + 1;
+  e.shield = Math.round(14 + r.floor * 3);
   e.poison = 0; e.burn = 0; e.bleed = 0; e.chill = 0; e.acid = 0; e.stun = 0;
   e.chargeStage = 0;
-  e.pattern = ['multi', 'summon_minion', 'charge_1', 'heavy', 'debuff'];
+  e.maxSummons = (e.maxSummons || 3) + 1;
+  e.healsUsed = 0;
+  e.maxHeals = e.canHeal ? 1 : 0;
+  e.lastHealTurn = e.turnCount;
+  e.pattern = e.canHeal
+    ? ['multi', 'summon_minion', 'heavy', 'debuff', 'attack', 'multi', 'heavy', 'charge_1']
+    : ['multi', 'summon_minion', 'heavy', 'fury', 'debuff', 'multi'];
   e.turnCount = 0;
   e.intent = computeEnemyIntent(e);
   if (r.enemies.filter((x) => x && x.hp > 0).length < 3) {
@@ -4514,7 +4662,7 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
     typeMult: typeMatch.mult,
     critMult,
     statusAtkMult,
-    otherMult,
+    otherMult: otherMult * getCombatOvertimeMult(r),
     randomMult: rollBulbapediaRandom(),
   });
 
@@ -4562,9 +4710,8 @@ function executeSkill(skill, isUltimate = false) {
   const eff = getEffectiveStats(r);
   if (!r || r.mode !== 'combat' || r.turnLock) return;
 
-  const cost = isUltimate ? Math.round(skill.mp * ((r.floorMod && r.floorMod.mpCostMult) || 1)) : getEffectiveMpCost(skill);
-  if (r.mp < cost) {
-    if (isUltimate) setLog(`Mana insuficiente para Ultimate ${skill.name} (precisa ${cost} MP)!`);
+  const cost = isUltimate ? 0 : getEffectiveMpCost(skill);
+  if (!isUltimate && r.mp < cost) {
     return;
   }
   if (isUltimate && (r.ultCharge || 0) < MAX_ULT_CHARGE) return;
@@ -5600,12 +5747,12 @@ function executeSkill(skill, isUltimate = false) {
 
   const seq = combatSeq;
   if (getLivingEnemyIndices().length === 0) {
-    setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 820);
+    setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 520);
     return;
   }
 
-  // Ritmo contemplativo: pausa para apreciar o golpe do Heroi antes das Evocacoes/Monstros agirem
-  const heroPauseMs = (transformed || isUltimate) ? 1180 : 940;
+  // Ritmo mobile legivel e agil: tempo exato do impacto e animacao antes das Evocacoes/Monstros agirem
+  const heroPauseMs = (transformed || isUltimate) ? 840 : 620;
   setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) runSummonsAttackPhase(); }, heroPauseMs);
 }
 
@@ -5685,6 +5832,7 @@ function runSummonsAttackPhase() {
         defStat: smDef,
         stabMult: 1.08,
         typeMult: tm.mult,
+        otherMult: getCombatOvertimeMult(r),
         randomMult: rollBulbapediaRandom(),
       });
       const dealt = dealDamageToEnemy(e, raw);
@@ -5718,7 +5866,7 @@ function runSummonsAttackPhase() {
       ensureValidTarget();
       updateGameUI();
     }, delay);
-    delay += 860;
+    delay += 540;
   });
 
   setTimeout(() => {
@@ -5728,7 +5876,7 @@ function runSummonsAttackPhase() {
     } else {
       enemyTurnPhase();
     }
-  }, delay + 180);
+  }, delay + 110);
 }
 
 // Fase dos Inimigos: DOTs + cada inimigo vivo age em sequencia (com chance de atingir Evocacoes!)
@@ -5777,7 +5925,7 @@ function enemyTurnPhase() {
       showCombatActionBanner('☠️', 'Penalidades', 'Dano Continuo', dotEvents.join(', '), 'status', 1100);
     }
     updateGameUI();
-    setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 760);
+    setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 500);
     return;
   }
 
@@ -5842,14 +5990,15 @@ function enemyTurnPhase() {
     updateGameUI();
     if (!state.run || state.run.mode !== 'combat' || combatSeq !== seq || r.hp <= 0) return;
     if (getLivingEnemyIndices().length === 0) {
-      setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 780);
+      setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 520);
       return;
     }
-    setTimeout(runNextActor, 1020);
+    const actorPause = actors.length >= 3 ? 560 : 650;
+    setTimeout(runNextActor, actorPause);
   };
 
   if (dotEvents.length > 0) {
-    setTimeout(runNextActor, 740);
+    setTimeout(runNextActor, 460);
   } else {
     runNextActor();
   }
@@ -5961,10 +6110,14 @@ function executeSingleEnemyAction(idx) {
 
   if (intent.type === 'regen_blast') {
     e.chargeStage = 0;
-    const bossHeal = Math.max(12, Math.round(e.maxHp * (intent.healPct || 0.15)));
-    e.hp = Math.min(e.maxHp, e.hp + bossHeal);
-    vfx.spawnEffect('heal', ePt.x, ePt.y, ePt.x, ePt.y);
-    addFloaterAt(`+${bossHeal} HP`, '#66e693', ePt.x, ePt.y - 14, true);
+    if (e.canHeal && ((r.combatRound || 1) < 30)) {
+      e.healsUsed = (e.healsUsed || 0) + 1;
+      e.lastHealTurn = e.turnCount;
+      const bossHeal = Math.max(8, Math.round(e.maxHp * (intent.healPct || 0.08)));
+      e.hp = Math.min(e.maxHp, e.hp + bossHeal);
+      vfx.spawnEffect('heal', ePt.x, ePt.y, ePt.x, ePt.y);
+      addFloaterAt(`+${bossHeal} HP`, '#66e693', ePt.x, ePt.y - 14, true);
+    }
   }
 
   if (intent.type === 'defend') {
@@ -5998,6 +6151,7 @@ function executeSingleEnemyAction(idx) {
           stabMult: stabSm,
           typeMult: tm.mult,
           statusAtkMult: getEnemyMoveStatusMult(e, intent.style),
+          otherMult: getCombatOvertimeMult(r),
           randomMult: rollBulbapediaRandom(),
         });
       }
@@ -6126,6 +6280,7 @@ function executeSingleEnemyAction(idx) {
       stabMult: enemyStab,
       typeMult: tmHero.mult,
       statusAtkMult: enemyStatusMult,
+      otherMult: getCombatOvertimeMult(r),
       randomMult: rollBulbapediaRandom(),
     });
     let passiveRed = eff.dmgReduction;
@@ -6257,6 +6412,39 @@ function finishTurnCycle() {
   }
   r.turnMpFlags = { crit: false, combo: false, illus: false };
   if (eff.turnMpRegen > 0) r.mp = Math.min(r.maxMp, r.mp + eff.turnMpRegen);
+  if ((r.combatRound || 1) >= MAX_COMBAT_TURNS && getLivingEnemyIndices().length > 0 && r.hp > 0) {
+    const heroRatio = r.hp / Math.max(1, r.maxHp);
+    const livingEnemies = r.enemies.filter((x) => x && x.hp > 0);
+    const enemyRatio = livingEnemies.reduce((acc, x) => acc + (x.hp / Math.max(1, x.maxHp)), 0) / Math.max(1, livingEnemies.length);
+    r.turnLock = false;
+    r.usedItemThisTurn = false;
+    hideCombatActionBanner();
+    if (heroRatio >= enemyRatio) {
+      r.enemies.forEach((x) => { if (x) x.hp = 0; });
+      vfx.flash('#ffd166', 0.55);
+      vfx.addTrauma(0.9);
+      setLog('COLAPSO DO 40o TURNO! A abobada ruiu sobre os inimigos exaustos!');
+      updateGameUI();
+      winCombat();
+    } else {
+      r.undyingUsed = true;
+      r.martyrUsed = true;
+      r.floorSkeletonReviveUsed = true;
+      r.hp = 0;
+      vfx.flash('#e33b4f', 0.65);
+      vfx.addTrauma(0.95);
+      setLog('COLAPSO DO 40o TURNO! A masmorra desabou apos 40 turnos de batalha!');
+      updateGameUI();
+      handleHeroDeath(false);
+    }
+    return;
+  }
+  r.combatRound = (r.combatRound || 1) + 1;
+  if (r.combatRound === 25) {
+    setLog('Turno 25/40: A pressao da Cripta cresce! Golpes ficam mais letais a cada turno!');
+  } else if (r.combatRound === 35) {
+    setLog('ALERTA (Turno 35/40): Colapso iminente da Cripta! Resolva o combate ate o 40o turno!');
+  }
   r.turnLock = false;
   r.usedItemThisTurn = false;
   hideCombatActionBanner();
@@ -6360,8 +6548,8 @@ function winCombat() {
   const baseTierSouls = wasAmbush
     ? 0
     : (wasBoss
-      ? Math.max(2, Math.round(floorCap * (wasSecretBoss ? 0.55 : 0.42)))
-      : ((wasElite || wasRare) ? Math.max(1, Math.round(floorCap * 0.25)) : Math.max(1, Math.round(floorCap * 0.10))));
+      ? Math.max(2, Math.round(floorCap * (wasSecretBoss ? 0.58 : 0.45)))
+      : ((wasElite || wasRare) ? Math.max(1, Math.round(floorCap * 0.28)) : Math.max(1, Math.round(floorCap * 0.16))));
   const souls = wasAmbush
     ? 0
     : grantRunSouls(Math.round(baseTierSouls * (1 + r.bonus.goldPct * 0.5) * (fMod.goldMult || 1)));
@@ -6391,12 +6579,12 @@ function winCombat() {
   sfx.treasure();
 
   if (wasBoss) {
-    r.mode = 'event';
     r.maze.bossDefeated = true;
-    r.entitySprite = 'portal';
     r.isBoss = false;
     r.hp = Math.min(r.maxHp, r.hp + Math.round(r.maxHp * 0.22));
     r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.20));
+    // Inicializa imediatamente o painel do Portal para nunca vazar a Fogueira Especial por tras do modal!
+    openPortalEvent();
     let clearMsg = '';
     let metaDirty = false;
     const prevHighest = state.meta.highestClearedFloor || 0;
@@ -6438,21 +6626,22 @@ function winCombat() {
         : generateEquipment(r.floor + 1, 3, null, r.cls.id);
       const dropLbl = isCosDrop ? 'CHEFE SECRETO (COSMICO)' : 'CHEFE SECRETO (LENDARIO)';
       r.pendingReward = { kind: 'secret_boss_loot', leg, crys, addedCrys };
+      const secSummary = `+${gold} Ouro | +${xp} XP | +${souls} Almas`;
       setLog(`★ CHEFE SECRETO DERROTADO! +${gold} Ouro, +${souls} Almas, +${xp} XP${addedCrys ? ` + ${crys.name}` : ''}${isCosDrop ? ' + RELIQUIA COSMICA!' : ''}!${clearMsg}`);
       gainXp(xp, () => {
         r.pendingReward = null;
         offerEquipmentDrop(leg, dropLbl, () => {
-          if (addedCrys) showItemReceivedModal(crys, 'CHEFE SECRETO', () => openPortalEvent());
-          else lootOrSwapItem(crys, 'CHEFE SECRETO', () => openPortalEvent());
-        });
+          if (!addedCrys && crys) openBackpackFullSwapModal(crys, 'Pedra do Chefe Secreto', () => openPortalEvent());
+          else openPortalEvent();
+        }, { rewardSummary: secSummary, extraItem: crys, extraAdded: addedCrys });
       });
       return;
     }
-    r.pendingReward = { kind: 'boss_chest', souls };
+    r.pendingReward = { kind: 'boss_chest', souls, gold, xp };
     setLog(`CHEFE DERROTADO! +${gold} Ouro, +${souls} Almas e +${xp} XP!${clearMsg}`);
     gainXp(xp, () => {
       r.pendingReward = null;
-      openBossChestModal(souls);
+      openBossChestModal(souls, `+${gold} Ouro | +${xp} XP | +${souls} Almas`);
     });
     return;
   }
@@ -6486,9 +6675,9 @@ function winCombat() {
     else if (Math.random() < 0.22 + dropBonus) extraItem = rollRandomConsumable(r.floor, true);
   } else {
     const lootRoll = Math.random();
-    if (lootRoll < 0.14 + dropBonus * 0.5) droppedEquip = generateEquipment(r.floor, 0, null, r.cls.id);
-    else if (lootRoll < 0.14 + dropBonus * 0.5 + (0.02 + dropBonus * 0.1) * stoneMult) extraItem = rollRandomCrystal();
-    else if (lootRoll < 0.28 + dropBonus) extraItem = rollRandomConsumable(r.floor, false);
+    if (lootRoll < 0.22 + dropBonus * 0.5) droppedEquip = generateEquipment(r.floor, 0, null, r.cls.id);
+    else if (lootRoll < 0.22 + dropBonus * 0.5 + (0.035 + dropBonus * 0.1) * stoneMult) extraItem = rollRandomCrystal();
+    else if (lootRoll < 0.45 + dropBonus) extraItem = rollRandomConsumable(r.floor, false);
   }
 
   let pendingSwapItem = null;
@@ -6503,29 +6692,45 @@ function winCombat() {
   }
 
   const srcLbl = wasDistortion ? 'Sala Distorcida' : (wasRare ? 'Encontro Raro' : (wasElite ? 'Elite' : 'Combate'));
+  const rewardSummary = `+${gold} Ouro | +${xp} XP | +${souls} Almas`;
   setLog(`${wasDistortion ? '◈ Fenda Estabilizada! ' : (wasRare ? '★ Encontro Raro vencido! ' : 'Vitoria! ')}+${gold} Ouro, +${souls} Almas e +${xp} XP.${extraNote}`);
   gainXp(xp, () => {
-    const showExtra = () => {
-      if (addedExtraItem) showItemReceivedModal(addedExtraItem, srcLbl);
-      else if (pendingSwapItem) lootOrSwapItem(pendingSwapItem, srcLbl);
-    };
-    if (droppedEquip) offerEquipmentDrop(droppedEquip, srcLbl, showExtra);
-    else showExtra();
+    if (droppedEquip) {
+      offerEquipmentDrop(
+        droppedEquip,
+        srcLbl,
+        () => {
+          if (pendingSwapItem) openBackpackFullSwapModal(pendingSwapItem, `Encontrou ${pendingSwapItem.name} (${srcLbl})`);
+        },
+        {
+          rewardSummary,
+          extraItem: addedExtraItem || pendingSwapItem || null,
+          extraAdded: Boolean(addedExtraItem),
+        }
+      );
+      return;
+    }
+    if (addedExtraItem) {
+      if (addedExtraItem.itemKind === 'crystal') showItemReceivedModal(addedExtraItem, srcLbl);
+      else showItemToast(addedExtraItem, srcLbl);
+    } else if (pendingSwapItem) {
+      openBackpackFullSwapModal(pendingSwapItem, `Encontrou ${pendingSwapItem.name} (${srcLbl})`);
+    }
   });
 }
 
-function openBossChestModal(bossSouls) {
+function openBossChestModal(bossSouls, rewardSummary = '') {
   const r = state.run;
   const runLeft = Math.max(0, MAX_RUN_SOULS - (r.soulsEarned || 0));
   const bonusSouls = Math.min(runLeft, Math.max(1, Math.round(Math.max(2, bossSouls) * 0.5)));
-  const bonusTxt = bonusSouls > 0 ? ` + +${bonusSouls} Almas` : '';
-  openModal(
-    `Recompensa do Chefe (Andar ${r.floor})`,
-    `<div class="choice-card"><strong>Bau do Chefe</strong><p>1 Equipamento Incomum ou Raro.</p></div>
-     <div class="choice-card" style="border-color:#ffae2b"><strong>Mega Bau (Ad)</strong><p>1 Equipamento Raro/Lendario${bonusTxt}.</p></div>`,
-    [
+  const bonusTxt = bonusSouls > 0 ? ` e +${bonusSouls} Almas` : '';
+  const norm = generateEquipment(r.floor, 1, null, r.cls.id);
+  offerEquipmentDrop(norm, `Bau do Chefe (Andar ${r.floor})`, () => openPortalEvent(), {
+    modalTitle: `Recompensa do Chefe (Andar ${r.floor})`,
+    rewardSummary: rewardSummary || `Bau do Chefe (ou aprimore via Mega Bau)`,
+    topActions: [
       {
-        label: 'Mega Bau (Ad)',
+        label: `★ Aprimorar p/ Mega Bau (Ad: Raro/Lendario${bonusTxt})`,
         cls: 'btn-gold',
         onClick: async () => {
           closeModal();
@@ -6535,36 +6740,29 @@ function openBossChestModal(bossSouls) {
             const minRar = Math.random() < 0.6 ? 3 : 2;
             const leg = generateEquipment(r.floor, minRar, null, r.cls.id);
             sfx.levelUp();
-            offerEquipmentDrop(leg, 'MEGA BAU DO CHEFE', () => openPortalEvent());
+            offerEquipmentDrop(leg, 'MEGA BAU DO CHEFE', () => openPortalEvent(), {
+              rewardSummary: bonusSouls > 0 ? `Mega Bau Desbloqueado! +${bonusSouls} Almas extras` : 'Mega Bau Desbloqueado!',
+            });
           } else {
-            const norm = generateEquipment(r.floor, 1, null, r.cls.id);
-            offerEquipmentDrop(norm, 'Bau do Chefe', () => openPortalEvent());
+            offerEquipmentDrop(norm, `Bau do Chefe (Andar ${r.floor})`, () => openPortalEvent());
           }
         },
       },
-      {
-        label: 'Bau Normal',
-        cls: 'btn-primary',
-        onClick: () => {
-          closeModal();
-          const norm = generateEquipment(r.floor, 1, null, r.cls.id);
-          offerEquipmentDrop(norm, 'Bau do Chefe', () => openPortalEvent());
-        },
-      },
-    ]
-  );
+    ],
+  });
 }
 
 // ==========================================
 // SALAS ESPECIAIS
 // ==========================================
-function setEventUI(sprite, title, desc, choices) {
+function setEventUI(sprite, title, desc, choices, logOverride = null) {
   const r = state.run;
   r.mode = 'event';
   r.entitySprite = sprite;
   r.isBoss = false;
   $('event-title').textContent = title;
   $('event-desc').textContent = desc;
+  setLog(logOverride || `${title}: ${desc}`);
   const box = $('event-choices');
   box.classList.remove('merchant-layout');
   box.innerHTML = '';
@@ -6811,21 +7009,36 @@ function triggerMerchantEvent(room) {
       return;
     }
     const price = Math.round((it.price || 34) * 1.18 * shopFloorMult);
+    const fitsDirectly = canFitInBackpack(r, it);
     shelfSlots.push({
       sold: false,
       name: it.name,
-      sub: it.desc,
+      sub: fitsDirectly ? it.desc : `(Mochila 10/10: trocar) ${it.desc}`,
       icon: it.icon,
       price,
       borderColor: 'var(--border)',
       nameColor: '#fff8e6',
       typeHtml: it.attackType ? renderTypeBadge(it.attackType) : '',
-      disabled: r.gold < price || !canFitInBackpack(r, it),
+      disabled: r.gold < price,
       onBuy: () => {
-        r.gold -= price;
-        r.merchantConsumables[idx] = null;
-        addToBackpack(r, it);
-        showItemReceivedModal(it, 'Compra no Mercador', () => triggerMerchantEvent(room));
+        if (canFitInBackpack(r, it)) {
+          r.gold -= price;
+          r.merchantConsumables[idx] = null;
+          addToBackpack(r, it);
+          showItemToast(it, 'Compra no Mercador');
+          triggerMerchantEvent(room);
+        } else {
+          openBackpackFullSwapModal(it, `Comprar ${it.name} (${price}g) com mochila 10/10`, () => triggerMerchantEvent(room), {
+            cancelLabel: 'Cancelar Compra',
+            cancelLog: `Compra de ${it.name} cancelada (mochila 10/10).`,
+            onSwapConfirmed: () => {
+              if (r.gold < price) return false;
+              r.gold -= price;
+              r.merchantConsumables[idx] = null;
+              return true;
+            },
+          });
+        }
       },
     });
   });
@@ -6836,19 +7049,33 @@ function triggerMerchantEvent(room) {
       shelfSlots.push({
         sold: false,
         name: 'Pedra Encant.',
-        sub: 'Encantamento raro',
+        sub: fullBag ? '(Mochila 10/10: trocar) Encantamento' : 'Encantamento raro',
         icon: 'crystal_arcane',
         price: crysPrice,
         borderColor: '#c77dff',
         nameColor: '#e0b8ff',
         typeHtml: '',
-        disabled: r.gold < crysPrice || fullBag,
+        disabled: r.gold < crysPrice,
         onBuy: () => {
-          r.gold -= crysPrice;
-          r.merchantHasCrystal = false;
           const boughtCrys = rollRandomCrystal();
-          addToBackpack(r, boughtCrys);
-          showItemReceivedModal(boughtCrys, 'Compra no Mercador', () => triggerMerchantEvent(room));
+          if (!fullBag) {
+            r.gold -= crysPrice;
+            r.merchantHasCrystal = false;
+            addToBackpack(r, boughtCrys);
+            showItemToast(boughtCrys, 'Compra no Mercador');
+            triggerMerchantEvent(room);
+          } else {
+            openBackpackFullSwapModal(boughtCrys, `Comprar ${boughtCrys.name} (${crysPrice}g) com mochila 10/10`, () => triggerMerchantEvent(room), {
+              cancelLabel: 'Cancelar Compra',
+              cancelLog: 'Compra da Pedra de Encantamento cancelada.',
+              onSwapConfirmed: () => {
+                if (r.gold < crysPrice) return false;
+                r.gold -= crysPrice;
+                r.merchantHasCrystal = false;
+                return true;
+              },
+            });
+          }
         },
       });
     } else {
@@ -6890,6 +7117,7 @@ function triggerMerchantEvent(room) {
   r.isBoss = false;
   $('event-title').textContent = 'Mercador Errante';
   $('event-desc').textContent = `Ouro: ${r.gold}g | Estoque: ${remCount}/6 | Mochila: ${r.backpack.length}/${MAX_BACKPACK}`;
+  setLog(`Mercador Errante: compre itens ou venda equipamentos (Ouro: ${r.gold}g | Mochila: ${r.backpack.length}/${MAX_BACKPACK}).`);
 
   const box = $('event-choices');
   box.classList.add('merchant-layout');
@@ -7040,9 +7268,9 @@ function triggerTrapEvent(room) {
 
 function triggerTreasureEvent(room) {
   const r = state.run;
-  const gold = Math.round((12 + r.floor * 3.5) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
-  const rawSouls = Math.max(1, Math.round(getFloorSoulCap(r.floor) * 0.14 * (1 + r.bonus.goldPct * 0.5)));
-  setEventUI('chest', 'Bau do Tesouro', 'Um bau ornamentado repousa na camara.', [
+  const gold = Math.round((17 + r.floor * 5.0) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
+  const rawSouls = Math.max(1, Math.round(getFloorSoulCap(r.floor) * 0.18 * (1 + r.bonus.goldPct * 0.5)));
+  setEventUI('chest_closed', 'Bau do Tesouro', 'Um bau trancado repousa na camara.', [
     {
       label: 'Abrir Bau', cls: 'btn-gold',
       onClick: () => {
@@ -7053,26 +7281,36 @@ function triggerTreasureEvent(room) {
         let extra = '';
         let pendingExtra = null;
         let addedExtra = null;
-        const stoneChance = (r.flags.has('peasant_chest_stone') ? 0.36 : 0.12) * (r.flags.has('peasant_stone_find') ? 2 : 1);
+        const stoneChance = (r.flags.has('peasant_chest_stone') ? 0.36 : 0.14) * (r.flags.has('peasant_stone_find') ? 2 : 1);
         if (Math.random() < stoneChance) {
           const c = rollRandomCrystal();
           if (addToBackpack(r, c)) { extra = ` + RARO: ${c.name}!`; addedExtra = c; }
           else pendingExtra = c;
-        } else if (Math.random() < 0.30) {
+        } else if (Math.random() < 0.32) {
           const cons = rollRandomConsumable(r.floor, true);
           if (addToBackpack(r, cons)) { extra = ` + ${cons.name}!`; addedExtra = cons; }
           else pendingExtra = cons;
         }
         const minRar = (Math.random() < 0.45 ? 1 : 0) + (r.flags.has('peasant_chest_luck') ? 1 : 0);
         const drop = generateEquipment(r.floor, Math.min(3, minRar), null, r.cls.id);
-        finishEvent(room, `Saque: +${gold} Ouro, +${souls} Almas${extra}`);
-        offerEquipmentDrop(drop, 'Bau do Tesouro', () => {
-          if (addedExtra) showItemReceivedModal(addedExtra, 'Bau do Tesouro');
-          else if (pendingExtra) lootOrSwapItem(pendingExtra, 'Bau do Tesouro');
-        });
+        finishEvent(room, `Bau aberto! Saque: +${gold} Ouro, +${souls} Almas${extra}`);
+        r.entitySprite = 'chest';
+        updateGameUI();
+        offerEquipmentDrop(
+          drop,
+          'Bau do Tesouro',
+          () => {
+            if (pendingExtra) openBackpackFullSwapModal(pendingExtra, `Encontrou ${pendingExtra.name} (Bau do Tesouro)`);
+          },
+          {
+            rewardSummary: `Bau Aberto! +${gold} Ouro | +${souls} Almas`,
+            extraItem: addedExtra || pendingExtra || null,
+            extraAdded: Boolean(addedExtra),
+          }
+        );
       },
     },
-  ]);
+  ], 'Bau do Tesouro encontrado! Toque em Abrir Bau para destrancar.');
 }
 
 function triggerRiddleEvent(room) {
@@ -7806,7 +8044,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
     typeMult: typeMatch.mult,
     critMult,
     statusAtkMult,
-    otherMult,
+    otherMult: otherMult * getCombatOvertimeMult(r),
     randomMult: 0.925,
   });
   if (skill.type === 'priest_dome') {
@@ -7888,6 +8126,10 @@ function updateGameUI() {
 
   $('panel-explore').classList.toggle('hidden', r.mode !== 'explore');
   $('panel-combat').classList.toggle('hidden', !isCombat);
+  $('panel-combat').classList.toggle('turn-locked', Boolean(isCombat && r.turnLock));
+  if ($('combat-turn-lock-banner')) {
+    $('combat-turn-lock-banner').classList.toggle('hidden', !(isCombat && r.turnLock));
+  }
   $('panel-event').classList.toggle('hidden', r.mode !== 'event');
 
   const currRoom = r.maze.rooms.get(r.maze.currentKey);
@@ -7927,7 +8169,7 @@ function updateGameUI() {
       const needsRest = r.hp < r.maxHp || r.mp < r.maxMp;
       const riskPct = Math.round(getLongRestAmbushChance(r.floor, r.floorLongRests || 0) * 100);
       lrBtn.disabled = !canRest || !needsRest;
-      lrBtn.textContent = needsRest ? `Descanso (${riskPct}%)` : 'HP/MP Cheios';
+      lrBtn.textContent = needsRest ? `Descanso (100% HP | Risco ${riskPct}%)` : 'HP e MP Cheios';
     }
   } else if (isCombat && r.enemies.length > 0) {
     ensureValidTarget();
@@ -8022,6 +8264,10 @@ function updateGameUI() {
     $('pkmn-h-types').innerHTML = eff.playerTypes.map((t) => renderTypeBadge(t)).join('');
     $('pkmn-h-lvl').textContent = `Nv.${r.level}`;
     setPkmnBar($('pkmn-h-hpbar'), (r.hp / r.maxHp) * 100);
+    if ($('pkmn-h-mpbar')) {
+      const mpPct = r.maxMp > 0 ? Math.max(0, Math.min(100, (r.mp / r.maxMp) * 100)) : 0;
+      $('pkmn-h-mpbar').style.width = `${mpPct}%`;
+    }
     $('pkmn-h-hptxt').textContent = `${r.hp}/${r.maxHp}`;
     $('pkmn-h-mptxt').textContent = `MP ${r.mp}/${r.maxMp}`;
 
@@ -8030,7 +8276,7 @@ function updateGameUI() {
     if (r.ultimate) {
       const ch = r.ultCharge || 0;
       if (ch >= MAX_ULT_CHARGE) {
-        hStatus.push(renderStatusBadge('ultReady', '★ ULT PRONTA', `Toque no Heroi na arena para disparar ${r.ultimate.name} (${Math.round(r.ultimate.mp * ((r.floorMod && r.floorMod.mpCostMult) || 1))} MP)!`));
+        hStatus.push(renderStatusBadge('ultReady', '★ ULT PRONTA', `Toque no Heroi na arena para disparar ${r.ultimate.name} (Sem custo de MP)!`));
       } else {
         hStatus.push(renderStatusBadge('ultProg', `ULT ${ch}/${MAX_ULT_CHARGE}`, `Carrega ${ch}/${MAX_ULT_CHARGE} turnos (persiste entre combates).`));
       }
@@ -8195,16 +8441,15 @@ function updateGameUI() {
 
       const ultBtn = $('btn-ultimate');
       if (r.ultimate) {
-        const ultCost = Math.round(r.ultimate.mp * ((r.floorMod && r.floorMod.mpCostMult) || 1));
         const ch = r.ultCharge || 0;
         const ultReady = ch >= MAX_ULT_CHARGE;
         const estUlt = estimateSkillDamage(r.ultimate, true);
         const ultDmgTxt = estUlt ? ` | Dano ${estUlt.label}` : '';
         ultBtn.classList.remove('hidden');
-        ultBtn.disabled = r.turnLock || !ultReady || r.mp < ultCost;
+        ultBtn.disabled = r.turnLock || !ultReady;
         ultBtn.textContent = ultReady
-          ? `★ ULT (Toque no Heroi): ${r.ultimate.name} (${ultCost} MP${ultDmgTxt})`
-          : `ULT: ${r.ultimate.name} (Carga ${ch}/${MAX_ULT_CHARGE} turnos | ${ultCost} MP)`;
+          ? `★ ULT (Toque no Heroi): ${r.ultimate.name} (Sem MP${ultDmgTxt})`
+          : `ULT: ${r.ultimate.name} (Carga ${ch}/${MAX_ULT_CHARGE} turnos | Sem MP)`;
       } else {
         ultBtn.classList.add('hidden');
       }
@@ -9104,6 +9349,23 @@ minimapEl.addEventListener('click', (ev) => {
   // Teleporte direto para qualquer sala ja visitada e resolvida (sem farm de MP)
   if (target.visited && target.cleared) {
     enterRoom(target, { isTeleport: true });
+    return;
+  }
+  // Atalho mobile sem backtracking: tocar numa sala descoberta na fronteira de qualquer sala resolvida entra nela em 1 toque!
+  if (target.discovered && !target.visited) {
+    const dirMap = [
+      { k: 'N', dx: 0, dy: -1 },
+      { k: 'S', dx: 0, dy: 1 },
+      { k: 'E', dx: 1, dy: 0 },
+      { k: 'W', dx: -1, dy: 0 },
+    ];
+    const clearedNeighbor = dirMap
+      .map((d) => (target.exits[d.k] ? r.maze.rooms.get(`${target.x + d.dx},${target.y + d.dy}`) : null))
+      .find((nb) => nb && nb.visited && nb.cleared);
+    if (clearedNeighbor) {
+      r.maze.currentKey = clearedNeighbor.key;
+      enterRoom(target);
+    }
   }
 });
 
