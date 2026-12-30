@@ -11,7 +11,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=126';
+} from './sprites.js?v=127';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -47,14 +47,14 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=126';
+} from './data.js?v=127';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=126';
+} from './dungeon.js?v=127';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -249,6 +249,7 @@ function resumeSavedRun() {
     usedBlockBossSprites: parsed.usedBlockBossSprites || {},
     firstCombatDone: parsed.firstCombatDone ?? ((parsed.level || 0) > 0 || (parsed.floor || 1) > 1),
     respecCount: parsed.respecCount || 0,
+    guaranteedRespecSpawned: Boolean(parsed.guaranteedRespecSpawned),
     runExtraSprites: Array.isArray(parsed.runExtraSprites) ? parsed.runExtraSprites : [],
     pendingReward: parsed.pendingReward || null,
     floorMod: parsed.floorMod || FLOOR_MODIFIERS[0],
@@ -1399,6 +1400,7 @@ function startRun(bonusAdItem = null) {
     usedBlockBossSprites: {},
     firstCombatDone: false,
     respecCount: 0,
+    guaranteedRespecSpawned: false,
     runExtraSprites,
     rareSpawnsThisRun: 0,
     rareDefeatedCount: 0,
@@ -1519,8 +1521,8 @@ function loadFloor(floorNum) {
   r.floorRevealMap = false;
   r.skeletonReviveUsed = false;
   r.adReviveUsedThisFloor = false;
-  // Chance rarissima (~3.5% a partir do Andar 5) de o Mercador oferecer 1 Equipamento Cosmico a preco altissimo!
-  const rareCosmicShop = floorNum >= 5 && Math.random() < 0.035;
+  // Chance ultra rara (<1%: 0,6% a partir do Andar 10) de o Mercador oferecer 1 Equipamento Cosmico carissimo!
+  const rareCosmicShop = floorNum >= 10 && Math.random() < 0.006;
   r.merchantStock = [
     rareCosmicShop ? generateCosmicEquipment(floorNum) : generateEquipment(floorNum, floorNum >= 3 ? 1 : 0, null, r.cls.id),
     generateEquipment(floorNum, floorNum >= 2 ? 1 : 0, null, r.cls.id),
@@ -1539,7 +1541,17 @@ function loadFloor(floorNum) {
     makeConsumable(scrollPick),
     ...(r.merchantHasCrystal ? [] : [makeConsumable(healPick === 'potion_hp' ? 'potion_mp' : 'potion_hp')]),
   ];
-  r.maze = generateFloorMaze(floorNum, Boolean(r.floorMod && r.floorMod.extraTreasure), Boolean(r.infiniteMode), r.level || 0);
+  // Sala do Resetador: muito rara! 1 aparicao garantida apenas quando o jogador ja estiver no Nivel 20+, e so 10% nos andares seguintes!
+  let spawnRespecThisFloor = false;
+  if ((r.level || 0) >= 20) {
+    if (!r.guaranteedRespecSpawned) {
+      spawnRespecThisFloor = true;
+      r.guaranteedRespecSpawned = true;
+    } else {
+      spawnRespecThisFloor = Math.random() < 0.10;
+    }
+  }
+  r.maze = generateFloorMaze(floorNum, Boolean(r.floorMod && r.floorMod.extraTreasure), Boolean(r.infiniteMode), spawnRespecThisFloor);
   if (r.flags && r.flags.has('peasant_map_vision')) {
     r.maze.rooms.forEach((rm) => { rm.discovered = true; });
   }
@@ -2170,11 +2182,15 @@ function getFloorRefineMult() {
 
 function getUpgradeCost(item) {
   if (isCosmicEquip(item)) {
-    const cosmicSteps = [190, 340, 560, 890, 1360];
+    // Custo late game pesado p/ drenar Gold acumulado: comeca em 890g e escala ate 5400g no +5!
+    const cosmicSteps = [890, 1480, 2350, 3600, 5400];
     const stepBase = cosmicSteps[Math.min(cosmicSteps.length - 1, item.upgradeLvl || 0)];
     return Math.round(stepBase * getFloorRefineMult());
   }
-  const base = (30 + (item.rarity || 0) * 18) * ((item.upgradeLvl || 0) + 1);
+  const curFloor = (state.run && state.run.floor) || 1;
+  const itemFloor = Math.max(item.dropFloor || 1, curFloor);
+  const floorUpgMult = 1 + (itemFloor - 1) * 0.13 + Math.max(0, itemFloor - 10) * 0.09;
+  const base = (30 + (item.rarity || 0) * 20) * ((item.upgradeLvl || 0) + 1) * floorUpgMult;
   return Math.round(base * getFloorRefineMult());
 }
 
@@ -2404,7 +2420,7 @@ function openMerchantSellModal(afterClose = null) {
   const rows = r.backpack.length === 0
     ? '<p>Sua mochila esta vazia. Nao ha itens para vender.</p>'
     : `<div class="backpack-grid">${r.backpack.map((it, idx) => {
-        const val = (it.sell || 10) + (it.spentGold || 0);
+        const val = (it.sell || 10) + Math.round((it.spentGold || 0) * 0.20);
         const icon = it.itemKind === 'equip' ? getEquipIconKey(it) : it.icon;
         const rarColor = it.itemKind === 'equip' ? (EQUIP_RARITIES[it.rarity || 0] || EQUIP_RARITIES[0]).color : '#f7f2e4';
         const cosmicCls = it.itemKind === 'equip' && isCosmicEquip(it) ? ' cosmic-aura-card' : '';
@@ -2435,7 +2451,7 @@ function openMerchantSellModal(afterClose = null) {
       const idx = Number(btn.dataset.idx);
       const it = r.backpack[idx];
       if (!it) return;
-      const val = (it.sell || 10) + (it.spentGold || 0);
+      const val = (it.sell || 10) + Math.round((it.spentGold || 0) * 0.20);
       r.gold += val;
       removeOneFromBackpack(r, idx);
       sfx.treasure();
@@ -2937,9 +2953,9 @@ function makeEnemyInstance(base, floor, tier, groupCount) {
 
   const hpScale = (1.00 + (floor - 1) * 0.34 + earlyQuad * earlyQuad * 0.05) * lateHpMult;
   const atkScale = (0.96 + (floor - 1) * 0.25 + earlyQuad * earlyQuad * 0.03) * lateAtkMult;
-  const xpScale = 1.00 + (floor - 1) * 0.32 + Math.max(0, floor - 4) * 0.14;
-  // Economia de ouro mais apertada (~-28%)
-  const goldScale = (1.00 + (floor - 1) * 0.22 + Math.max(0, floor - 4) * 0.08) * 0.78;
+  const xpScale = 0.78 + (floor - 1) * 0.16 + Math.max(0, floor - 8) * 0.05;
+  // Economia calibrada p/ Early/Mid/Late (evita inflacao de dezenas de milhares de Gold em andares medios/altos!)
+  const goldScale = 0.44 + Math.pow(Math.max(0, floor - 1), 0.62) * 0.12;
 
   const hpGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.70 : 0.54);
   const atkGrp = groupCount === 1 ? 1.0 : (groupCount === 2 ? 0.70 : 0.56);
@@ -5097,8 +5113,8 @@ function winCombat() {
     if (wasSecretBoss) {
       const crys = rollRandomCrystal();
       const addedCrys = addToBackpack(r, crys);
-      // Monstro Especial (Chefe Secreto): alta chance (45%) de derrubar Equipamento Cosmico exclusivo!
-      const isCosDrop = Math.random() < 0.45;
+      // Chefe Especial/Secreto: 10% de chance rara de derrubar Equipamento Cosmico exclusivo!
+      const isCosDrop = Math.random() < 0.10;
       const leg = isCosDrop
         ? generateCosmicEquipment(r.floor + 1)
         : generateEquipment(r.floor + 1, 3, null, r.cls.id);
@@ -5143,18 +5159,11 @@ function winCombat() {
     if (wasDistortion) r.distortionsCleared = (r.distortionsCleared || 0) + 1;
     r.rareDefeatedCount = (r.rareDefeatedCount || 0) + 1;
     extraItem = rollRandomCrystal();
-    // Monstros Especiais (Encontros Raros e Salas Distorcidas): fonte principal de Equipamentos Cosmicos!
-    const cosmicChance = wasDistortion ? 0.22 : 0.25;
-    if (Math.random() < cosmicChance) {
-      droppedEquip = generateCosmicEquipment(r.floor);
-    } else if (Math.random() < (wasDistortion ? 0.72 : 0.65)) {
+    if (Math.random() < (wasDistortion ? 0.72 : 0.65)) {
       droppedEquip = generateEquipment(r.floor, 2, null, r.cls.id);
     }
   } else if (wasElite) {
-    const eliteCosmicChance = r.floor >= 16 ? 0.08 : (r.floor >= 7 ? 0.05 : 0);
-    droppedEquip = Math.random() < eliteCosmicChance
-      ? generateCosmicEquipment(r.floor)
-      : generateEquipment(r.floor, 1, null, r.cls.id);
+    droppedEquip = generateEquipment(r.floor, 1, null, r.cls.id);
     if (Math.random() < (0.15 + dropBonus * 0.5) * stoneMult) extraItem = rollRandomCrystal();
     else if (Math.random() < 0.22 + dropBonus) extraItem = rollRandomConsumable(r.floor, true);
   } else {
@@ -5279,7 +5288,7 @@ function removePassiveBonusFromRun(r, pb) {
   }
 }
 
-function resetRunSkillsAndTree(r, onComplete = null) {
+function resetRunSkillsOnly(r, onComplete = null) {
   if (!r || r.level < 1) return;
   const hpRatio = r.hp / Math.max(1, r.maxHp);
   const mpRatio = r.mp / Math.max(1, r.maxMp);
@@ -5295,59 +5304,89 @@ function resetRunSkillsAndTree(r, onComplete = null) {
       }
     });
     r.peasantCrafts = { cook: 0, smith: 0, locksmith: 0, petdad: 0, teacher: 0 };
-  } else {
-    Object.entries(r.branchChoices || {}).forEach(([lvlStr, pick]) => {
-      const br = r.cls.branches && r.cls.branches[pick];
-      const nd = br && br.nodes && br.nodes[Number(lvlStr)];
-      if (!nd) return;
-      if (nd.passiveBonus) removePassiveBonusFromRun(r, nd.passiveBonus);
-      if (nd.flag) r.flags.delete(nd.flag);
-    });
-    if (r.prestigeId && r.cls.prestiges && r.cls.prestiges[r.prestigeId]) {
-      const prest = r.cls.prestiges[r.prestigeId];
-      if (prest.passiveBonus) removePassiveBonusFromRun(r, prest.passiveBonus);
-      if (prest.flag) r.flags.delete(prest.flag);
-      [11, 13, 15, 17, 19].forEach((lv) => {
-        if (r.level >= lv && prest.nodes && prest.nodes[lv]) {
-          const pNode = prest.nodes[lv];
-          if (pNode.passiveBonus) removePassiveBonusFromRun(r, pNode.passiveBonus);
-          if (pNode.flag) r.flags.delete(pNode.flag);
-        }
-      });
-    }
-    r.branchChoices = {};
-    r.prestigeId = null;
-    r.heroSprite = r.cls.sprite;
+    r.skills = r.cls.baseDefenseSkill
+      ? [{ ...r.cls.baseSkill }, { ...r.cls.baseDefenseSkill }]
+      : [{ ...r.cls.baseSkill }];
+    r.pendingSkills = [];
+    r.unlockedNodes = [];
+    syncHeroCaps(r);
+    r.hp = Math.max(1, Math.min(r.maxHp, Math.round(r.maxHp * hpRatio)));
+    r.mp = Math.max(0, Math.min(r.maxMp, Math.round(r.maxMp * mpRatio)));
+
+    r.levelQueue = [];
+    const capLv = Math.min(20, r.level);
+    for (let lv = 1; lv <= capLv; lv++) r.levelQueue.push(lv);
+    r.postLevelCallback = () => {
+      saveActiveRun();
+      if (onComplete) onComplete();
+    };
+    processNextLevelUp();
+    return;
   }
 
-  r.skills = r.cls.baseDefenseSkill
+  // Classes normais: mantem a Classe de Prestigio escolhida (e sua Ultimate/passivas de prestigio) INTACTA!
+  // Reseta apenas as habilidades e escolhas dos ramos (Nv.1, 3, 5, 7, 9) + reoferece as skills ativas do Prestigio atual!
+  Object.entries(r.branchChoices || {}).forEach(([lvlStr, pick]) => {
+    const br = r.cls.branches && r.cls.branches[pick];
+    const nd = br && br.nodes && br.nodes[Number(lvlStr)];
+    if (!nd) return;
+    if (nd.passiveBonus) removePassiveBonusFromRun(r, nd.passiveBonus);
+    if (nd.flag) r.flags.delete(nd.flag);
+  });
+  r.branchChoices = {};
+  r.unlockedNodes = (r.unlockedNodes || []).filter((n) => ![1, 3, 5, 7, 9].includes(n.lvl));
+
+  const prest = (r.prestigeId && r.cls.prestiges) ? r.cls.prestiges[r.prestigeId] : null;
+  const starterSkills = r.cls.baseDefenseSkill
     ? [{ ...r.cls.baseSkill }, { ...r.cls.baseDefenseSkill }]
     : [{ ...r.cls.baseSkill }];
+  if (prest) {
+    starterSkills.forEach((sk) => applyPrestigeModsToSkill(sk, prest));
+  }
+  r.skills = starterSkills;
   r.pendingSkills = [];
-  r.ultimate = null;
-  r.unlockedNodes = [];
+
   syncHeroCaps(r);
   r.hp = Math.max(1, Math.min(r.maxHp, Math.round(r.maxHp * hpRatio)));
   r.mp = Math.max(0, Math.min(r.maxMp, Math.round(r.maxMp * mpRatio)));
 
-  r.levelQueue = [];
-  if (r.cls.isPeasant) {
-    const capLv = Math.min(20, r.level);
-    for (let lv = 1; lv <= capLv; lv++) r.levelQueue.push(lv);
-  } else {
-    [1, 3, 5, 7, 9, 10, 11, 13, 15, 17, 19, 20].forEach((lv) => {
-      if (r.level >= lv) r.levelQueue.push(lv);
+  const prestActiveSkills = [];
+  if (prest && prest.nodes) {
+    [11, 13, 15, 17, 19].forEach((lv) => {
+      if (r.level >= lv && prest.nodes[lv] && prest.nodes[lv].skill) {
+        const pSk = { ...prest.nodes[lv].skill };
+        applyPrestigeModsToSkill(pSk, prest);
+        prestActiveSkills.push(pSk);
+      }
     });
   }
-  r.postLevelCallback = () => {
+
+  const finalDone = () => {
     saveActiveRun();
     if (onComplete) onComplete();
+  };
+
+  r.levelQueue = [1, 3, 5, 7, 9].filter((lv) => r.level >= lv);
+  r.postLevelCallback = () => {
+    if (prestActiveSkills.length > 0) {
+      prestActiveSkills.forEach((pSk) => {
+        if (r.skills.length < MAX_ACTIVE_SKILLS) r.skills.push(pSk);
+        else r.pendingSkills.push(pSk);
+      });
+      if (r.pendingSkills.length > 0) {
+        r.postLevelCallback = finalDone;
+        processNextLevelUp();
+        return;
+      }
+    }
+    finalDone();
   };
   processNextLevelUp();
 }
 
 function getRespecCost(r) {
-  return Math.round((260 + (r.floor || 1) * 18) * (1 + (r.respecCount || 0) * 0.65));
+  // Custo alto late-game para drenar Gold acumulado nos andares avancados (Nv.20+)
+  return Math.round((1650 + (r.floor || 15) * 85) * (1 + (r.respecCount || 0) * 0.90));
 }
 
 function triggerRespecEvent(room) {
@@ -5355,10 +5394,10 @@ function triggerRespecEvent(room) {
   room.cleared = true;
   const cost = getRespecCost(r);
   const canAfford = r.gold >= cost && r.level >= 1;
-  const targetWhat = r.cls.isPeasant
-    ? 'todos os seus Oficios e habilidades aprendidas'
-    : 'seus Ramos, Classe de Prestigio, Habilidades e Ultimate';
-  const desc = `A Ampulheta Astral permite reescrever ${targetWhat} mantendo Nivel (${r.level}), Atributos, Equipamentos e Mochila. Custo atual: ${cost}g (Ouro: ${r.gold}g).`;
+  const prestLockNote = (!r.cls.isPeasant && r.prestigeId && r.cls.prestiges && r.cls.prestiges[r.prestigeId])
+    ? ` Sua Classe de Prestigio (${r.cls.prestiges[r.prestigeId].name}) permanece fixa.`
+    : '';
+  const desc = `A Ampulheta Astral permite reescolher apenas suas Habilidades na mesma run (mantendo Nivel ${r.level}, Atributos, Equipamentos e Mochila).${prestLockNote} Custo: ${cost}g (Ouro: ${r.gold}g).`;
 
   setEventUI('respec_master', 'Camara do Resetador Astral', desc, [
     {
@@ -5374,9 +5413,9 @@ function triggerRespecEvent(room) {
         vfx.flash('#d870ff', 0.28);
         vfx.spawnEffect('summon', hPt.x, hPt.y, hPt.x, hPt.y);
         sfx.portal();
-        setLog(`Ampulheta Astral ativada (-${cost}g)! Escolha novamente suas habilidades e evolucao!`);
+        setLog(`Ampulheta Astral ativada (-${cost}g)! Escolha novamente suas habilidades!`);
         updateGameUI();
-        resetRunSkillsAndTree(r, () => triggerRespecEvent(room));
+        resetRunSkillsOnly(r, () => triggerRespecEvent(room));
       },
     },
     {
@@ -5459,14 +5498,15 @@ function triggerMerchantEvent(room) {
   const r = state.run;
   const fullBag = r.backpack.length >= MAX_BACKPACK;
 
-  // Monta os 6 slots da prateleira (2 colunas x 3 linhas) com precos ajustados (economia mais apertada)
+  // Precos do Mercador escalam progressivamente no Early, Mid e Late Game!
+  const shopFloorMult = 1 + (r.floor - 1) * 0.15 + Math.max(0, r.floor - 8) * 0.10;
   const shelfSlots = [];
   (r.merchantConsumables || []).forEach((it, idx) => {
     if (!it) {
       shelfSlots.push({ sold: true });
       return;
     }
-    const price = Math.round((it.price || 34) * 1.32);
+    const price = Math.round((it.price || 34) * 1.18 * shopFloorMult);
     shelfSlots.push({
       sold: false,
       name: it.name,
@@ -5489,18 +5529,19 @@ function triggerMerchantEvent(room) {
 
   if (r.merchantHasCrystal !== undefined && shelfSlots.length < 4) {
     if (r.merchantHasCrystal) {
+      const crysPrice = Math.round(85 * shopFloorMult);
       shelfSlots.push({
         sold: false,
         name: 'Pedra Encant.',
         sub: 'Encantamento raro',
         icon: 'crystal_arcane',
-        price: 88,
+        price: crysPrice,
         borderColor: '#c77dff',
         nameColor: '#e0b8ff',
         typeHtml: '',
-        disabled: r.gold < 88 || fullBag,
+        disabled: r.gold < crysPrice || fullBag,
         onBuy: () => {
-          r.gold -= 88;
+          r.gold -= crysPrice;
           r.merchantHasCrystal = false;
           addToBackpack(r, rollRandomCrystal());
           sfx.holy();
@@ -5518,7 +5559,7 @@ function triggerMerchantEvent(room) {
       return;
     }
     const isCos = isCosmicEquip(item);
-    const price = Math.round(item.sell * (isCos ? 2.55 : 2.38));
+    const price = item.buyPrice || Math.round(item.sell * (isCos ? 12.0 : 4.6));
     const rar = EQUIP_RARITIES[item.rarity || 0] || EQUIP_RARITIES[0];
     shelfSlots.push({
       sold: false,
@@ -5694,7 +5735,7 @@ function triggerTrapEvent(room) {
 
 function triggerTreasureEvent(room) {
   const r = state.run;
-  const gold = Math.round((18 + r.floor * 9) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
+  const gold = Math.round((12 + r.floor * 3.5) * (1 + r.bonus.goldPct + (r.passives.goldPct || 0)));
   const rawSouls = Math.max(1, Math.round(getFloorSoulCap(r.floor) * 0.14 * (1 + r.bonus.goldPct * 0.5)));
   setEventUI('chest', 'Bau do Tesouro', 'Um bau ornamentado repousa na camara.', [
     {

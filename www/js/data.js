@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=126';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=127';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -791,11 +791,11 @@ export const HERO_CLASSES = [
 
 export function xpRequiredForLevel(level) {
   const table = [
-    24, 34, 46, 62, 82, 108, 138, 174, 216, 265,
-    320, 380, 445, 515, 590, 670, 755, 845, 940, 1040,
+    24, 36, 52, 72, 98, 130, 170, 220, 280, 355,
+    440, 535, 645, 770, 910, 1070, 1250, 1450, 1680, 1950,
   ];
   if (level < table.length) return table[level];
-  return Math.round(1040 + (level - 19) * 150);
+  return Math.round(2400 * Math.pow(1.34, level - 20));
 }
 
 // Reliquias Eternas (salvas entre rodadas e aprimoraveis ate Nv.7 na Forja!)
@@ -804,8 +804,8 @@ export const PERMANENT_RELICS = [
   { id: 'ruby_ring', name: 'Anel de Rubi', cost: 25, maxLvl: 7, unlockFloor: 0, desc: '+8% Vida Maxima por nivel em todas as runs (ate +56%).', bonus: { hpPct: 0.08 } },
   { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 25, maxLvl: 7, unlockFloor: 0, desc: '+9% Mana Maxima por nivel e +1 MP/sala a cada 2 niveis.', bonus: { mpPct: 0.09, roomMpHalf: 1 } },
   { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 7, unlockFloor: 0, desc: '+1 DEF Fisica e +1 DEF Magica por nivel (ate +7/+7).', bonus: { defFlat: 1, mdefFlat: 1 } },
-  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 7, unlockFloor: 0, desc: '+12% Ouro e Almas Eternas por nivel (ate +84%).', bonus: { goldPct: 0.12 } },
-  { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 7, unlockFloor: 0, desc: '+10% XP ganho por nivel (ate +70%).', bonus: { xpPct: 0.10 } },
+  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 7, unlockFloor: 0, desc: '+6% Ouro e Almas Eternas por nivel (ate +42%).', bonus: { goldPct: 0.06 } },
+  { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 7, unlockFloor: 0, desc: '+6% XP ganho por nivel (ate +42%).', bonus: { xpPct: 0.06 } },
   { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 7, unlockFloor: 10, desc: '+1 ATQ Fisico e +1 ATQ Magico por nivel (ate +7/+7).', bonus: { atkFlat: 1, magFlat: 1 } },
   { id: 'cartographer_eye', name: 'Olho do Cartografo', cost: 50, maxLvl: 1, unlockFloor: 10, desc: 'Revela o conteudo das salas adjacentes no minimapa.', bonus: { revealAdjacent: 1 } },
   { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 45, maxLvl: 7, unlockFloor: 15, desc: '+2% Esquiva e +2% Critico por nivel (ate +14%).', bonus: { dodge: 0.02, crit: 0.02 } },
@@ -1246,6 +1246,7 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
       slot: 'weapon',
       name: tpl.name,
       rarity,
+      dropFloor: floor,
       attackType: finalType,
       weaponEffect: tpl.effect,
       effectLabel: finalLabel,
@@ -1253,7 +1254,8 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
       spentGold: 0,
       enchants: [],
       stats,
-      sell: Math.round(rInfo.sell * (1 + (floor - 1) * 0.25 + upgradeLvl * 0.2)),
+      sell: Math.round(rInfo.sell * (0.80 + (floor - 1) * 0.08 + upgradeLvl * 0.15)),
+      buyPrice: Math.round(rInfo.sell * 4.4 * (1 + (floor - 1) * 0.16 + Math.max(0, floor - 8) * 0.09 + upgradeLvl * 0.18)),
     };
   }
 
@@ -1288,13 +1290,15 @@ export function generateEquipment(floor, minRarity = 0, forcedSlot = null, class
     slot,
     name: setObj.pieces[slot],
     rarity,
+    dropFloor: floor,
     setId,
     elementType: hasArmorType ? setObj.elementType : 'neutral',
     upgradeLvl,
     spentGold: 0,
     enchants: [],
     stats,
-    sell: Math.round(rInfo.sell * (1 + (floor - 1) * 0.25 + upgradeLvl * 0.2)),
+    sell: Math.round(rInfo.sell * (0.80 + (floor - 1) * 0.08 + upgradeLvl * 0.15)),
+    buyPrice: Math.round(rInfo.sell * 4.4 * (1 + (floor - 1) * 0.16 + Math.max(0, floor - 8) * 0.09 + upgradeLvl * 0.18)),
   };
 }
 
@@ -1324,6 +1328,7 @@ export function generateCosmicEquipment(floor, forcedSlot = null) {
       slot: 'weapon',
       name: setObj.pieces.weapon,
       rarity,
+      dropFloor: floor,
       isCosmic: true,
       setId: 'cosmic',
       attackType: 'neutral',
@@ -1333,7 +1338,8 @@ export function generateCosmicEquipment(floor, forcedSlot = null) {
       spentGold: 0,
       enchants: [],
       stats,
-      sell: Math.round(rInfo.sell * (1 + (Math.max(1, floor) - 1) * 0.22 + upgradeLvl * 0.25)),
+      sell: Math.round(160 * (1 + (Math.max(1, floor) - 1) * 0.09 + upgradeLvl * 0.18)),
+      buyPrice: Math.round(2400 + Math.max(1, floor) * 135 + upgradeLvl * 450),
     };
   }
 
@@ -1377,6 +1383,7 @@ export function generateCosmicEquipment(floor, forcedSlot = null) {
     slot,
     name: setObj.pieces[slot],
     rarity,
+    dropFloor: floor,
     isCosmic: true,
     setId: 'cosmic',
     elementType: 'neutral',
@@ -1385,7 +1392,8 @@ export function generateCosmicEquipment(floor, forcedSlot = null) {
     spentGold: 0,
     enchants: [],
     stats,
-    sell: Math.round(rInfo.sell * (1 + (Math.max(1, floor) - 1) * 0.22 + upgradeLvl * 0.25)),
+    sell: Math.round(160 * (1 + (Math.max(1, floor) - 1) * 0.09 + upgradeLvl * 0.18)),
+    buyPrice: Math.round(2400 + Math.max(1, floor) * 135 + upgradeLvl * 450),
   };
 }
 
