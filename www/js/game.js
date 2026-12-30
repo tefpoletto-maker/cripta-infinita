@@ -11,7 +11,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=124';
+} from './sprites.js?v=125';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -43,14 +43,14 @@ import {
   getEquipIconKey,
   generateEquipment,
   formatEquipStats,
-} from './data.js?v=124';
+} from './data.js?v=125';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=124';
+} from './dungeon.js?v=125';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -243,6 +243,7 @@ function resumeSavedRun() {
     biomeOrder: Array.isArray(parsed.biomeOrder) && parsed.biomeOrder.length ? parsed.biomeOrder : buildSemiScriptedBiomeOrder(),
     blockBossSchedule: parsed.blockBossSchedule || buildSemiScriptedBossSchedule(),
     usedBlockBossSprites: parsed.usedBlockBossSprites || {},
+    firstCombatDone: parsed.firstCombatDone ?? ((parsed.level || 0) > 0 || (parsed.floor || 1) > 1),
     runExtraSprites: Array.isArray(parsed.runExtraSprites) ? parsed.runExtraSprites : [],
     pendingReward: parsed.pendingReward || null,
     floorMod: parsed.floorMod || FLOOR_MODIFIERS[0],
@@ -1373,6 +1374,7 @@ function startRun(bonusAdItem = null) {
     biomeOrder,
     blockBossSchedule,
     usedBlockBossSprites: {},
+    firstCombatDone: false,
     runExtraSprites,
     rareSpawnsThisRun: 0,
     rareDefeatedCount: 0,
@@ -3123,24 +3125,50 @@ function startCombat(room, tier) {
       r.isRareEncounter = true;
       enemies.push(makeEnemyInstance(pickRareFromPool(), r.floor, 'rare', 1));
     } else {
-      // Progressao semiscriptada de grupos (Andares 1..30) e 100% randomizada no Modo Infinito (31+)
-      const roll = Math.random();
-      let count = 1;
-      if (r.floor > 30 || r.infiniteMode) {
-        count = 1 + Math.floor(Math.random() * 3);
-      } else if (r.floor === 1) {
-        if (r.floor1HasDuo && !r.floor1DuoSpawned) {
-          count = 2;
-          r.floor1DuoSpawned = true;
-        } else {
-          count = 1;
+      // 1o combate da run: sempre 1x1 facilitado com criatura leve de aquecimento (sem variantes, sem DOT e sem dupla surpresa!)
+      const isFirstRunCombat = r.floor === 1 && !r.firstCombatDone;
+      if (isFirstRunCombat) {
+        r.firstCombatDone = true;
+        const starterPool = weightedPool.filter(
+          (m) => m.hp <= 46 && Math.max(m.atk, m.mag ?? m.atk) <= 12 && (m.def || 0) <= 3 && (m.mdef || 0) <= 4
+        );
+        const sBase = starterPool.length > 0
+          ? starterPool[Math.floor(Math.random() * starterPool.length)]
+          : (basePool[0] || pickNormal());
+        const opener = makeEnemyInstance(sBase, 1, 'normal', 1);
+        opener.visualVariant = 0;
+        opener.name = sBase.name;
+        opener.maxHp = Math.max(22, Math.round(sBase.hp * 0.72));
+        opener.hp = opener.maxHp;
+        opener.atk = Math.max(5, Math.round(sBase.atk * 0.74));
+        opener.mag = Math.max(5, Math.round((sBase.mag ?? sBase.atk) * 0.74));
+        opener.def = Math.min(2, opener.def);
+        opener.mdef = Math.min(2, opener.mdef);
+        opener.trait = null;
+        opener.pattern = ['attack', 'attack', 'defend'];
+        opener.turnCount = 0;
+        opener.intent = computeEnemyIntent(opener);
+        enemies.push(opener);
+      } else {
+        // Progressao semiscriptada de grupos (Andares 1..30) e 100% randomizada no Modo Infinito (31+)
+        const roll = Math.random();
+        let count = 1;
+        if (r.floor > 30 || r.infiniteMode) {
+          count = 1 + Math.floor(Math.random() * 3);
+        } else if (r.floor === 1) {
+          if (r.floor1HasDuo && !r.floor1DuoSpawned) {
+            count = 2;
+            r.floor1DuoSpawned = true;
+          } else {
+            count = 1;
+          }
+        } else if (r.floor === 2) count = roll < 0.40 ? 1 : 2;
+        else if (r.floor <= 5) count = roll < 0.25 ? 1 : (roll < 0.75 ? 2 : 3);
+        else if (r.floor <= 15) count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
+        else count = roll < 0.10 ? 1 : (roll < 0.45 ? 2 : 3);
+        for (let i = 0; i < count; i++) {
+          enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', count));
         }
-      } else if (r.floor === 2) count = roll < 0.40 ? 1 : 2;
-      else if (r.floor <= 5) count = roll < 0.25 ? 1 : (roll < 0.75 ? 2 : 3);
-      else if (r.floor <= 15) count = roll < 0.16 ? 1 : (roll < 0.60 ? 2 : 3);
-      else count = roll < 0.10 ? 1 : (roll < 0.45 ? 2 : 3);
-      for (let i = 0; i < count; i++) {
-        enemies.push(makeEnemyInstance(pickNormal(), r.floor, 'normal', count));
       }
     }
   }

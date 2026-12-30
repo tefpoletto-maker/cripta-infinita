@@ -166,8 +166,13 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
   const reservedCombat = hubAdj.length > 0 ? hubAdj[0] : null;
   if (reservedCombat) reservedCombat.type = ROOM_TYPES.COMBAT;
 
-  // Salas especiais preferem pontas (sem sobrescrever a Fogueira Especial da antecamara nem o combate reservado do Hub!)
-  const specialSlots = [...deadEnds, ...corridors.sort(() => Math.random() - 0.5)]
+  // Salas especiais preferem pontas distantes; salas coladas ao Hub (dist === 1) ficam por ultimo para nao jogar Elite na 1a porta!
+  const farDeadEnds = deadEnds.filter((r) => r.dist > 1);
+  const nearDeadEnds = deadEnds.filter((r) => r.dist <= 1);
+  const shuffledCorridors = corridors.sort(() => Math.random() - 0.5);
+  const farCorridors = shuffledCorridors.filter((r) => r.dist > 1);
+  const nearCorridors = shuffledCorridors.filter((r) => r.dist <= 1);
+  const specialSlots = [...farDeadEnds, ...farCorridors, ...nearDeadEnds, ...nearCorridors]
     .filter((r) => (!bossParent || r.key !== bossParent.key) && (!reservedCombat || r.key !== reservedCombat.key));
 
   // Distribuicao semiscriptada calibrada para o teto enxuto de ate 27 salas (mantem corredores de combate equilibrados!)
