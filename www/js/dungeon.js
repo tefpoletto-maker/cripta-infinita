@@ -168,14 +168,29 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
   const reservedCombat = hubAdj.length > 0 ? hubAdj[0] : null;
   if (reservedCombat) reservedCombat.type = ROOM_TYPES.COMBAT;
 
-  // Salas especiais preferem pontas distantes; salas coladas ao Hub (dist === 1) ficam por ultimo para nao jogar Elite na 1a porta!
+  // Salas especiais preferem pontas distantes; salas perigosas (Elite/Distorcao) NUNCA caem coladas ao Hub (dist === 1)!
   const farDeadEnds = deadEnds.filter((r) => r.dist > 1);
   const nearDeadEnds = deadEnds.filter((r) => r.dist <= 1);
   const shuffledCorridors = corridors.sort(() => Math.random() - 0.5);
   const farCorridors = shuffledCorridors.filter((r) => r.dist > 1);
   const nearCorridors = shuffledCorridors.filter((r) => r.dist <= 1);
-  const specialSlots = [...farDeadEnds, ...farCorridors, ...nearDeadEnds, ...nearCorridors]
-    .filter((r) => (!bossParent || r.key !== bossParent.key) && (!reservedCombat || r.key !== reservedCombat.key));
+  const isAvailableSlot = (r) => (!bossParent || r.key !== bossParent.key) && (!reservedCombat || r.key !== reservedCombat.key);
+
+  // No Andar 1, prioriza pontas longe da Antecamara do Chefe para que o Elite raro (5%) fique sempre atras de combate normal
+  const isBehindOnlyAntechamber = (r) => {
+    if (!bossParent || bossParent.dist !== 1 || r.dist !== 2) return false;
+    for (const d of DIRS) {
+      if (!r.exits[d.key]) continue;
+      const nbKey = keyOf(r.x + d.dx, r.y + d.dy);
+      if (nbKey !== bossParent.key) return false;
+    }
+    return true;
+  };
+
+  const farSlots = [...farDeadEnds, ...farCorridors]
+    .filter(isAvailableSlot)
+    .sort((a, b) => Number(isBehindOnlyAntechamber(a)) - Number(isBehindOnlyAntechamber(b)));
+  const nearSlots = [...nearDeadEnds, ...nearCorridors].filter(isAvailableSlot);
 
   // Distribuicao semiscriptada calibrada para o teto enxuto de ate 27 salas (mantem corredores de combate equilibrados!)
   let eliteCount;
@@ -185,14 +200,6 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
   else if (floorNum === 2) eliteCount = 1;
   else if (floorNum <= 12) eliteCount = 2;
   else eliteCount = 3;
-
-  const specialTypes = [
-    ROOM_TYPES.TREASURE,
-    ROOM_TYPES.BLACKSMITH, // Ferreiro dedicado!
-    ROOM_TYPES.MERCHANT,
-  ];
-  if (extraTreasure || (isInfinite ? Math.random() < 0.75 : floorNum >= 5)) specialTypes.push(ROOM_TYPES.TREASURE);
-  if (!bossParent) specialTypes.push(ROOM_TYPES.REST);
 
   // Salas Distorcidas (Andares 6+): 1a fenda garantida no Andar 7 e garantida nos Andares 28 e 29
   let hasDistortion = false;
@@ -204,26 +211,136 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
     const distChance = floorNum <= 10 ? 0.38 : (floorNum <= 15 ? 0.55 : (floorNum <= 22 ? 0.65 : 0.80));
     hasDistortion = Math.random() < distChance;
   }
-  if (hasDistortion) specialTypes.push(ROOM_TYPES.DISTORTION);
 
-  // Sala Especial do Resetador: muito rara! Controlada por forceRespecRoom (1 garantida ao atingir Nv.20 + chance rara depois)
-  if (forceRespecRoom) specialTypes.push(ROOM_TYPES.RESPEC);
-  for (let i = 0; i < eliteCount; i++) specialTypes.push(ROOM_TYPES.ELITE);
+  // 1) Salas de combate especial (Distorcao e Elite) usam EXCLUSIVAMENTE salas distantes (dist >= 2), nunca adjacentes ao Hub!
+  const dangerTypes = [];
+  if (hasDistortion) dangerTypes.push(ROOM_TYPES.DISTORTION);
+  for (let i = 0; i < eliteCount; i++) dangerTypes.push(ROOM_TYPES.ELITE);
+
+  const usedDangerKeys = new Set();
+  for (const dType of dangerTypes) {
+    const slot = farSlots.find((r) => !usedDangerKeys.has(r.key));
+    if (slot) {
+      slot.type = dType;
+      usedDangerKeys.add(slot.key);
+    }
+  }
+
+  // 2) Salas utilitarias seguras e eventos preenchem as vagas restantes
+  const utilityTypes = [
+    ROOM_TYPES.TREASURE,
+    ROOM_TYPES.BLACKSMITH, // Ferreiro dedicado!
+    ROOM_TYPES.MERCHANT,
+  ];
+  if (extraTreasure || (isInfinite ? Math.random() < 0.75 : floorNum >= 5)) utilityTypes.push(ROOM_TYPES.TREASURE);
+  if (!bossParent) utilityTypes.push(ROOM_TYPES.REST);
+  if (forceRespecRoom) utilityTypes.push(ROOM_TYPES.RESPEC);
 
   const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];
   const eventSlots = isInfinite
     ? (2 + Math.floor(Math.random() * 2))
     : (floorNum >= 10 ? 3 : 2);
 
-  specialSlots.forEach((room, idx) => {
-    if (idx < specialTypes.length) {
-      room.type = specialTypes[idx];
-    } else if (idx < specialTypes.length + eventSlots) {
+  const remainingSlots = [
+    ...farSlots.filter((r) => !usedDangerKeys.has(r.key)),
+    ...nearSlots,
+  ];
+
+  remainingSlots.forEach((room, idx) => {
+    if (idx < utilityTypes.length) {
+      room.type = utilityTypes[idx];
+    } else if (idx < utilityTypes.length + eventSlots) {
       room.type = eventPool[Math.floor(Math.random() * eventPool.length)];
     } else {
       room.type = ROOM_TYPES.COMBAT;
     }
   });
+
+  // 3) Trava topologica do Andar 1: todo caminho do Hub ate um Elite DEVE passar por pelo menos 1 sala de Combate comum!
+  if (floorNum === 1) {
+    const findCombatFreePath = (targetKey) => {
+      const prev = new Map([[startRoom.key, null]]);
+      const bfs = [startRoom];
+      while (bfs.length > 0) {
+        const cur = bfs.shift();
+        for (const d of DIRS) {
+          if (!cur.exits[d.key]) continue;
+          const nbKey = keyOf(cur.x + d.dx, cur.y + d.dy);
+          if (prev.has(nbKey)) continue;
+          const nb = rooms.get(nbKey);
+          if (!nb) continue;
+          if (nbKey === targetKey) {
+            const path = [nb];
+            let pKey = cur.key;
+            while (pKey !== null) {
+              path.unshift(rooms.get(pKey));
+              pKey = prev.get(pKey);
+            }
+            return path;
+          }
+          if (
+            nb.type === ROOM_TYPES.COMBAT ||
+            nb.type === ROOM_TYPES.ELITE ||
+            nb.type === ROOM_TYPES.DISTORTION ||
+            nb.type === ROOM_TYPES.BOSS
+          ) {
+            continue;
+          }
+          prev.set(nbKey, cur.key);
+          bfs.push(nb);
+        }
+      }
+      return null;
+    };
+
+    const f1Elites = nonStart.filter((r) => r.type === ROOM_TYPES.ELITE);
+    for (const eRoom of f1Elites) {
+      let activeElite = eRoom;
+      let freePath = findCombatFreePath(activeElite.key);
+      if (freePath) {
+        // Primeiro tenta trocar com uma sala de combate em dist >= 2 que ja esteja bloqueada por outro combate
+        const gatedCombat = nonStart.find(
+          (cand) => cand.type === ROOM_TYPES.COMBAT && cand.dist >= 2 && !findCombatFreePath(cand.key)
+        );
+        if (gatedCombat) {
+          activeElite.type = ROOM_TYPES.COMBAT;
+          gatedCombat.type = ROOM_TYPES.ELITE;
+          activeElite = gatedCombat;
+          freePath = findCombatFreePath(activeElite.key);
+        }
+      }
+      // Se o Elite caiu num ramo cuja unica entrada e a Antecamara do Chefe, tenta muda-lo para outro ramo dist >= 2
+      if (freePath && freePath.slice(1, -1).every((mid) => mid.isBossAntechamber)) {
+        const altFar = nonStart.find(
+          (cand) => cand.dist >= 2 && cand.key !== bossRoom.key && !cand.isBossAntechamber && !isBehindOnlyAntechamber(cand)
+        );
+        if (altFar) {
+          const prevType = altFar.type;
+          altFar.type = ROOM_TYPES.ELITE;
+          activeElite.type = prevType;
+          activeElite = altFar;
+          freePath = findCombatFreePath(activeElite.key);
+        }
+      }
+      // Bloqueia qualquer caminho livre trocando uma sala intermediaria (nao-Antecamara) com uma sala de Combate
+      let guard = 0;
+      while (freePath && guard < 8) {
+        guard += 1;
+        const pathSet = new Set(freePath.map((rm) => rm.key));
+        const gate = freePath.slice(1, -1).find((mid) => !mid.isBossAntechamber);
+        const donor = nonStart.find((cand) => cand.type === ROOM_TYPES.COMBAT && !pathSet.has(cand.key));
+        if (!gate || !donor) break;
+        const oldGateType = gate.type;
+        gate.type = ROOM_TYPES.COMBAT;
+        donor.type = oldGateType;
+        freePath = findCombatFreePath(activeElite.key);
+      }
+      // Fallback absoluto: se a topologia inteira do mapa nao permitir portao de combate, converte para combate normal
+      if (findCombatFreePath(activeElite.key)) {
+        activeElite.type = ROOM_TYPES.COMBAT;
+      }
+    }
+  }
 
   revealNeighbors(rooms, startRoom);
 

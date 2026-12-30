@@ -54,7 +54,7 @@ import {
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=127';
+} from './dungeon.js?v=131';
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
@@ -248,6 +248,7 @@ function resumeSavedRun() {
     blockBossSchedule: parsed.blockBossSchedule || buildSemiScriptedBossSchedule(),
     usedBlockBossSprites: parsed.usedBlockBossSprites || {},
     firstCombatDone: parsed.firstCombatDone ?? ((parsed.level || 0) > 0 || (parsed.floor || 1) > 1),
+    adReviveUsedInRun: Boolean(parsed.adReviveUsedInRun || parsed.adReviveUsedThisFloor),
     respecCount: parsed.respecCount || 0,
     guaranteedRespecSpawned: Boolean(parsed.guaranteedRespecSpawned),
     runExtraSprites: Array.isArray(parsed.runExtraSprites) ? parsed.runExtraSprites : [],
@@ -1528,7 +1529,7 @@ function startRun(bonusAdItem = null) {
     floorSoulsEarned: 0,
     autoRevivesLeft: bonus.autoRevive,
     skeletonReviveUsed: false,
-    adReviveUsedThisFloor: false,
+    adReviveUsedInRun: false,
     floor: 1,
     floorMod: FLOOR_MODIFIERS[0],
     floorLongRests: 0,
@@ -1585,7 +1586,6 @@ function loadFloor(floorNum) {
   r.floorRefines = 0;
   r.floorRevealMap = false;
   r.skeletonReviveUsed = false;
-  r.adReviveUsedThisFloor = false;
   // Chance ultra rara (<1%: 0,6% a partir do Andar 10) de o Mercador oferecer 1 Equipamento Cosmico carissimo!
   const rareCosmicShop = floorNum >= 10 && Math.random() < 0.006;
   r.merchantStock = [
@@ -2883,6 +2883,17 @@ function enterRoom(room, { isTeleport = false } = {}) {
       updateGameUI();
     }
     return;
+  }
+
+  // Seguranca extra no Andar 1: nunca permite que o 1o monstro enfrentado na run seja um Elite
+  if (r.floor === 1 && !r.firstCombatDone && room.type === ROOM_TYPES.ELITE) {
+    const swapTarget = [...r.maze.rooms.values()].find(
+      (cand) => cand.key !== room.key && !cand.visited && !cand.cleared && cand.type === ROOM_TYPES.COMBAT && cand.dist >= 2
+    ) || [...r.maze.rooms.values()].find(
+      (cand) => cand.key !== room.key && !cand.visited && !cand.cleared && cand.type === ROOM_TYPES.COMBAT
+    );
+    room.type = ROOM_TYPES.COMBAT;
+    if (swapTarget) swapTarget.type = ROOM_TYPES.ELITE;
   }
 
   switch (room.type) {
@@ -6670,6 +6681,7 @@ function handleHeroDeath(fromEnemyTurn = false) {
       setLog(msg);
       updateGameUI();
     }
+    saveActiveRun();
   };
 
   if (r.mode === 'combat' && r.flags.has('bz_undying_rage') && !r.undyingUsed) {
@@ -6708,39 +6720,39 @@ function handleHeroDeath(fromEnemyTurn = false) {
 
   sfx.defeat();
   const actions = [];
-  if (!r.adReviveUsedThisFloor) {
+  if (!r.adReviveUsedInRun) {
     actions.push({
-      label: 'Reviver 1/3 HP (Ad)',
+      label: 'Reviver 1/3 HP (Ad 1x/Run)',
       cls: 'btn-primary',
       onClick: async () => {
         closeModal();
-        const ok = await ads.showRewarded('Reviver com 1/3 da Vida (33% HP)');
+        const ok = await ads.showRewarded('Reviver com 1/3 da Vida (33% HP, unico da run)');
         if (!state.run) return;
         if (ok) {
-          r.adReviveUsedThisFloor = true;
+          r.adReviveUsedInRun = true;
           r.hp = Math.max(1, Math.round(r.maxHp / 3));
           r.mp = Math.round(r.maxMp * 0.4);
           sfx.heal();
-          finalizeReviveState('Voce reviveu com 1/3 da Vida!', false);
+          finalizeReviveState('Voce reviveu com 1/3 da Vida (ressurreicao unica da run utilizada)!', false);
         } else {
           handleHeroDeath(false);
         }
       },
     });
     actions.push({
-      label: 'Reviver 2/3 HP + Purifica (Mega Ad)',
+      label: 'Reviver 2/3 HP + Purifica (Mega Ad 1x/Run)',
       cls: 'btn-gold',
       onClick: async () => {
         closeModal();
-        const ok = await ads.showMegaRewarded('Reviver com 2/3 da Vida (67% HP) + Purificar');
+        const ok = await ads.showMegaRewarded('Reviver com 2/3 da Vida (67% HP) + Purificar (unico da run)');
         if (!state.run) return;
         if (ok) {
-          r.adReviveUsedThisFloor = true;
+          r.adReviveUsedInRun = true;
           r.hp = Math.max(1, Math.round((r.maxHp * 2) / 3));
           r.mp = Math.round(r.maxMp * 0.7);
           r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
           sfx.holy();
-          finalizeReviveState('Mega Propaganda! Voce voltou com 2/3 da Vida e purificado!', false);
+          finalizeReviveState('Mega Propaganda! Voce voltou com 2/3 da Vida e purificado (ressurreicao unica da run utilizada)!', false);
         } else {
           handleHeroDeath(false);
         }
@@ -6772,7 +6784,8 @@ function handleHeroDeath(fromEnemyTurn = false) {
   openModal(
     'Voce Caiu na Masmorra',
     `<p>Classe: <strong>${getHeroDisplayName()} (Nv.${r.level})</strong> | Andar ${r.floor}</p>
-     <p>Almas Eternas coletadas: <strong>+${r.soulsEarned}/${MAX_RUN_SOULS}</strong></p>`,
+     <p>Almas Eternas coletadas: <strong>+${r.soulsEarned}/${MAX_RUN_SOULS}</strong></p>
+     <p class="muted-note">${r.adReviveUsedInRun ? 'Ressurreicao por anuncio ja utilizada nesta partida (limite: 1 por run).' : 'Voce pode ressuscitar assistindo anuncio apenas 1 vez por run.'}</p>`,
     actions
   );
   return false;
