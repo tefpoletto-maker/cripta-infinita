@@ -5,12 +5,14 @@
 
 const SPRITE_KEYS = [
   'warrior', 'mage', 'rogue',
-  'warlock_base', 'ranger', 'druid', 'cleric', 'artificer', 'peasant', 'beast_form',
+  'warlock_base', 'ranger', 'druid', 'cleric', 'artificer', 'barbarian', 'peasant', 'beast_form',
   'paladin', 'mercenary', 'archmage', 'evoker', 'assassin', 'trickster',
   'necromancer', 'warlock', 'hunter', 'warden', 'shaman', 'spirit_guardian', 'priest', 'inquisitor',
-  'alchemist', 'mechanic',
+  'alchemist', 'mechanic', 'berzerker', 'totemic',
   'elem_fire', 'elem_ice', 'elem_earth', 'elem_lightning', 'elem_avatar',
-  'pet_dog', 'pet_cat', 'pet_wolf', 'pet_spirit', 'pet_steam_bot',
+  'elem_cursed', 'elem_holy', 'elem_poison',
+  'pet_dog', 'pet_cat', 'pet_wolf', 'pet_spirit', 'pet_steam_bot', 'pet_med_bot',
+  'totem_animal', 'totem_war',
   'summon_zombie', 'summon_imp', 'summon_skeleton',
   'slime_acid', 'slime_frost', 'slime_magma',
   'goblin_raider', 'goblin_shaman', 'goblin_berserker',
@@ -51,13 +53,13 @@ const BIOME_KEYS = [
 
 const PORTRAIT_KEYS = [
   'warrior', 'mage', 'rogue',
-  'warlock_base', 'ranger', 'druid', 'cleric', 'artificer', 'peasant', 'beast_form',
+  'warlock_base', 'ranger', 'druid', 'cleric', 'artificer', 'barbarian', 'peasant', 'beast_form',
   'paladin', 'mercenary', 'archmage', 'evoker', 'assassin', 'trickster',
   'necromancer', 'warlock', 'hunter', 'warden', 'shaman', 'spirit_guardian', 'priest', 'inquisitor',
-  'alchemist', 'mechanic',
+  'alchemist', 'mechanic', 'berzerker', 'totemic',
 ];
 
-const ART_VER = '127';
+const ART_VER = '130';
 const rawImages = new Map();
 const loadingSprites = new Set();
 const portraitImages = new Map();

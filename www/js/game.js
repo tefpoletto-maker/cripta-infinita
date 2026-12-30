@@ -11,7 +11,7 @@ import {
   drawBattleScene,
   getEnemySlotCoords,
   getSummonSlotCoords,
-} from './sprites.js?v=127';
+} from './sprites.js?v=130';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -47,7 +47,7 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=129';
+} from './data.js?v=130';
 import {
   ROOM_TYPES,
   ROOM_META,
@@ -308,11 +308,22 @@ function resumeSavedRun() {
   if (cls.baseDefenseSkill) skillIndex.set(cls.baseDefenseSkill.id, cls.baseDefenseSkill);
   Object.values(cls.branches || {}).forEach((b) => Object.values(b.nodes || {}).forEach((n) => { if (n.skill) skillIndex.set(n.skill.id, n.skill); }));
   Object.values(cls.prestiges || {}).forEach((p) => {
-    Object.values(p.nodes || {}).forEach((n) => {
-      if (n.skill) skillIndex.set(n.skill.id, n.skill);
-      if (n.ultimate) skillIndex.set(n.ultimate.id, n.ultimate);
+    Object.values(p.branches || {}).forEach((b) => {
+      Object.values(b.nodes || {}).forEach((n) => {
+        if (n.skill) skillIndex.set(n.skill.id, n.skill);
+      });
     });
+    if (p.ultimate && p.ultimate.ultimate) {
+      skillIndex.set(p.ultimate.ultimate.id, p.ultimate.ultimate);
+    }
   });
+  if (restored.prestigeId && !cls.isPeasant) {
+    [11, 13, 15, 17, 19].forEach((lv) => {
+      if ((restored.level || 0) >= lv && !restored.branchChoices[lv]) {
+        restored.branchChoices[lv] = 'A';
+      }
+    });
+  }
   Object.values(cls.crafts || {}).forEach((c) => Object.values(c.steps || {}).forEach((s) => { if (s.skill) skillIndex.set(s.skill.id, s.skill); }));
   (restored.skills || []).forEach((sk) => {
     const fresh = skillIndex.get(sk.id);
@@ -332,10 +343,9 @@ function resumeSavedRun() {
     if (fresh.shieldBase !== undefined) sk.shieldBase = fresh.shieldBase;
     if (fresh.stunChance !== undefined) sk.stunChance = fresh.stunChance;
     if (fresh.desc) sk.desc = fresh.desc;
-    if (!sk.modTag) {
-      if (fresh.mult !== undefined) sk.mult = fresh.mult;
-      if (fresh.pierceBonus !== undefined) sk.pierceBonus = fresh.pierceBonus;
-    }
+    delete sk.modTag;
+    if (fresh.mult !== undefined) sk.mult = fresh.mult;
+    if (fresh.pierceBonus !== undefined) sk.pierceBonus = fresh.pierceBonus;
   });
   if (restored.ultimate && skillIndex.has(restored.ultimate.id)) {
     const fu = skillIndex.get(restored.ultimate.id);
@@ -886,25 +896,49 @@ function getEffectiveStats(r) {
   const maxMp = r.baseMaxMp + eq.maxMp;
   const baseMagVal = r.baseMag ?? r.baseAtk;
   const baseMdefVal = r.baseMdef ?? r.baseDef;
-  const beastAtk = r.beastTurns > 0 ? Math.round((r.baseAtk + eq.atk) * 0.45) : 0;
-  const beastMag = r.beastTurns > 0 ? Math.round((baseMagVal + eq.mag) * 0.35) : 0;
-  const beastDef = r.beastTurns > 0 ? 4 : 0;
+  const summonsArr = Array.isArray(r.summons) ? r.summons : [];
+  const hasTotemAnimal = summonsArr.some((s) => s && s.hp > 0 && s.kind === 'totem_animal');
+  const hasTotemWar = summonsArr.some((s) => s && s.hp > 0 && s.kind === 'totem_war');
+  const hasAnyTotem = hasTotemAnimal || hasTotemWar;
+  const distinctSummonTypes = new Set(summonsArr.filter((s) => s && s.hp > 0).map((s) => s.element)).size;
+
+  const beastAtk = r.beastTurns > 0 ? Math.round((r.baseAtk + eq.atk) * 0.55) : 0;
+  const beastMag = r.beastTurns > 0 ? Math.round((baseMagVal + eq.mag) * 0.45) : 0;
+  const beastDef = r.beastTurns > 0 ? 5 : 0;
   const beastCrit = (r.beastTurns > 0 && r.flags.has('sh_beast_fury')) ? 0.15 : 0;
+
+  const totemDefAdd = hasTotemAnimal ? 4 : 0;
+  const rawDef = Math.max(0, r.baseDef + eq.def + beastDef + totemDefAdd + (r.combatArmorBonus || 0));
+  const rawMdef = Math.max(0, baseMdefVal + eq.mdef + beastDef + totemDefAdd + (r.combatArmorBonus || 0));
+
+  const rageMult = (r.barbRageStacks || 0) > 0 ? (1 + Math.min(5, r.barbRageStacks) * 0.08) : 1;
+  const warTotemMult = hasTotemWar ? 1.32 : 1;
+  const shieldOffBonus = (r.flags.has('am_shield_to_mag') && (r.shield || 0) > 0) ? Math.round(r.shield * 0.25) : 0;
+  const totemDefToAtk = (hasAnyTotem && r.flags.has('tot_def_to_atk')) ? Math.round(rawDef * 0.50) : 0;
+  const finalAtk = Math.round((r.baseAtk + eq.atk + beastAtk + totemDefToAtk + shieldOffBonus) * rageMult * warTotemMult);
+  const finalMag = Math.round(baseMagVal + eq.mag + beastMag + shieldOffBonus);
+  const rawDodge = (r.exposedTurns || 0) > 0 ? 0 : Math.min(0.70, r.baseDodge + eq.dodge);
+  const lowHpActive = (r.hp || maxHp) <= maxHp * 0.50;
+  const extraLifesteal = (lowHpActive && r.flags.has('bz_low_hp_vamp') ? 0.22 : 0) + ((r.undyingVampTurns || 0) > 0 ? 0.35 : 0);
+  const extraPierce = (hasTotemWar ? 0.25 : 0) + (lowHpActive && r.flags.has('bz_low_hp_vamp') ? 0.25 : 0);
+  const extraSkillDmg = (r.flags.has('as_dodge_scales_dmg') ? rawDodge : 0) + (distinctSummonTypes >= 2 && r.flags.has('ev_diverse_choir') ? 0.16 : 0);
+  const extraMpRegen = (hasTotemWar && r.flags.has('tot_war_drums')) ? 3 : 0;
+
   return {
     maxHp,
     maxMp,
-    atk: r.baseAtk + eq.atk + beastAtk,
-    mag: baseMagVal + eq.mag + beastMag,
-    def: r.baseDef + eq.def + beastDef + (r.combatArmorBonus || 0),
-    mdef: baseMdefVal + eq.mdef + beastDef + (r.combatArmorBonus || 0),
-    crit: Math.min(0.82, r.baseCrit + eq.crit + beastCrit),
-    dodge: Math.min(0.70, r.baseDodge + eq.dodge),
+    atk: finalAtk,
+    mag: finalMag,
+    def: rawDef,
+    mdef: rawMdef,
+    crit: Math.min(0.90, r.baseCrit + eq.crit + beastCrit + (hasTotemWar ? 0.15 : 0)),
+    dodge: rawDodge,
     startShield: (r.passives.startShield || 0) + eq.startShield,
-    lifesteal: (r.passives.lifesteal || 0) + eq.lifesteal,
-    turnMpRegen: (r.passives.turnMpRegen || 0) + eq.turnMpRegen,
-    skillDmgPct: (r.passives.skillDmgPct || 0) + eq.skillDmgPct,
+    lifesteal: (r.passives.lifesteal || 0) + eq.lifesteal + extraLifesteal,
+    turnMpRegen: (r.passives.turnMpRegen || 0) + eq.turnMpRegen + extraMpRegen,
+    skillDmgPct: (r.passives.skillDmgPct || 0) + eq.skillDmgPct + extraSkillDmg,
     dmgReduction: (r.passives.dmgReduction || 0) + eq.dmgReduction,
-    armorPierce: (r.passives.armorPierce || 0) + eq.armorPierce,
+    armorPierce: (r.passives.armorPierce || 0) + eq.armorPierce + extraPierce,
     mpDiscount: (r.passives.mpDiscount || 0) + eq.mpDiscount,
     startIllusions: (r.passives.startIllusions || 0) + eq.startIllusions,
     healPower: (r.passives.healPower || 0) + eq.healPower,
@@ -1153,7 +1187,7 @@ function renderMenu() {
       : '';
     const lockTag = !unlocked
       ? (cls.unlock.mode === 'challenge'
-        ? `<span class="class-badge-lock">DESAFIO (Andar 10 c/ 8 classes${cls.unlock.tempBetaPriceLabel ? ` ou ${cls.unlock.tempBetaPriceLabel}` : ''})</span>`
+        ? `<span class="class-badge-lock">DESAFIO (Andar 10 c/ ${HERO_CLASSES.filter((c) => !c.isPeasant).length} classes${cls.unlock.tempBetaPriceLabel ? ` ou ${cls.unlock.tempBetaPriceLabel}` : ''})</span>`
         : `<span class="class-badge-lock">BLOQUEADA (${cls.unlock.soulsCost} Almas ou ${cls.unlock.priceLabel})</span>`)
       : (conquered30
         ? '<span class="class-badge-clear">★ ANDAR 30</span>'
@@ -1686,38 +1720,11 @@ function applyPassiveBonus(pb) {
   syncHeroCaps(r);
 }
 
-function applyPrestigeModsToSkill(sk, prestige) {
-  if (!sk || !prestige || !prestige.skillMods) return;
-  const mods = prestige.skillMods;
-  const isDef = sk.category === 'defense';
-  const isMag = sk.category === 'magic';
-  const mod = isDef && mods.defense ? mods.defense : (isMag && mods.magic ? mods.magic : mods.attack);
-  if (!mod || sk.modTag === mod.tag) return;
-  sk.modTag = mod.tag;
-  if (mod.holy) sk.holy = true;
-  if (mod.forceAttackType) sk.attackType = mod.forceAttackType;
-  if (mod.minorHealPct) sk.minorHealPct = (sk.minorHealPct || 0) + mod.minorHealPct;
-  if (mod.cleanse) sk.cleanse = true;
-  if (mod.applyBleed) sk.applyBleed = Math.max(sk.applyBleed || 0, mod.applyBleed);
-  if (mod.applyAcid) sk.applyAcid = Math.max(sk.applyAcid || 0, mod.applyAcid);
-  if (mod.pierceBonus) sk.pierceBonus = (sk.pierceBonus || 0) + mod.pierceBonus;
-  if (mod.bonusMult) sk.mult = Number(((sk.mult || 1) + mod.bonusMult).toFixed(2));
-  if (mod.bonusCrit) sk.bonusCrit = (sk.bonusCrit || 0) + mod.bonusCrit;
-  if (mod.summonsElemental && (sk.mp || 0) > 0) sk.summonsElemental = true;
-  if (mod.comboChain) sk.comboChain = true;
-  if (mod.elementalImbue) sk.elementalImbue = true;
-  if (mod.necroRaise) sk.necroRaise = true;
-  if (mod.bloodPricePct) sk.bloodPricePct = mod.bloodPricePct;
-  if (mod.usesHunterAmmo) sk.usesHunterAmmo = true;
-  if (mod.healSummons) sk.healSummons = (sk.healSummons || 0) + mod.healSummons;
-}
-
 function applyPrestigeModifications(prestige) {
   const r = state.run;
   r.heroSprite = prestige.sprite;
   applyPassiveBonus(prestige.passiveBonus);
   if (prestige.flag) r.flags.add(prestige.flag);
-  r.skills.forEach((sk) => applyPrestigeModsToSkill(sk, prestige));
 }
 
 function formatGrowthText(g) {
@@ -1832,19 +1839,22 @@ function openPeasantCraftLevelModal(lvl) {
   });
 }
 
-// Escolha livre entre Ramo A ou Ramo B clicando diretamente na caixa da opcao!
-function openFreeBranchStepModal(lvl) {
+// Escolha livre modular entre Ramo A ou Ramo B (tanto na Classe Base Nv.1..9 quanto no Prestigio Nv.11..19!)
+function openFreeBranchStepModal(lvl, isPrestige = false) {
   const r = state.run;
-  const bA = r.cls.branches.A;
-  const bB = r.cls.branches.B;
+  const prest = isPrestige && r.prestigeId ? r.cls.prestiges[r.prestigeId] : null;
+  const branchesObj = isPrestige && prest ? prest.branches : r.cls.branches;
+  const titleOwner = isPrestige && prest ? prest.name : r.cls.name;
+  const bA = branchesObj.A;
+  const bB = branchesObj.B;
   const nA = bA.nodes[lvl];
   const nB = bB.nodes[lvl];
-  const star = lvl === 9 ? ' ★' : '';
+  const star = (lvl === 9 || lvl === 19) ? ' ★' : '';
 
   const gText = formatGrowthText(r.cls.levelGrowth);
   const html = `
     <div class="choice-mod"><strong>Crescimento padrao (${r.cls.name}):</strong> ${gText}</div>
-    <p>Toque na caixa desejada para o <strong>Nivel ${lvl}${star}</strong>:</p>
+    <p>Toque na caixa desejada para o <strong>Nivel ${lvl}${star} (${titleOwner})</strong>:</p>
     <div class="choice-card clickable" data-branch-pick="A">
       <strong>Ramo A (${bA.name}): ${nA.name}</strong>
       <p>${nA.summary}</p>
@@ -1857,7 +1867,7 @@ function openFreeBranchStepModal(lvl) {
     </div>
   `;
 
-  openModal(`Nivel ${lvl}${star}: Escolha Livre (${r.cls.name})`, html, []);
+  openModal(`Nivel ${lvl}${star}: Escolha Livre (${titleOwner})`, html, []);
   document.querySelectorAll('#modal-body [data-branch-pick]').forEach((card) => {
     card.addEventListener('click', () => {
       const pick = card.dataset.branchPick;
@@ -1867,7 +1877,7 @@ function openFreeBranchStepModal(lvl) {
       unlockTreeNode(lvl, nd);
       sfx.levelUp();
       closeModal();
-      setLog(`Nv.${lvl}: aprendeu ${nd.name} (${br.name})!`);
+      setLog(`Nv.${lvl} (${titleOwner}): aprendeu ${nd.name} (${br.name})!`);
       processNextLevelUp();
     });
   });
@@ -1992,8 +2002,8 @@ function processNextLevelUp() {
           <div><strong>${p.name}</strong><p>${p.tag}</p></div>
         </div>
         <p>${p.desc}</p>
-        <p><strong>Passiva:</strong> ${p.passiveName} (${p.passiveDesc})</p>
-        <div class="choice-mod"><strong>Modifica skills previas:</strong> ${p.modSummary}</div>
+        <p><strong>Passiva Base:</strong> ${p.passiveName} (${p.passiveDesc})</p>
+        <div class="choice-mod"><strong>2 Ramos Modulares (Nv.11 a 19):</strong> ${p.branches.A.name} (${p.branches.A.tag}) / ${p.branches.B.name} (${p.branches.B.tag})</div>
         <span class="choice-tap-hint">TOQUE PARA EVOLUIR</span>
       </div>
     `).join('');
@@ -2013,20 +2023,13 @@ function processNextLevelUp() {
   }
 
   if (lvl >= 11 && lvl <= 19 && lvl % 2 === 1) {
-    const prest = r.cls.prestiges[r.prestigeId];
-    const node = prest.nodes[lvl];
-    unlockTreeNode(lvl, node);
-    openModal(
-      `Nivel ${lvl} (${prest.name}): ${node.name}`,
-      `<div class="choice-card"><strong>${node.name}</strong><p>${node.summary}</p></div>`,
-      [{ label: 'Continuar', cls: 'btn-primary', onClick: () => { closeModal(); processNextLevelUp(); } }]
-    );
+    openFreeBranchStepModal(lvl, true);
     return;
   }
 
   if (lvl === 20) {
     const prest = r.cls.prestiges[r.prestigeId];
-    const ultNode = prest.nodes[20];
+    const ultNode = prest.ultimate;
     r.ultimate = { ...ultNode.ultimate };
     r.ultCharge = MAX_ULT_CHARGE;
     r.unlockedNodes.push({ lvl: 20, name: ultNode.name });
@@ -2071,9 +2074,6 @@ function unlockTreeNode(lvl, node) {
   }
   if (node.skill) {
     const newSk = { ...node.skill };
-    if (r.prestigeId && r.cls && r.cls.prestiges && r.cls.prestiges[r.prestigeId]) {
-      applyPrestigeModsToSkill(newSk, r.cls.prestiges[r.prestigeId]);
-    }
     if (r.skills.length < MAX_ACTIVE_SKILLS) {
       r.skills.push(newSk);
     } else {
@@ -2147,10 +2147,10 @@ function openTreeModal() {
     </div>`;
   }).join('');
 
-  const renderPrestigeNodes = (nodesObj, activeCol) => [11, 13, 15, 17, 19, 20].map((i) => {
+  const renderFreePrestigeNodes = (nodesObj, colKey) => [11, 13, 15, 17, 19].map((i) => {
     const n = nodesObj[i];
-    const unlocked = activeCol && r.level >= i;
-    const isStar = i === 20;
+    const unlocked = r.branchChoices[i] === colKey;
+    const isStar = i === 19;
     return `<div class="tree-node ${unlocked ? 'unlocked' : ''} ${isStar ? 'star' : ''}">
       <strong>Nv.${i}${isStar ? ' ★' : ''}: ${n.name}</strong><br>${n.summary}
     </div>`;
@@ -2162,22 +2162,34 @@ function openTreeModal() {
       <div class="tree-divider">Nv.10: Evolucao de Classe de Prestigio</div>
       <div class="tree-cols">
         <div class="tree-col">
-          <div class="tree-col-head">${pA.name}<br><small>${pA.tag}</small></div>
+          <div class="tree-col-head">${pA.name}<br><small>${pA.branches.A.name} / ${pA.branches.B.name}</small></div>
         </div>
         <div class="tree-col">
-          <div class="tree-col-head">${pB.name}<br><small>${pB.tag}</small></div>
+          <div class="tree-col-head">${pB.name}<br><small>${pB.branches.A.name} / ${pB.branches.B.name}</small></div>
         </div>
       </div>
     `;
   } else {
     const prest = cls.prestiges[r.prestigeId];
+    const pbA = prest.branches.A;
+    const pbB = prest.branches.B;
+    const ult = prest.ultimate;
+    const ultUnlocked = r.level >= 20 || Boolean(r.ultimate);
     prestigeSectionHtml = `
-      <div class="tree-divider">Nv.10: ${prest.name} (${prest.tag})</div>
-      <div class="tree-col chosen">
-        <div class="tree-col-head">${prest.name}<br><small>Ramificacao de Prestigio (Nv.11 a Nv.20)</small></div>
-        <div class="tree-node unlocked"><strong>Passiva (${prest.passiveName}):</strong> ${prest.passiveDesc}</div>
-        <div class="tree-node unlocked"><strong>Mod:</strong> ${prest.modSummary}</div>
-        ${renderPrestigeNodes(prest.nodes, true)}
+      <div class="tree-divider">Nv.10: ${prest.name} (Escolha Livre Nv.11, 13, 15, 17, 19)</div>
+      <div class="tree-root-box"><strong>Passiva Base (${prest.passiveName}):</strong> ${prest.passiveDesc}</div>
+      <div class="tree-cols">
+        <div class="tree-col">
+          <div class="tree-col-head">${pbA.name}<br><small>${pbA.tag}</small></div>
+          ${renderFreePrestigeNodes(pbA.nodes, 'A')}
+        </div>
+        <div class="tree-col">
+          <div class="tree-col-head">${pbB.name}<br><small>${pbB.tag}</small></div>
+          ${renderFreePrestigeNodes(pbB.nodes, 'B')}
+        </div>
+      </div>
+      <div class="tree-node ${ultUnlocked ? 'unlocked' : ''} star" style="margin-top:6px">
+        <strong>Nv.20 ★ ULTIMATE: ${ult.name}</strong><br>${ult.summary}
       </div>
     `;
   }
@@ -3096,8 +3108,25 @@ function startCombat(room, tier) {
   r.magicCastCount = 0;
   r.skillCds = {};
   r.turnMpFlags = { crit: false, combo: false, illus: false };
-  if (r.flags.has('hunter_start_wolf')) summonCustomCreature('wolf');
+  r.barbRageStacks = 0;
+  r.exposedTurns = 0;
+  r.retaliateMult = 0;
+  r.undyingUsed = false;
+  r.martyrUsed = false;
+  r.undyingVampTurns = 0;
+  if (r.flags.has('wd_start_pack')) { summonCustomCreature('wolf'); summonCustomCreature('cat'); }
+  else if (r.flags.has('hunter_start_wolf')) summonCustomCreature('wolf');
   if (r.flags.has('mech_start_bot')) summonCustomCreature('steam_bot');
+  if (r.flags.has('mech_start_medbot')) summonCustomCreature('med_bot');
+  if (r.flags.has('wl_start_imp')) summonCustomCreature('imp');
+  if (r.flags.has('sg_start_spirit')) summonCustomCreature('spirit');
+  if (r.flags.has('nc_start_army')) { summonCustomCreature('skeleton'); summonCustomCreature('zombie'); }
+  if (r.flags.has('ev_start_occult')) {
+    const occ = [['cursed', 'fire'], ['holy', 'lightning'], ['poison', 'water']][Math.floor(Math.random() * 3)];
+    summonElementalFor(occ[0], false, occ[1]);
+  }
+  if (r.flags.has('tot_start_animal')) summonCustomCreature('totem_animal');
+  if (r.flags.has('tot_start_war')) summonCustomCreature('totem_war');
 
   const curBiome = getTheme(r.floor).biomeKey;
   const runExtraSet = new Set(r.runExtraSprites || []);
@@ -3505,7 +3534,23 @@ function dealDamageToEnemy(e, rawDmg) {
 // ==========================================
 // EVOCACOES INDEPENDENTES (ATE 2 COM BARRA DE VIDA)
 // ==========================================
-function summonElementalFor(element, forceAvatar = false) {
+function triggerCorpseExplosion(r, sm) {
+  if (!r || !sm || !r.flags.has('nc_corpse_explosion') || sm.isTotem) return;
+  const liv = getLivingEnemyIndices();
+  if (liv.length === 0) return;
+  const eff = getEffectiveStats(r);
+  const tIdx = liv[0];
+  const e = r.enemies[tIdx];
+  const mult = r.flags.has('nc_start_army') ? 1.25 : 0.90;
+  const tm = getEffectiveTypeMatch('cursed', e.types);
+  const burst = dealDamageToEnemy(e, Math.max(4, Math.round(eff.mag * mult * tm.mult)));
+  const ePt = getEnemyPoint(tIdx);
+  vfx.spawnEffect('shadow_combo', ePt.x, ePt.y, ePt.x, ePt.y);
+  addFloaterAt(`CADAVER -${burst}`, '#c77dff', ePt.x, ePt.y - 14);
+  checkBossPhaseTransitions();
+}
+
+function summonElementalFor(element, forceAvatar = false, secondaryElement = null) {
   const r = state.run;
   const eff = getEffectiveStats(r);
   const offPower = Math.max(eff.atk, eff.mag);
@@ -3571,6 +3616,45 @@ function summonElementalFor(element, forceAvatar = false) {
       tauntChance: 0.25,
       shieldPerTurn: 2,
     };
+  } else if (el === 'cursed') {
+    const mHp = Math.round((14 + r.floor * 10) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Elemental Sombrio',
+      sprite: 'elem_cursed',
+      element: 'cursed',
+      secondaryElement: secondaryElement || 'fire',
+      dmgStyle: 'magic',
+      hp: mHp, maxHp: mHp,
+      atk: Math.max(4, Math.round(offPower * 0.64 * powMult)),
+      tauntChance: 0.30, shieldPerTurn: 3,
+    };
+  } else if (el === 'holy') {
+    const mHp = Math.round((16 + r.floor * 11) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Elemental Serafim',
+      sprite: 'elem_holy',
+      element: 'holy',
+      secondaryElement: secondaryElement || 'lightning',
+      dmgStyle: 'magic',
+      hp: mHp, maxHp: mHp,
+      atk: Math.max(4, Math.round(offPower * 0.60 * powMult)),
+      tauntChance: 0.34, shieldPerTurn: 6,
+    };
+  } else if (el === 'poison') {
+    const mHp = Math.round((15 + r.floor * 10) * hpMult);
+    sm = {
+      id: `sm_${Date.now()}_${Math.random()}`,
+      name: 'Elemental Veneno',
+      sprite: 'elem_poison',
+      element: 'poison',
+      secondaryElement: secondaryElement || 'water',
+      dmgStyle: 'magic',
+      hp: mHp, maxHp: mHp,
+      atk: Math.max(4, Math.round(offPower * 0.62 * powMult)),
+      tauntChance: 0.30, shieldPerTurn: 3,
+    };
   } else {
     const mHp = Math.round((18 + r.floor * 12) * hpMult);
     sm = {
@@ -3586,9 +3670,11 @@ function summonElementalFor(element, forceAvatar = false) {
       shieldPerTurn: 8,
     };
   }
+  if (secondaryElement && !sm.secondaryElement) sm.secondaryElement = secondaryElement;
 
   if (r.summons.length >= MAX_SUMMONS) {
-    r.summons.shift(); // substitui a evocacao mais antiga mantendo limite de 2
+    const oldSm = r.summons.shift();
+    triggerCorpseExplosion(r, oldSm);
   }
   r.summons.push(sm);
   const idx = r.summons.length - 1;
@@ -3608,6 +3694,9 @@ const CUSTOM_SUMMON_SPRITES = {
   dog: 'pet_dog',
   cat: 'pet_cat',
   steam_bot: 'pet_steam_bot',
+  med_bot: 'pet_med_bot',
+  totem_animal: 'totem_animal',
+  totem_war: 'totem_war',
 };
 
 function findAliveCustomSummon(r, kind) {
@@ -3620,6 +3709,7 @@ function getSummonLockReason(r, skill) {
   if (!r || !skill || r.prestigeId === 'evoker') return null;
   if (skill.type === 'summon_custom') {
     const kind = skill.summonKind || 'wolf';
+    if (r.flags.has('nc_endless_undead') && (kind === 'skeleton' || kind === 'zombie')) return null;
     const alive = findAliveCustomSummon(r, kind);
     if (alive) return `${alive.name} ja esta em campo!`;
   }
@@ -3642,7 +3732,10 @@ function summonCustomCreature(kind) {
     spirit: { name: 'Espirito Guardiao', sprite: 'pet_spirit', element: 'water', dmgStyle: 'magic', hpBase: 16, hpFloor: 11, atkMult: 0.66, taunt: 0.34, sh: 6 },
     dog: { name: 'Cao Caramelo', sprite: 'pet_dog', element: 'earth', dmgStyle: 'physical', hpBase: 18, hpFloor: 11, atkMult: 0.50, taunt: 0.52, sh: 4 },
     cat: { name: 'Gato Laranja', sprite: 'pet_cat', element: 'lightning', dmgStyle: 'physical', hpBase: 12, hpFloor: 9, atkMult: 0.66, taunt: 0.24, sh: 0 },
-    steam_bot: { name: 'Robo de Vapor', sprite: 'pet_steam_bot', element: 'earth', dmgStyle: 'physical', hpBase: 19, hpFloor: 12, atkMult: 0.54, taunt: 0.48, sh: 5 },
+    steam_bot: { name: 'Robo Belico', sprite: 'pet_steam_bot', element: 'lightning', dmgStyle: 'physical', hpBase: 18, hpFloor: 11, atkMult: 0.62, taunt: 0.44, sh: 3 },
+    med_bot: { name: 'Robo Medico', sprite: 'pet_med_bot', element: 'water', dmgStyle: 'magic', hpBase: 22, hpFloor: 13, atkMult: 0.34, taunt: 0.42, sh: 10, isMedBot: true },
+    totem_animal: { name: 'Totem Animal', sprite: 'totem_animal', element: 'earth', dmgStyle: 'physical', hpBase: 28, hpFloor: 16, atkMult: 0, taunt: 0.45, sh: 0, isTotem: true },
+    totem_war: { name: 'Totem de Guerra', sprite: 'totem_war', element: 'fire', dmgStyle: 'physical', hpBase: 14, hpFloor: 9, atkMult: 0, taunt: 0.30, sh: 0, isTotem: true },
   };
   const sp = specs[kind] || specs.wolf;
   const mHp = Math.round((sp.hpBase + r.floor * sp.hpFloor) * hpMult);
@@ -3655,11 +3748,17 @@ function summonCustomCreature(kind) {
     dmgStyle: sp.dmgStyle || 'physical',
     hp: mHp,
     maxHp: mHp,
-    atk: Math.max(3, Math.round(offPower * sp.atkMult * powMult)),
+    atk: sp.isTotem ? 0 : Math.max(3, Math.round(offPower * sp.atkMult * powMult)),
     tauntChance: sp.taunt,
     shieldPerTurn: sp.sh,
+    isTotem: Boolean(sp.isTotem),
+    isMedBot: Boolean(sp.isMedBot),
   };
-  if (r.summons.length >= MAX_SUMMONS) r.summons.shift();
+  if (r.summons.length >= MAX_SUMMONS) {
+    const oldSm = r.summons.shift();
+    triggerCorpseExplosion(r, oldSm);
+  }
+  syncHeroCaps(r);
   r.summons.push(sm);
   const idx = r.summons.length - 1;
   playSummonAnim(idx, 'cast', 24);
@@ -3683,7 +3782,9 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   if (!e || e.hp <= 0) return { dmg: 0, isCrit: false, relation: 'neutral' };
   const eff = getEffectiveStats(r);
   const mult = multOverride !== null ? multOverride : (skill.mult || 1);
-  const atkType = getSkillAttackType(skill, eff);
+  let atkType = getSkillAttackType(skill, eff);
+  if (r.flags.has('ht_ammo_imbue') && skill.category === 'physical') atkType = r.hunterAmmo || atkType;
+  else if (r.flags.has('pal_holy_strikes') && (skill.attackType === 'weapon' || skill.category === 'physical')) atkType = 'holy';
   const dmgStyle = getSkillDmgStyle(skill);
   const hasLinkPact = skill.id === 'bx_base' && r.flags.has('bx_link') && (r.summons || []).some((s) => s && s.hp > 0);
   const baseOff = (skill.adaptiveOff ? Math.max(eff.atk, eff.mag) : (dmgStyle === 'magic' ? eff.mag : eff.atk))
@@ -3693,8 +3794,8 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
 
   let atkTotal = baseOff * (1 + eff.skillDmgPct);
   if (r.dodgeFury > 0) atkTotal *= 1.25;
-  if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
-  if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.30;
+  if (r.heroDebuffs.chill > 0 && !r.flags.has('bz_undying_rage')) atkTotal *= 0.8;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && r.magicCastCount > 0 && r.magicCastCount % 2 === 0) atkTotal *= 1.32;
   if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
 
   // Multiplicador de Vantagem de Tipos (1.25x / 0.75x padrao; 1.5x / 0.5x no Eco Elemental)
@@ -3712,16 +3813,20 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
   if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
   if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
-  if (r.prestigeId === 'warlock') {
-    const missingPct = 1 - (r.hp / Math.max(1, r.maxHp));
-    atkTotal *= (1 + missingPct * 0.45);
+  const missingPct = 1 - (r.hp / Math.max(1, r.maxHp));
+  if (r.flags.has('wl_blood_pact')) atkTotal *= (1.28 + missingPct * 0.45);
+  if (r.flags.has('bb_missing_hp_rage')) atkTotal *= (1 + missingPct * 0.40);
+  if (r.flags.has('bz_low_hp_vamp') && missingPct >= 0.50) {
+    const selfDebs = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
+    atkTotal *= (1 + selfDebs * 0.25);
   }
 
   let critChance = eff.crit + (skill.bonusCrit || 0);
-  if (r.flags.has('merc_bleed_crit') && e.bleed > 0) critChance += 0.18;
+  if ((r.flags.has('merc_bleed_crit') || r.flags.has('merc_serrated_poison')) && (e.bleed > 0 || e.poison > 0)) critChance += 0.18;
   const isCrit = forceCrit || r.nextCritGuaranteed || Math.random() < critChance;
   if (r.nextCritGuaranteed) r.nextCritGuaranteed = false;
-  const critMult = 1.65 + (r.passives.critMultBonus || 0);
+  const warDrumsBonus = (r.flags.has('tot_war_drums') && (r.summons || []).some((s) => s && s.hp > 0 && s.kind === 'totem_war')) ? 0.40 : 0;
+  const critMult = 1.65 + (r.passives.critMultBonus || 0) + warDrumsBonus;
 
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
@@ -3733,7 +3838,7 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   let raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (isCrit ? critMult : 1);
   let dmg = Math.max(2, Math.round(raw - effDef * 0.62));
 
-  if (skill.elementalImbue || r.passives.elementalBonus > 0) {
+  if (skill.elementalImbue || r.flags.has('tr_elem_imbue') || r.passives.elementalBonus > 0) {
     dmg += Math.round(baseOff * mult * (r.passives.elementalBonus || 0.3));
   }
 
@@ -4197,9 +4302,17 @@ function executeSkill(skill, isUltimate = false) {
       vfx.addTrauma(0.8); vfx.addHitStop(5); sfx.fire();
       notes.push(`Sacrificou ${sac.name} em explosao (${totalDmgAll} Fogo em TODOS)!`);
     } else {
-      const sm = summonCustomCreature('imp');
-      sfx.summon();
-      notes.push(`Sem evocacao p/ explodir: invocou ${sm.name}!`);
+      const paid = Math.max(1, Math.round(r.hp * 0.08));
+      r.hp = Math.max(1, r.hp - paid);
+      targets.forEach((tIdx) => {
+        const e = r.enemies[tIdx];
+        const ePt = getEnemyPoint(tIdx);
+        totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+        if (e.hp > 0) e.burn = Math.max(e.burn, 3);
+        vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+      });
+      sfx.fire();
+      notes.push(`Sacrificio de Sangue (-${paid} HP, ${totalDmgAll} Fogo em TODOS)!`);
     }
   } else if (skill.type === 'warlock_consume') {
     if (r.summons.length > 0) {
@@ -4273,7 +4386,10 @@ function executeSkill(skill, isUltimate = false) {
     sfx.earth();
     notes.push(`${skill.name} (${totalDmgAll} Terra, +${hl} HP)`);
   } else if (skill.type === 'shaman_beast') {
-    r.beastTurns = 4;
+    r.beastTurns = (skill.beastDuration || 3) + (r.flags.has('sh_longer_beast') ? 1 : 0);
+    if ((r.branchChoices && r.branchChoices[17] === 'A') && r.prestigeId === 'shaman') {
+      r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    }
     const sh = Math.round((skill.shieldBase || 24) * (1 + eff.healPower));
     r.shield += sh;
     vfx.spawnEffect('fury', hPt.x, hPt.y, hPt.x, hPt.y);
@@ -4416,7 +4532,7 @@ function executeSkill(skill, isUltimate = false) {
     notes.push(`ULT GRANDE OBRA ALQUIMICA (${totalDmgAll} em TODOS, +${hl} HP)!`);
   } else if (skill.type === 'mechanic_ult') {
     summonCustomCreature('steam_bot');
-    summonCustomCreature('steam_bot');
+    summonCustomCreature('med_bot');
     r.shield += 35;
     targets.forEach((tIdx) => {
       const ePt = getEnemyPoint(tIdx);
@@ -4427,6 +4543,239 @@ function executeSkill(skill, isUltimate = false) {
     vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
     addFloaterAt('2 ROBOS VAPOR!', '#f7d547', hPt.x, hPt.y, true);
     notes.push(`ULT PROTOCOLO TITA A VAPOR (+2 Robos, +35 ESC, ${totalDmgAll} dano)!`);
+  } else if (skill.type === 'paladin_aegis') {
+    const hl = healHero(r.maxHp * (skill.healPct || 0.28) * (1 + eff.healPower));
+    const sh = Math.round((skill.shieldBase || 26) * (1 + eff.healPower));
+    r.shield += sh;
+    r.dodgeFury = 1; grantedDodgeFury = true;
+    vfx.spawnEffect('holy', hPt.x, hPt.y, hPt.x, hPt.y);
+    vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.holy();
+    addFloaterAt(`+${hl} HP / +${sh} ESC`, '#f7d547', hPt.x, hPt.y, true);
+    notes.push(`${skill.name}: +${hl} HP, +${sh} ESC e +25% ATQ!`);
+  } else if (skill.type === 'holy_purge') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      e.burn = Math.max(e.burn, 3);
+      e.chill = Math.max(e.chill, 2);
+      vfx.spawnEffect('holy', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.holy();
+    notes.push(`${skill.name} (${totalDmgAll} Sagrado + Queima/Gelo)!`);
+  } else if (skill.type === 'merc_riposte' || skill.type === 'dodge_strike') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      if (skill.applyPoison) { e.poison = Math.max(e.poison, skill.applyPoison); e.chill = Math.max(e.chill, 2); }
+      vfx.spawnEffect(getVfxForType(atkType, 'slash'), hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    if (skill.dodgeBonus) r.evadeBonusTurn = Math.max(r.evadeBonusTurn || 0, skill.dodgeBonus);
+    if (skill.shieldBase) r.shield += Math.round(skill.shieldBase * (1 + eff.healPower));
+    if (skill.type === 'merc_riposte') r.retaliateMult = Math.max(r.retaliateMult || 0, 1.25);
+    vfx.spawnEffect('dodge_trail', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.slash();
+    notes.push(`${skill.name} (${totalDmgAll} dano, +${Math.round((skill.dodgeBonus || 0) * 100)}% ESQ)!`);
+  } else if (skill.type === 'trickster_clone_strike') {
+    const multB = (skill.mult || 1.32) * (1 + (r.illusions || 0) * 0.30);
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, multB).dmg;
+      vfx.spawnEffect('lightning', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    r.illusions = Math.min(3, (r.illusions || 0) + 1);
+    sfx.illusion();
+    notes.push(`${skill.name} (${totalDmgAll} dano, +1 Ilusao)!`);
+  } else if (skill.type === 'evoker_occult_summon' || skill.type === 'evoker_planar_pulse') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect(skill.type === 'evoker_planar_pulse' ? 'holy' : 'shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const occ = skill.type === 'evoker_planar_pulse'
+      ? ['holy', 'lightning']
+      : [['cursed', 'fire'], ['holy', 'lightning'], ['poison', 'water']][Math.floor(Math.random() * 3)];
+    const sm = summonElementalFor(occ[0], false, occ[1]);
+    sfx.summon();
+    notes.push(`${skill.name} (${totalDmgAll} dano + ${sm.name})!`);
+  } else if (skill.type === 'summon_command_strike') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      if (skill.applyBleed && e.hp > 0) e.bleed = Math.max(e.bleed, skill.applyBleed);
+      vfx.spawnEffect(getVfxForType(atkType, 'slash'), hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const cmdTarget = ensureValidTarget();
+    let cmdDmg = 0;
+    if (cmdTarget >= 0) {
+      const te = r.enemies[cmdTarget];
+      const ePt = getEnemyPoint(cmdTarget);
+      (r.summons || []).forEach((sm, sIdx) => {
+        if (!sm || sm.hp <= 0 || sm.isTotem || te.hp <= 0) return;
+        const tm = getEffectiveTypeMatch(sm.element, te.types);
+        const bonusLone = (r.flags.has('ht_lone_companion') && r.summons.filter((x) => x && x.hp > 0).length === 1) ? 1.55 : 1.0;
+        const hit = dealDamageToEnemy(te, Math.max(3, Math.round(sm.atk * bonusLone * tm.mult)));
+        cmdDmg += hit;
+        playSummonAnim(sIdx, 'attack', 18);
+      });
+      if (cmdDmg > 0) addFloaterAt(`ALIADOS -${cmdDmg}`, '#4fd1e8', ePt.x, ePt.y - 16);
+    }
+    sfx.multiHit(2);
+    notes.push(`${skill.name} (${totalDmgAll} + ${cmdDmg} dos aliados)!`);
+  } else if (skill.type === 'necro_drain_curse') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      if (e.hp > 0) { e.poison = Math.max(e.poison, 3); e.bleed = Math.max(e.bleed, 3); }
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const hl = healHero(totalDmgAll * 0.35 * (1 + eff.healPower));
+    sfx.magic();
+    addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y);
+    notes.push(`${skill.name} (${totalDmgAll} dano, +${hl} HP, Veneno/Sangra)!`);
+  } else if (skill.type === 'necro_horde') {
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    summonCustomCreature('skeleton');
+    summonCustomCreature('zombie');
+    sfx.summon();
+    notes.push(`${skill.name} (${totalDmgAll} dano + Esqueleto e Zumbi)!`);
+  } else if (skill.type === 'warden_pack_call') {
+    summonCustomCreature('wolf');
+    summonCustomCreature('cat');
+    if (skill.shieldBase) r.shield += Math.round(skill.shieldBase * (1 + eff.healPower));
+    sfx.summon();
+    notes.push(`${skill.name}: Lobo + Lince em campo!`);
+  } else if (skill.type === 'feral_pounce') {
+    const pMult = (skill.mult || 1.38) * (r.beastTurns > 0 ? 1.40 : 1.0);
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, pMult).dmg;
+      if (e.hp > 0 && skill.applyBleed) e.bleed = Math.max(e.bleed, skill.applyBleed);
+      vfx.spawnMultiHit(hPt.x, hPt.y, ePt.x, ePt.y, 2);
+    });
+    sfx.heavySlash();
+    notes.push(`${skill.name} (${totalDmgAll} dano${r.beastTurns > 0 ? ' FERAL' : ''})!`);
+  } else if (skill.type === 'inquisitor_accuse') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      if (e.hp > 0) { e.acid = Math.max(e.acid || 0, 3); e.chill = Math.max(e.chill, 3); }
+      vfx.spawnEffect('holy', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.holy();
+    notes.push(`${skill.name} (${totalDmgAll} Sagrado + Exposicao/Gelo)!`);
+  } else if (skill.type === 'barb_brace' || skill.type === 'barb_retaliate') {
+    if (skill.type === 'barb_retaliate') {
+      targets.forEach((tIdx) => {
+        const ePt = getEnemyPoint(tIdx);
+        totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+        vfx.spawnEffect('earth', hPt.x, hPt.y, ePt.x, ePt.y);
+      });
+    }
+    const hl = healHero(r.maxHp * (skill.healPct || 0.14) * (1 + eff.healPower));
+    r.guardDmgReduction = Math.max(r.guardDmgReduction || 0, skill.guardPct || 0.25);
+    r.retaliateMult = Math.max(r.retaliateMult || 0, skill.type === 'barb_retaliate' ? 1.50 : 0.85);
+    vfx.spawnEffect('fury', hPt.x, hPt.y, hPt.x, hPt.y);
+    sfx.bossRoar();
+    addFloaterAt(`+${hl} HP / REVIDE!`, '#ff944d', hPt.x, hPt.y, true);
+    notes.push(`${skill.name} (+${hl} HP${totalDmgAll > 0 ? `, ${totalDmgAll} dano` : ''}, Contra-Ataque ativo)!`);
+  } else if (skill.type === 'berzerk_rampage') {
+    let hitCount = (skill.hits || 3) + (r.flags.has('bz_extra_hit_low') && r.hp <= r.maxHp * 0.55 ? 1 : 0);
+    for (let i = 0; i < hitCount; i++) {
+      const livNow = getLivingEnemyIndices();
+      if (livNow.length === 0) break;
+      const rIdx = livNow[Math.floor(Math.random() * livNow.length)];
+      const e = r.enemies[rIdx];
+      const ePt = getEnemyPoint(rIdx);
+      totalDmgAll += computeDamageHit(skill, rIdx).dmg;
+      if (e.hp > 0 && skill.applyBleed) { e.bleed = Math.max(e.bleed, skill.applyBleed); e.burn = Math.max(e.burn, 2); }
+      vfx.spawnEffect(skill.attackType === 'fire' ? 'fire' : 'pierce_blood', hPt.x, hPt.y, ePt.x, ePt.y);
+    }
+    r.exposedTurns = 1;
+    vfx.addTrauma(0.55); sfx.multiHit(hitCount);
+    addFloaterAt('EXPOSTO (1t)!', '#ff5978', hPt.x, hPt.y - 14);
+    notes.push(`${skill.name} (${hitCount} golpes aleatorios: ${totalDmgAll} dano; Exposto 1t)!`);
+  } else if (skill.type === 'berzerk_undying_strike') {
+    const missMult = (skill.mult || 1.48) * (1 + (1 - r.hp / Math.max(1, r.maxHp)) * 0.90);
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, missMult).dmg;
+      vfx.spawnEffect('pierce_blood', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    const hl = healHero(totalDmgAll * 0.25);
+    sfx.heavySlash();
+    addFloaterAt(`+${hl} HP`, '#47b865', hPt.x, hPt.y);
+    notes.push(`${skill.name} (${totalDmgAll} dano, +${hl} HP)!`);
+  } else if (skill.type === 'berzerk_scourge') {
+    const selfDebs = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      const enDebs = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
+      const scMult = (skill.mult || 1.35) * (1 + (selfDebs + enDebs) * 0.35);
+      totalDmgAll += computeDamageHit(skill, tIdx, scMult).dmg;
+      vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    sfx.heavySlash();
+    notes.push(`${skill.name} (${totalDmgAll} dano amplificado por penalidades)!`);
+  } else if (skill.type === 'berzerker_ult') {
+    const uMult = (skill.mult || 2.55) * (1 + (1 - r.hp / Math.max(1, r.maxHp)) * 0.60);
+    r.undyingUsed = false;
+    const hl = healHero(r.maxHp * 0.35);
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, uMult, true, true).dmg;
+      if (e.hp > 0) { e.bleed = Math.max(e.bleed, 3); e.burn = Math.max(e.burn, 3); }
+      vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT RAGNAROK SANGRENTO (${totalDmgAll} dano, +${hl} HP, Recusa renovada)!`);
+  } else if (skill.type === 'totem_slam') {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx).dmg;
+      if (e.hp > 0 && skill.applyBleed) e.bleed = Math.max(e.bleed, skill.applyBleed);
+      vfx.spawnEffect(skill.attackType === 'fire' ? 'fire' : 'earth', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    let pulseNotes = '';
+    if ((r.summons || []).some((s) => s && s.hp > 0 && s.kind === 'totem_animal')) {
+      const hl = healHero(r.maxHp * 0.15);
+      addFloaterAt(`TOTEM +${hl} HP`, '#66e693', hPt.x, hPt.y - 14);
+      pulseNotes += ` +${hl} HP Animal`;
+    }
+    if ((r.summons || []).some((s) => s && s.hp > 0 && s.kind === 'totem_war')) {
+      let warBlast = 0;
+      getLivingEnemyIndices().forEach((eIdx) => {
+        const te = r.enemies[eIdx];
+        warBlast += dealDamageToEnemy(te, Math.max(3, Math.round(eff.atk * 0.85)));
+      });
+      pulseNotes += ` +${warBlast} Explosao Guerra`;
+    }
+    sfx.earth();
+    notes.push(`${skill.name} (${totalDmgAll} dano${pulseNotes})!`);
+  } else if (skill.type === 'totemic_ult') {
+    summonCustomCreature('totem_animal');
+    summonCustomCreature('totem_war');
+    const hl = healHero(r.maxHp * 0.35);
+    targets.forEach((tIdx) => {
+      const ePt = getEnemyPoint(tIdx);
+      totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+      vfx.spawnEffect('earth', hPt.x, hPt.y, ePt.x, ePt.y);
+    });
+    vfx.addTrauma(0.9); vfx.addHitStop(6); sfx.ultimate();
+    notes.push(`ULT SANTUARIO DOS ANCESTRAIS (2 Totens + +${hl} HP + ${totalDmgAll} dano)!`);
   } else if (skill.type === 'peasant_steal') {
     let stolen = 0;
     targets.forEach((tIdx) => {
@@ -4442,26 +4791,53 @@ function executeSkill(skill, isUltimate = false) {
     notes.push(`Chave Mestra (${totalDmgAll} dano, roubou +${stolen}g)!`);
   }
 
-  // Modificacoes de Prestigio e Passivas extras
-  if (skill.bloodPricePct && r.hp > 2) {
-    const hpPaid = Math.max(1, Math.round(r.hp * skill.bloodPricePct));
+  // Passivas modulares dos Ramos de Prestigio
+  if (r.flags.has('wl_blood_pact') && targets.length > 0 && (skill.mp || 0) > 0 && r.hp > 2) {
+    const hpPaid = Math.max(1, Math.round(r.hp * 0.04));
     r.hp = Math.max(1, r.hp - hpPaid);
     if (r.flags.has('wl_pain_power')) { r.dodgeFury = 1; grantedDodgeFury = true; }
-    if (r.flags.has('wl_chaos_burn')) r.heroDebuffs.burn = Math.max(r.heroDebuffs.burn, 1);
     notes.push(`[-${hpPaid} HP Pacto]`);
   }
-  if (skill.necroRaise && Math.random() < 0.35 && r.summons.length < MAX_SUMMONS) {
+  if (r.flags.has('nc_corpse_explosion') && skill.category === 'magic' && (skill.mp || 0) > 0 && Math.random() < 0.40) {
     summonCustomCreature('zombie');
     notes.push('[Ergueu Zumbi]');
   }
   if (skill.healSummons && r.summons.length > 0) {
     r.summons.forEach((sm) => { sm.hp = Math.min(sm.maxHp, sm.hp + skill.healSummons); });
   }
-  if (r.flags.has('ar_repair_on_skill') && (skill.mp || 0) > 0 && r.summons.length > 0) {
-    r.summons.forEach((sm) => { sm.hp = Math.min(sm.maxHp, sm.hp + 10); });
+  if ((r.flags.has('ar_repair_on_skill') || r.flags.has('sg_start_spirit') || r.flags.has('mech_med_protocol') || r.flags.has('ht_lone_companion')) && r.summons.length > 0) {
+    const rep = r.flags.has('mech_med_protocol') ? 14 : 12;
+    r.summons.forEach((sm) => { sm.hp = Math.min(sm.maxHp, sm.hp + rep); });
+    if (r.flags.has('mech_med_protocol') && (skill.mp || 0) > 0) r.shield += 10;
   }
-  if (skill.applyAcid && skill.type !== 'acid_splash' && skill.type !== 'alch_bomb') {
-    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e && e.hp > 0) e.acid = Math.max(e.acid || 0, skill.applyAcid); });
+  if (r.flags.has('am_mana_ward') && skill.category === 'magic' && (skill.mp || 0) > 0) {
+    r.shield += 12;
+  }
+  if (r.flags.has('pr_redeem_buff') && (skill.healBase || skill.healPct || skill.shieldBase)) {
+    r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
+    r.dodgeFury = 1; grantedDodgeFury = true;
+  }
+  if ((skill.applyAcid || r.flags.has('al_acid_coating')) && skill.type !== 'acid_splash' && skill.type !== 'alch_bomb') {
+    const acTurns = skill.applyAcid || 2;
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e && e.hp > 0) e.acid = Math.max(e.acid || 0, acTurns); });
+  }
+  if (r.flags.has('merc_serrated_poison') && skill.category === 'physical') {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e && e.hp > 0) { e.bleed = Math.max(e.bleed, 2); e.poison = Math.max(e.poison, 2); } });
+  }
+  if (r.flags.has('pal_holy_burn') && (atkType === 'holy' || skill.holy || r.flags.has('pal_holy_strikes'))) {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e && e.hp > 0) e.burn = Math.max(e.burn, 2); });
+  }
+  if (r.flags.has('am_elem_catalyst') && skill.category === 'magic' && targets.length > 0) {
+    targets.forEach((tIdx) => {
+      const e = r.enemies[tIdx];
+      if (e && e.hp > 0) {
+        if (Math.random() < 0.5) e.burn = Math.max(e.burn, 2);
+        else e.chill = Math.max(e.chill, 2);
+      }
+    });
+  }
+  if (skill.id === 'cl_base' && r.flags.has('iq_basic_accuse')) {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e && e.hp > 0) { e.burn = Math.max(e.burn, 2); e.chill = Math.max(e.chill, 2); } });
   }
   if (skill.id === 'rg_base' && r.flags.has('rg_basic_poison')) {
     targets.forEach((tIdx) => {
@@ -4479,8 +4855,8 @@ function executeSkill(skill, isUltimate = false) {
   if (r.flags.has('rn_trap_chill') && skill.mp > 0) {
     targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e.hp > 0) e.chill = Math.max(e.chill, 2); });
   }
-  if (r.flags.has('ht_trap_master') && skill.mp > 0) {
-    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e.hp > 0) tryApplyStun(e, 0.18); });
+  if ((r.flags.has('ht_trap_master') || r.flags.has('ht_ammo_imbue')) && skill.mp > 0) {
+    targets.forEach((tIdx) => { const e = r.enemies[tIdx]; if (e && e.hp > 0) tryApplyStun(e, 0.18); });
   }
 
   // Modificacoes de Prestigio e Sets
@@ -4496,7 +4872,7 @@ function executeSkill(skill, isUltimate = false) {
   if (r.flags.has('mg_rock_shield') && (skill.element === 'water' || skill.element === 'earth')) {
     r.shield += 10; vfx.spawnEffect('shield', hPt.x, hPt.y, hPt.x, hPt.y);
   }
-  if (skill.summonsElemental && (skill.mp || 0) > 0 && skill.type !== 'summon_golem') {
+  if ((skill.summonsElemental || (r.flags.has('ev_spell_summon') && skill.category === 'magic')) && (skill.mp || 0) > 0 && !['summon_golem', 'evoker_occult_summon', 'evoker_planar_pulse'].includes(skill.type)) {
     if (r.summons.length < MAX_SUMMONS) {
       const sm = summonElementalFor(skill.element || atkType || 'fire');
       notes.push(`[Evocou ${sm.name}]`);
@@ -4519,7 +4895,7 @@ function executeSkill(skill, isUltimate = false) {
       }
     });
   }
-  if (skill.elementalImbue) {
+  if (skill.elementalImbue || r.flags.has('tr_elem_imbue')) {
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
       if (!e || e.hp <= 0) return;
@@ -4562,20 +4938,54 @@ function runSummonsAttackPhase() {
   livingSummons.forEach((sm, sIdx) => {
     setTimeout(() => {
       if (!state.run || state.run.mode !== 'combat' || combatSeq !== seq || sm.hp <= 0) return;
+      const sPt = getSummonPoint(sIdx);
+      const hPt = getHeroPoint();
+      if (sm.isTotem) {
+        if (sm.kind === 'totem_animal') {
+          const hl = healHero(r.maxHp * 0.10);
+          if (r.flags.has('tot_bear_ward')) {
+            const dk = ['poison', 'burn', 'bleed', 'chill'].find((k) => (r.heroDebuffs[k] || 0) > 0);
+            if (dk) r.heroDebuffs[dk] = 0;
+          }
+          vfx.spawnEffect('heal', sPt.x, sPt.y, hPt.x, hPt.y);
+          addFloaterAt(`TOTEM +${hl} HP`, '#66e693', hPt.x, hPt.y - 12);
+        } else if (sm.kind === 'totem_war') {
+          vfx.spawnEffect('fury', sPt.x, sPt.y, hPt.x, hPt.y);
+          addFloaterAt('TOTEM +ATQ/CRIT', '#ff944d', sPt.x, sPt.y - 10);
+        }
+        updateGameUI();
+        return;
+      }
+      if (sm.isMedBot) {
+        const medMult = (r.branchChoices && r.branchChoices[19] === 'B' && r.prestigeId === 'mechanic') ? 2 : 1;
+        const hl = healHero((8 + r.floor * 2) * medMult * (1 + eff.healPower));
+        r.shield += sm.shieldPerTurn || 10;
+        addFloaterAt(`MED +${hl} HP`, '#4fd1e8', hPt.x, hPt.y - 12);
+      }
       const targetIdx = ensureValidTarget();
       if (targetIdx < 0) return;
       const e = state.run.enemies[targetIdx];
-      const sPt = getSummonPoint(sIdx);
       const ePt = getEnemyPoint(targetIdx);
 
-      const hits = ((r.flags.has('ev_double_strike') || r.flags.has('peasant_pack_love')) && (e.burn > 0 || e.chill > 0 || e.stun > 0 || e.poison > 0 || (e.acid || 0) > 0)) ? 2 : 1;
-      const tm = getEffectiveTypeMatch(sm.element, e.types);
+      const hasDoubleFlag = r.flags.has('ev_double_strike') || r.flags.has('ev_symbiotic_double') || r.flags.has('peasant_pack_love');
+      const hits = (hasDoubleFlag && (e.burn > 0 || e.chill > 0 || e.stun > 0 || e.poison > 0 || (e.acid || 0) > 0)) ? 2 : 1;
+      let tm = getEffectiveTypeMatch(sm.element, e.types);
+      if (sm.secondaryElement || r.flags.has('ev_prismatic_summons')) {
+        const tm2 = getEffectiveTypeMatch(sm.secondaryElement || 'lightning', e.types);
+        if (tm2.mult > tm.mult) tm = tm2;
+        if (r.flags.has('ev_prismatic_summons')) {
+          if (sm.element === 'fire' || sm.element === 'cursed') e.burn = Math.max(e.burn, 2);
+          else if (sm.element === 'water') e.chill = Math.max(e.chill, 2);
+          else if (sm.element === 'poison') e.poison = Math.max(e.poison, 2);
+        }
+      }
+      const loneMult = (r.flags.has('ht_lone_companion') && livingSummons.length === 1) ? 1.55 : 1.0;
       let smDef = (sm.dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def);
       if ((e.acid || 0) > 0) smDef *= 0.62;
-      const raw = Math.max(2, Math.round(sm.atk * hits * tm.mult - smDef * 0.4));
+      const raw = Math.max(2, Math.round(sm.atk * loneMult * hits * tm.mult - smDef * 0.4));
       const dealt = dealDamageToEnemy(e, raw);
-      if (sm.shieldPerTurn > 0) r.shield += sm.shieldPerTurn;
-      if (r.flags.has('bx_summon_leech') && dealt > 0) healHero(Math.max(1, Math.round(dealt * 0.12)));
+      if (!sm.isMedBot && sm.shieldPerTurn > 0) r.shield += sm.shieldPerTurn;
+      if ((r.flags.has('bx_summon_leech') || r.flags.has('wl_start_imp')) && dealt > 0) healHero(Math.max(1, Math.round(dealt * 0.12)));
 
       playSummonAnim(sIdx, 'attack', 20);
       playEnemyAnim(targetIdx, 'hurt', 16);
@@ -4619,6 +5029,7 @@ function enemyTurnPhase() {
     if (dot > 0) {
       const ePt = getEnemyPoint(idx);
       e.hp = Math.max(0, e.hp - dot);
+      if (r.flags.has('nc_dot_leech')) healHero(Math.max(1, Math.round(dot * 0.28)));
       playEnemyAnim(idx, 'hurt', 14);
       vfx.spawnParticles(ePt.x, ePt.y, '#f08c2e', 8, 2.4, -0.05, 3);
       sfx.dotTick();
@@ -4641,6 +5052,7 @@ function enemyTurnPhase() {
   if (r.heroDebuffs.bleed > 0) { heroDot += 6 + r.floor; r.heroDebuffs.bleed -= 1; }
   if (r.heroDebuffs.chill > 0) r.heroDebuffs.chill -= 1;
   if (heroDot > 0) {
+    if (r.flags.has('bz_undying_rage')) heroDot = Math.max(1, Math.round(heroDot * 0.50));
     r.hp = Math.max(0, r.hp - heroDot);
     playHeroAnim('hurt', 16);
     pulseUi('pkmn-hero-plate', 'ui-hit-pulse');
@@ -4811,8 +5223,15 @@ function executeSingleEnemyAction(idx) {
       sfx.hurt();
       const tag = formatTypeRelTag(tm);
       addFloaterAt(`-${totalSmDmg}${tag}`, '#ffb26b', sPt.x, sPt.y);
+      if (sm.isTotem && r.flags.has('tot_splinter_revenge') && e.hp > 0) {
+        const spl = dealDamageToEnemy(e, Math.max(3, Math.round(eff.atk * 1.10)));
+        addFloaterAt(`FARPAS -${spl}`, '#ff944d', ePt.x, ePt.y - 14);
+        checkBossPhaseTransitions();
+      }
       if (sm.hp <= 0) {
+        triggerCorpseExplosion(r, sm);
         r.summons = r.summons.filter((x) => x.hp > 0);
+        syncHeroCaps(r);
         vfx.spawnParticles(sPt.x, sPt.y, '#4fd1e8', 18, 3.6, 0.05, 4);
         setLog(`${e.name} atacou e destruiu ${sm.name} (-${totalSmDmg} HP) no seu lugar!`);
       } else {
@@ -4833,7 +5252,9 @@ function executeSingleEnemyAction(idx) {
     sfx.illusion(); setTimeout(() => sfx.lightning(), 90);
     addFloaterAt('ILUSAO!', '#9c4ce8', hPt.x, hPt.y, true);
     const tm = getEffectiveTypeMatch('lightning', e.types);
-    const counter = dealDamageToEnemy(e, Math.round(Math.max(eff.atk, eff.mag) * 0.75 * tm.mult));
+    const ilMult = r.flags.has('tr_strong_illusion') ? 1.10 : 0.75;
+    const counter = dealDamageToEnemy(e, Math.round(Math.max(eff.atk, eff.mag) * ilMult * tm.mult));
+    if (r.flags.has('tr_illusion_counter')) r.shield += 10;
     playEnemyAnim(idx, 'hurt', 18);
     addFloaterAt(`-${counter} RAIO`, '#4fd1e8', ePt.x, ePt.y);
     if (r.flags.has('tr_illusion_counter') && !(r.turnMpFlags && r.turnMpFlags.illus)) {
@@ -4855,14 +5276,23 @@ function executeSingleEnemyAction(idx) {
     addFloaterAt('ESQUIVA!', '#4fd1e8', hPt.x, hPt.y, true);
     let extra = '';
     if (r.flags.has('w_dodge_fury')) { r.dodgeFury = 1; extra += ' (+25% ATQ!)'; }
-    if (r.flags.has('w_dodge_counter') || r.flags.has('tr_illusion_counter')) {
-      const cDmg = dealDamageToEnemy(e, Math.round(Math.max(eff.atk, eff.mag) * 0.85));
+    if (r.flags.has('as_dodge_crit')) {
+      r.nextCritGuaranteed = true;
+      r.mp = Math.min(r.maxMp, r.mp + 4);
+      extra += ' (Critico pronto!)';
+    }
+    if (r.flags.has('w_dodge_counter') || r.flags.has('tr_illusion_counter') || r.flags.has('as_dodge_shield_counter') || r.flags.has('merc_vengeful_counter') || (r.retaliateMult || 0) > 0) {
+      const cMult = r.flags.has('as_dodge_shield_counter') ? 1.10 : (r.flags.has('merc_vengeful_counter') ? 0.95 : Math.max(0.85, r.retaliateMult || 0));
+      const cDmg = dealDamageToEnemy(e, Math.round(Math.max(eff.atk, eff.mag) * cMult));
+      if (r.flags.has('as_dodge_shield_counter')) r.shield += 14;
+      if (r.flags.has('bb_counter_bleed_heal') && e.hp > 0) { e.bleed = Math.max(e.bleed, 2); healHero(7); }
       vfx.spawnEffect('slash', hPt.x, hPt.y, ePt.x, ePt.y); playEnemyAnim(idx, 'hurt', 18); sfx.slash();
       addFloaterAt(`CONTRA -${cDmg}`, '#f7d547', ePt.x, ePt.y);
       if (r.flags.has('tr_illusion_counter') && !(r.turnMpFlags && r.turnMpFlags.illus)) {
         if (!r.turnMpFlags) r.turnMpFlags = { crit: false, combo: false, illus: false };
         r.turnMpFlags.illus = true;
-        r.mp = Math.min(r.maxMp, r.mp + 4);
+        r.mp = Math.min(r.maxMp, r.mp + 5);
+        r.shield += 10;
       }
       extra += ` Contra (-${cDmg})!`;
     }
@@ -4886,11 +5316,16 @@ function executeSingleEnemyAction(idx) {
   for (let h = 0; h < hits; h++) {
     let dmg = Math.max(2, Math.round(intent.dmg * tmHero.mult - heroDefStat * 0.58));
     let passiveRed = eff.dmgReduction;
-    if ((r.flags.has('peasant_pack_love') || r.flags.has('ev_symbiotic') || r.flags.has('bx_link')) && r.summons.some((s) => s.hp > 0)) {
-      passiveRed += r.flags.has('peasant_pack_love') ? 0.25 : (r.flags.has('ev_symbiotic') ? 0.18 : 0.12);
+    const hasAliveSummon = r.summons.some((s) => s && s.hp > 0);
+    if ((r.flags.has('peasant_pack_love') || r.flags.has('ev_symbiotic') || r.flags.has('ev_symbiotic_double') || r.flags.has('bx_link')) && hasAliveSummon) {
+      passiveRed += r.flags.has('peasant_pack_love') ? 0.25 : ((r.flags.has('ev_symbiotic') || r.flags.has('ev_symbiotic_double')) ? 0.18 : 0.12);
     }
-    const cappedRed = Math.min(0.48, passiveRed) + (r.guardDmgReduction || 0);
-    dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.68, cappedRed))));
+    if (r.flags.has('tot_bear_ward') && r.summons.some((s) => s && s.hp > 0 && s.kind === 'totem_animal')) {
+      passiveRed += 0.20;
+    }
+    const cappedRed = Math.min(0.52, passiveRed) + (r.guardDmgReduction || 0);
+    dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.70, cappedRed))));
+    if ((r.exposedTurns || 0) > 0) dmg = Math.round(dmg * 1.20);
     if (eff.reflectPct > 0) totalReflected += Math.max(1, Math.round(dmg * eff.reflectPct));
     if (r.shield > 0) { const abs = Math.min(r.shield, dmg); r.shield -= abs; dmg -= abs; }
     r.hp = Math.max(0, r.hp - dmg);
@@ -4907,6 +5342,20 @@ function executeSingleEnemyAction(idx) {
     }
   }
 
+  if (totalTaken > 0) {
+    if (r.flags.has('bb_rage_on_hit')) r.barbRageStacks = Math.min(5, (r.barbRageStacks || 0) + 1);
+    const hasDirectCounter = r.flags.has('bb_thorns_counter') || r.flags.has('merc_vengeful_counter') || (r.retaliateMult || 0) > 0;
+    if (hasDirectCounter && e.hp > 0) {
+      let retMult = r.flags.has('merc_vengeful_counter') ? 0.95 : (r.flags.has('bb_thorns_counter') ? 0.80 : 0);
+      if ((r.retaliateMult || 0) > 0) retMult = Math.max(retMult * (r.retaliateMult >= 1.4 ? 1.8 : 1.15), r.retaliateMult);
+      if (r.flags.has('bb_counter_bleed_heal')) retMult *= 1.25;
+      const retDmg = dealDamageToEnemy(e, Math.max(3, Math.round(eff.atk * retMult)));
+      if (r.flags.has('bb_counter_bleed_heal')) { if (e.hp > 0) e.bleed = Math.max(e.bleed, 2); if (r.hp > 0) healHero(7); }
+      vfx.spawnEffect('slash', hPt.x, hPt.y, ePt.x, ePt.y);
+      addFloaterAt(`REVIDE -${retDmg}!`, '#ffae2b', ePt.x, ePt.y - 12);
+      checkBossPhaseTransitions();
+    }
+  }
   if (totalReflected > 0) {
     dealDamageToEnemy(e, totalReflected);
     addFloaterAt(`REFLETE -${totalReflected}`, '#deb887', ePt.x, ePt.y);
@@ -4962,6 +5411,9 @@ function finishTurnCycle() {
   r.evasiveTurn = 0;
   r.guardDmgReduction = 0;
   r.evadeBonusTurn = 0;
+  r.retaliateMult = 0;
+  if ((r.exposedTurns || 0) > 0) r.exposedTurns -= 1;
+  if ((r.undyingVampTurns || 0) > 0) r.undyingVampTurns -= 1;
   // Barreira nao utilizada se deteriora ao fim do turno: perde 50% + 5
   if (r.shield > 0) {
     const prevSh = r.shield;
@@ -5151,7 +5603,7 @@ function winCombat() {
         metaDirty = true;
         clearMsg += ` ★ SELO DE CONQUISTA DO ANDAR 30 desbloqueado para ${r.cls.name}!`;
         if (hasMasterCrown()) {
-          clearMsg += ' COROA SOBERANA DESBLOQUEADA NO TOPO DO MENU (todos os 9 selos conquistados)!';
+          clearMsg += ` COROA SOBERANA DESBLOQUEADA NO TOPO DO MENU (todos os ${HERO_CLASSES.length} selos conquistados)!`;
         }
       }
     }
@@ -5370,62 +5822,36 @@ function resetRunSkillsOnly(r, onComplete = null) {
     return;
   }
 
-  // Classes normais: mantem a Classe de Prestigio escolhida (e sua Ultimate/passivas de prestigio) INTACTA!
-  // Reseta apenas as habilidades e escolhas dos ramos (Nv.1, 3, 5, 7, 9) + reoferece as skills ativas do Prestigio atual!
+  // Classes normais: mantem a Classe de Prestigio escolhida (e sua Ultimate/passiva base Nv.10) INTACTA!
+  // Reseta todas as escolhas modulares dos ramos da Classe Base (Nv.1..9) e do Prestigio (Nv.11..19)!
+  const prest = (r.prestigeId && r.cls.prestiges) ? r.cls.prestiges[r.prestigeId] : null;
   Object.entries(r.branchChoices || {}).forEach(([lvlStr, pick]) => {
-    const br = r.cls.branches && r.cls.branches[pick];
-    const nd = br && br.nodes && br.nodes[Number(lvlStr)];
+    const lvNum = Number(lvlStr);
+    const branchesSrc = (lvNum >= 11 && prest && prest.branches) ? prest.branches : r.cls.branches;
+    const br = branchesSrc && branchesSrc[pick];
+    const nd = br && br.nodes && br.nodes[lvNum];
     if (!nd) return;
     if (nd.passiveBonus) removePassiveBonusFromRun(r, nd.passiveBonus);
     if (nd.flag) r.flags.delete(nd.flag);
   });
+  if (prest && prest.flag) r.flags.add(prest.flag);
   r.branchChoices = {};
-  r.unlockedNodes = (r.unlockedNodes || []).filter((n) => ![1, 3, 5, 7, 9].includes(n.lvl));
+  r.unlockedNodes = (r.unlockedNodes || []).filter((n) => ![1, 3, 5, 7, 9, 11, 13, 15, 17, 19].includes(n.lvl));
 
-  const prest = (r.prestigeId && r.cls.prestiges) ? r.cls.prestiges[r.prestigeId] : null;
-  const starterSkills = r.cls.baseDefenseSkill
+  r.skills = r.cls.baseDefenseSkill
     ? [{ ...r.cls.baseSkill }, { ...r.cls.baseDefenseSkill }]
     : [{ ...r.cls.baseSkill }];
-  if (prest) {
-    starterSkills.forEach((sk) => applyPrestigeModsToSkill(sk, prest));
-  }
-  r.skills = starterSkills;
   r.pendingSkills = [];
 
   syncHeroCaps(r);
   r.hp = Math.max(1, Math.min(r.maxHp, Math.round(r.maxHp * hpRatio)));
   r.mp = Math.max(0, Math.min(r.maxMp, Math.round(r.maxMp * mpRatio)));
 
-  const prestActiveSkills = [];
-  if (prest && prest.nodes) {
-    [11, 13, 15, 17, 19].forEach((lv) => {
-      if (r.level >= lv && prest.nodes[lv] && prest.nodes[lv].skill) {
-        const pSk = { ...prest.nodes[lv].skill };
-        applyPrestigeModsToSkill(pSk, prest);
-        prestActiveSkills.push(pSk);
-      }
-    });
-  }
-
-  const finalDone = () => {
+  const selectableLevels = prest ? [1, 3, 5, 7, 9, 11, 13, 15, 17, 19] : [1, 3, 5, 7, 9];
+  r.levelQueue = selectableLevels.filter((lv) => r.level >= lv);
+  r.postLevelCallback = () => {
     saveActiveRun();
     if (onComplete) onComplete();
-  };
-
-  r.levelQueue = [1, 3, 5, 7, 9].filter((lv) => r.level >= lv);
-  r.postLevelCallback = () => {
-    if (prestActiveSkills.length > 0) {
-      prestActiveSkills.forEach((pSk) => {
-        if (r.skills.length < MAX_ACTIVE_SKILLS) r.skills.push(pSk);
-        else r.pendingSkills.push(pSk);
-      });
-      if (r.pendingSkills.length > 0) {
-        r.postLevelCallback = finalDone;
-        processNextLevelUp();
-        return;
-      }
-    }
-    finalDone();
   };
   processNextLevelUp();
 }
@@ -5706,6 +6132,7 @@ const CLASS_TRAP_ODDS = {
   bruxo:     { disarm: 0.54, jumpBase: 0.34, bracePct: 0.54 },
   cleric:    { disarm: 0.50, jumpBase: 0.30, bracePct: 0.42 },
   warrior:   { disarm: 0.44, jumpBase: 0.32, bracePct: 0.36 },
+  barbarian: { disarm: 0.36, jumpBase: 0.44, bracePct: 0.28 },
   peasant:   { disarm: 0.38, jumpBase: 0.34, bracePct: 0.52 },
 };
 
@@ -6245,6 +6672,24 @@ function handleHeroDeath(fromEnemyTurn = false) {
     }
   };
 
+  if (r.mode === 'combat' && r.flags.has('bz_undying_rage') && !r.undyingUsed) {
+    r.undyingUsed = true;
+    r.hp = r.flags.has('bz_undying_master') ? Math.max(1, Math.round(r.maxHp * 0.20)) : 1;
+    r.undyingVampTurns = 2;
+    if (r.flags.has('bz_undying_master')) r.nextCritGuaranteed = true;
+    sfx.bossRoar(); addFloaterAt('IMORTAL (1 HP)!', '#ff3b52', hPt.x, hPt.y, true);
+    finalizeReviveState('RECUSA EM CAIR! O Berzerker permaneceu de pe com furia vampirica!', true);
+    return true;
+  }
+
+  if (r.mode === 'combat' && r.flags.has('pal_martyr_save') && !r.martyrUsed) {
+    r.martyrUsed = true;
+    r.hp = Math.max(1, Math.round(r.maxHp * 0.25));
+    sfx.holy(); addFloaterAt('MARTIR!', '#fff099', hPt.x, hPt.y, true);
+    finalizeReviveState('Martir Imortal! A luz divina manteve voce de pe com 25% de Vida!', true);
+    return true;
+  }
+
   if (eff.skeletonRevive && !r.skeletonReviveUsed) {
     r.skeletonReviveUsed = true;
     r.hp = Math.round(r.maxHp * 0.3);
@@ -6366,7 +6811,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
   const r = state.run;
   if (!r || !r.enemies || r.enemies.length === 0) return null;
   if (skill.targetMode === 'self') return null;
-  const nonDmgTypes = new Set(['shield_heal', 'starter_defend', 'starter_evade', 'summon_golem', 'summon_custom', 'illusion_mirror', 'spirit_heal_all', 'warlock_consume']);
+  const nonDmgTypes = new Set(['shield_heal', 'starter_defend', 'starter_evade', 'summon_golem', 'summon_custom', 'illusion_mirror', 'spirit_heal_all', 'warlock_consume', 'paladin_aegis', 'barb_brace', 'warden_pack_call']);
   if (nonDmgTypes.has(skill.type)) return null;
 
   const tIdx = ensureValidTarget();
@@ -6382,13 +6827,27 @@ function estimateSkillDamage(skill, isUltimate = false) {
   const targetDefStat = dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def;
   let mult = skill.mult || 1;
   let atkType = getSkillAttackType(skill, eff);
-  let fullPierce = ['pierce', 'pierce_bleed', 'curse_detonate', 'paladin_ult', 'merc_ult', 'archmage_ult', 'evoker_ult', 'trickster_ult', 'necro_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'spirit_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'peasant_steal'].includes(skill.type);
-  let forceCrit = ['ambush', 'paladin_ult', 'archmage_ult', 'trickster_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron'].includes(skill.type) || r.nextCritGuaranteed;
+  let fullPierce = ['pierce', 'pierce_bleed', 'curse_detonate', 'paladin_ult', 'merc_ult', 'archmage_ult', 'evoker_ult', 'trickster_ult', 'necro_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'spirit_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'peasant_steal', 'berzerker_ult', 'totemic_ult'].includes(skill.type);
+  let forceCrit = ['ambush', 'paladin_ult', 'archmage_ult', 'trickster_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'berzerker_ult', 'totemic_ult'].includes(skill.type) || r.nextCritGuaranteed;
 
   let hits = 1;
   const livingCount = getLivingEnemyIndices().length;
   if (skill.type === 'multi') {
     hits = (livingCount === 1 || skill.targetMode === 'all') ? (skill.hits || 2) : 1;
+  } else if (skill.type === 'berzerk_rampage') {
+    hits = (skill.hits || 3) + (r.flags.has('bz_extra_hit_low') && r.hp <= r.maxHp * 0.55 ? 1 : 0);
+  } else if (skill.type === 'feral_pounce' && r.beastTurns > 0) {
+    mult *= 1.40;
+  } else if (skill.type === 'trickster_clone_strike') {
+    mult *= (1 + (r.illusions || 0) * 0.30);
+  } else if (skill.type === 'berzerk_undying_strike') {
+    mult *= (1 + (1 - r.hp / Math.max(1, r.maxHp)) * 0.90);
+  } else if (skill.type === 'berzerker_ult') {
+    mult *= (1 + (1 - r.hp / Math.max(1, r.maxHp)) * 0.60);
+  } else if (skill.type === 'berzerk_scourge') {
+    const sDeb = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
+    const eDeb = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
+    mult *= (1 + (sDeb + eDeb) * 0.35);
   } else if (skill.type === 'merc_ult') {
     hits = skill.hits || 2;
   } else if (skill.type === 'warden_ult') {
@@ -6405,8 +6864,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
     else if (e.poison > 0) { mult *= 1.2; }
     else if (e.bleed > 0) { mult *= 1.4; forceCrit = true; fullPierce = true; }
   } else if (skill.type === 'warlock_explode') {
-    if (r.summons.length === 0) return null;
-    mult *= 1.25;
+    if (r.summons.length > 0) mult *= 1.25;
   } else if (skill.type === 'warlock_ult') {
     mult *= (1 + r.summons.length * 0.45);
   } else if (skill.type === 'hunter_cycle_ammo') {
@@ -6419,9 +6877,11 @@ function estimateSkillDamage(skill, isUltimate = false) {
     const beastPct = dmgStyle === 'magic' ? 0.35 : 0.45;
     atkTotal = (baseOff + Math.round(baseOff * beastPct)) * (1 + eff.skillDmgPct);
   }
+  if (r.flags.has('ht_ammo_imbue') && skill.category === 'physical') atkType = r.hunterAmmo || atkType;
+  else if (r.flags.has('pal_holy_strikes') && (skill.attackType === 'weapon' || skill.category === 'physical')) atkType = 'holy';
   if (r.dodgeFury > 0) atkTotal *= 1.25;
-  if (r.heroDebuffs.chill > 0) atkTotal *= 0.8;
-  if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) atkTotal *= 1.30;
+  if (r.heroDebuffs.chill > 0 && !r.flags.has('bz_undying_rage')) atkTotal *= 0.8;
+  if (skill.category === 'magic' && r.flags.has('am_resonance') && ((r.magicCastCount + 1) % 2 === 0)) atkTotal *= 1.32;
   if (r.flags.has('mg_control_amp') && (e.chill > 0 || e.stun > 0)) atkTotal *= 1.3;
 
   const typeMatch = getEffectiveTypeMatch(atkType, e.types);
@@ -6433,9 +6893,16 @@ function estimateSkillDamage(skill, isUltimate = false) {
   if (negCount > 0 && r.passives.comboBonus > 0) atkTotal *= (1 + r.passives.comboBonus);
   if (negCount > 0 && r.flags.has('as_opportunist')) atkTotal *= (1 + negCount * 0.22);
   if (negCount >= 2 && r.flags.has('bx_torment')) atkTotal *= 1.25;
-  if (r.prestigeId === 'warlock') atkTotal *= (1 + (1 - r.hp / Math.max(1, r.maxHp)) * 0.45);
+  const missEst = 1 - (r.hp / Math.max(1, r.maxHp));
+  if (r.flags.has('wl_blood_pact')) atkTotal *= (1.28 + missEst * 0.45);
+  if (r.flags.has('bb_missing_hp_rage')) atkTotal *= (1 + missEst * 0.40);
+  if (r.flags.has('bz_low_hp_vamp') && missEst >= 0.50) {
+    const sDeb = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
+    atkTotal *= (1 + sDeb * 0.25);
+  }
 
-  const critMult = 1.65 + (r.passives.critMultBonus || 0);
+  const warDrumsEst = (r.flags.has('tot_war_drums') && (r.summons || []).some((s) => s && s.hp > 0 && s.kind === 'totem_war')) ? 0.40 : 0;
+  const critMult = 1.65 + (r.passives.critMultBonus || 0) + warDrumsEst;
   let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
@@ -6445,7 +6912,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
 
   const raw = atkTotal * mult * typeMatch.mult * holyPassiveMult * (forceCrit ? critMult : 1);
   let perHit = Math.max(2, Math.round(raw - effDef * 0.62));
-  if (skill.elementalImbue || r.passives.elementalBonus > 0) {
+  if (skill.elementalImbue || r.flags.has('tr_elem_imbue') || r.passives.elementalBonus > 0) {
     perHit += Math.round(baseOff * mult * (r.passives.elementalBonus || 0.3));
   }
   if (skill.type === 'priest_dome') {
@@ -6657,7 +7124,9 @@ function updateGameUI() {
     if (r.heroDebuffs.poison > 0) hStatus.push(renderStatusBadge('poison', `VEN ${r.heroDebuffs.poison}`, `Tira ${5 + r.floor} HP/turno por ${r.heroDebuffs.poison}t.`));
     if (r.heroDebuffs.burn > 0) hStatus.push(renderStatusBadge('burn', `QUEIM ${r.heroDebuffs.burn}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.burn}t.`));
     if (r.heroDebuffs.bleed > 0) hStatus.push(renderStatusBadge('bleed', `SANG ${r.heroDebuffs.bleed}`, `Tira ${6 + r.floor} HP/turno por ${r.heroDebuffs.bleed}t.`));
-    if (r.heroDebuffs.chill > 0) hStatus.push(renderStatusBadge('chill', `GELO ${r.heroDebuffs.chill}`, `Reduz seu Ataque em -20% por ${r.heroDebuffs.chill}t.`));
+    if (r.heroDebuffs.chill > 0) hStatus.push(renderStatusBadge('chill', `GELO ${r.heroDebuffs.chill}`, `Reduz seu Ataque em 20% por ${r.heroDebuffs.chill}t.`));
+    if ((r.barbRageStacks || 0) > 0) hStatus.push(renderStatusBadge('fury', `FURIA +${Math.min(5, r.barbRageStacks) * 8}%`, 'Bonus acumulado de Ataque ao perder Vida nesta batalha.'));
+    if ((r.exposedTurns || 0) > 0) hStatus.push(renderStatusBadge('acid', 'EXPOSTO', 'Frenesi Descontrolado: sofre +20% dano e 0% Esquiva neste turno.'));
     $('pkmn-h-status').innerHTML = hStatus.join('');
 
     const smBar = $('pkmn-summons-bar');
@@ -6666,9 +7135,18 @@ function updateGameUI() {
       smBar.innerHTML = r.summons.map((sm) => {
         const pct = Math.max(0, Math.min(100, (sm.hp / sm.maxHp) * 100));
         const tName = COMBAT_TYPES[sm.element].name;
-        const detail = `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Ataca automaticamente todo turno e tem a mesma chance que voce de ser alvo dos inimigos.`;
+        const shortName = sm.isTotem
+          ? (sm.kind === 'totem_war' ? 'T.Guerra' : 'T.Animal')
+          : (sm.isMedBot ? 'R.Medico' : sm.name.split(' ')[0]);
+        const detail = sm.isTotem
+          ? (sm.kind === 'totem_war'
+            ? `Totem Inerte (${tName}) | HP ${sm.hp}/${sm.maxHp} | Nao ataca; concede +32% ATQ, +15% Critico e +25% Perfuracao enquanto vivo.`
+            : `Totem Inerte (${tName}) | HP ${sm.hp}/${sm.maxHp} | Nao ataca; regenera 10% HP/turno e concede +4 DEF/DEFM enquanto vivo.`)
+          : (sm.isMedBot
+            ? `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Cura sua Vida, ergue Barreira e dispara todo turno.`
+            : `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Ataca automaticamente todo turno e divide os ataques inimigos.`);
         return `<div class="summon-chip tt-trigger" data-tt-kind="summon" data-tt-title="${sm.name}" data-tt-detail="${detail}">
-          <span class="summon-chip-name">${sm.name.split(' ')[0]}</span>
+          <span class="summon-chip-name">${shortName}</span>
           <div class="summon-hp-track"><div class="summon-hp-fill" style="width:${pct}%"></div></div>
           <span class="summon-chip-hp">${sm.hp}/${sm.maxHp}</span>
         </div>`;
@@ -6785,7 +7263,6 @@ function updateGameUI() {
             ${cdBadge}
             <span class="skill-target-tag ${isAoe ? 'aoe' : ''}">${TARGET_LABELS[tMode] || '1 Alvo'}</span>
             ${sk.isStarterDefense ? '<span class="skill-mod-tag">[Inicial]</span>' : ''}
-            ${sk.modTag ? `<span class="skill-mod-tag">[${sk.modTag}]</span>` : ''}
           </div>
           <div class="skill-sub">${sk.desc}</div>
         `;
