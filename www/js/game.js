@@ -1,6 +1,6 @@
 import { SoundEngine } from './audio.js?v=133';
 import { AdMobBridge } from './admob.js?v=119';
-import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=141';
+import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=142';
 import {
   preloadAllSprites,
   getSpriteCanvas,
@@ -13,7 +13,7 @@ import {
   getSummonSlotCoords,
   getEnemyIntentBubbleInfo,
   getEnemyBubbleRects,
-} from './sprites.js?v=141';
+} from './sprites.js?v=142';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -56,14 +56,14 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=141';
+} from './data.js?v=142';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=141';
+} from './dungeon.js?v=142';
 
 function pxIconHtml(key, extraCls = '') {
   return `<img class="px-ico${extraCls ? ` ${extraCls}` : ''}" src="${getPixelIconDataUrl(key)}" alt="">`;
