@@ -1,6 +1,6 @@
 import { SoundEngine } from './audio.js?v=133';
 import { AdMobBridge } from './admob.js?v=119';
-import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=140';
+import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=141';
 import {
   preloadAllSprites,
   getSpriteCanvas,
@@ -13,7 +13,7 @@ import {
   getSummonSlotCoords,
   getEnemyIntentBubbleInfo,
   getEnemyBubbleRects,
-} from './sprites.js?v=140';
+} from './sprites.js?v=141';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -56,14 +56,14 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=140';
+} from './data.js?v=141';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=140';
+} from './dungeon.js?v=141';
 
 function pxIconHtml(key, extraCls = '') {
   return `<img class="px-ico${extraCls ? ` ${extraCls}` : ''}" src="${getPixelIconDataUrl(key)}" alt="">`;
@@ -1315,7 +1315,9 @@ function consumeFromBackpack(r, kind) {
 
 function getRelicLevel(id) {
   if (!state.meta.ownedRelics.includes(id)) return 0;
-  return Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
+  const rel = PERMANENT_RELICS.find((r) => r.id === id);
+  const cap = (rel && rel.maxLvl) || 1;
+  return Math.min(cap, Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1));
 }
 
 function getRelicUpgradeCost(rel, curLvl) {
@@ -1326,21 +1328,21 @@ function describeRelicFixedEffectAtLevel(rel, lvl) {
   const L = Math.max(1, lvl || 1);
   switch (rel.id) {
     case 'ruby_ring':
-      return `+${9 * L}% Vida Maxima e +${2 * L} Barreira inicial fixos`;
+      return `+${8 * L}% Vida Maxima e +${2 * L} Barreira inicial fixos`;
     case 'sapphire_amulet':
-      return `+${9 * L}% Mana Maxima e +${Math.ceil(L / 2)} MP por sala fixos`;
+      return `+${8 * L}% Mana Maxima e +${Math.ceil(L / 2)} MP por sala fixos`;
     case 'iron_buckler':
       return `+${L} DEF Fisica e +${L} DEF Magica fixos`;
     case 'fortune_coin':
-      return `+${6 * L}% Ouro e +${3 * L}% Almas Eternas fixos`;
+      return `+${5 * L}% Ouro ganho fixo`;
     case 'sage_tome':
-      return `+${6 * L}% XP ganho fixo`;
+      return `+${5 * L}% XP ganho fixo`;
     case 'runic_blade':
       return `+${L} ATQ Fisico e +${L} ATQ Magico fixos`;
     case 'shadow_cloak':
       return `+${2 * L}% Esquiva e +${2 * L}% Critico fixos`;
     case 'dragon_tooth':
-      return `+${5 * L}% dano de habilidades fixo`;
+      return `+${4 * L}% dano de habilidades fixo`;
     case 'vampire_fang':
       return `+${2 * L}% Roubo de Vida fixo`;
     default:
@@ -1613,6 +1615,15 @@ function sanitizeEquippedRelics() {
         if (state.meta.relicLevels) delete state.meta.relicLevels[id];
         dirty = true;
       } else {
+        const maxL = (rel && rel.maxLvl) || 1;
+        const rawL = Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
+        if (rel && rawL > maxL) {
+          let refund = 0;
+          for (let k = maxL; k < rawL; k++) refund += getRelicUpgradeCost(rel, k);
+          state.meta.souls = (state.meta.souls || 0) + refund;
+          state.meta.relicLevels[id] = maxL;
+          dirty = true;
+        }
         keptOwned.push(id);
       }
     }
