@@ -3,6 +3,8 @@
 // - Arena multi-inimigos (1 a 3 oponentes simultaneos com mira dourada de selecao)
 // - Ate 2 evocacoes independentes com barra de vida propria na arena
 
+import { getAttackSpriteCanvas } from './vfx.js?v=138';
+
 const SPRITE_KEYS = [
   'warrior', 'mage', 'rogue',
   'warlock_base', 'ranger', 'druid', 'cleric', 'artificer', 'barbarian', 'peasant', 'beast_form',
@@ -264,35 +266,35 @@ export function getSummonSlotCoords(idx) {
 
 // Simbolo do balao de pensamento de cada monstro (intencao clara na arena)
 export function getEnemyIntentBubbleInfo(en) {
-  if (!en) return { emoji: '🗡️', border: '#ff6b7a', bg: '#fff9eb' };
-  if ((en.stun || 0) > 0) return { emoji: '💫', border: '#f7d547', bg: '#fff6d1' };
+  if (!en) return { emoji: '🗡️', spriteKey: 'sword', border: '#ff6b7a', bg: '#1e192b', fg: '#fff3d6' };
+  if ((en.stun || 0) > 0) return { emoji: '💫', spriteKey: 'stun_star', border: '#f7d547', bg: '#2c2410', fg: '#fff2a6' };
   const intent = en.intent || { type: 'attack', style: 'physical' };
   switch (intent.type) {
     case 'charge_1':
     case 'charge_2':
-      return { emoji: '⏳', border: '#ffb703', bg: '#fff4d4' };
+      return { emoji: '⏳', spriteKey: 'hourglass', border: '#ffb703', bg: '#2e220c', fg: '#ffe599' };
     case 'regen_blast':
-      return { emoji: '🧪', border: '#ff2e63', bg: '#ffe8ef', badge: '💣' };
+      return { emoji: '🧪', spriteKey: 'potion', badgeKey: 'bomb', border: '#ff2e63', bg: '#331222', fg: '#ffc4d6', badge: '💣' };
     case 'heal':
-      return { emoji: '🧪', border: '#45cc6a', bg: '#eafff0' };
+      return { emoji: '🧪', spriteKey: 'potion', border: '#45cc6a', bg: '#122e1d', fg: '#b8ffd0' };
     case 'summon_minion':
-      return { emoji: '🌀', border: '#c77dff', bg: '#f5eaff' };
+      return { emoji: '🌀', spriteKey: 'vortex', border: '#c77dff', bg: '#26143b', fg: '#ebd1ff' };
     case 'defend':
-      return { emoji: '🛡️', border: '#59a6ff', bg: '#eaf4ff' };
+      return { emoji: '🛡️', spriteKey: 'shield_bash', border: '#59a6ff', bg: '#13253d', fg: '#c9e4ff' };
     case 'heavy':
       return intent.style === 'magic'
-        ? { emoji: '💣', border: '#ff5978', bg: '#ffecef' }
-        : { emoji: '⚔️', border: '#ff5978', bg: '#ffecef' };
+        ? { emoji: '💣', spriteKey: 'bomb', border: '#ff5978', bg: '#36131f', fg: '#ffd0da' }
+        : { emoji: '⚔️', spriteKey: 'twin_blades', border: '#ff5978', bg: '#36131f', fg: '#ffd0da' };
     case 'multi':
-      return { emoji: '⚔️', border: '#ff7b54', bg: '#fff0ea' };
+      return { emoji: '⚔️', spriteKey: 'twin_blades', border: '#ff7b54', bg: '#361b14', fg: '#ffd8c4' };
     case 'debuff':
-      return { emoji: '☠️', border: '#80ed99', bg: '#edfff2' };
+      return { emoji: '☠️', spriteKey: 'skull', border: '#80ed99', bg: '#142e1f', fg: '#caffd8' };
     case 'drain_mp':
-      return { emoji: '🔮', border: '#9b87ff', bg: '#efeaff' };
+      return { emoji: '🔮', spriteKey: 'mp_orb', border: '#9b87ff', bg: '#1e183b', fg: '#dcd4ff' };
     case 'fury':
-      return { emoji: '🔥', border: '#ff9f1c', bg: '#fff2e0' };
+      return { emoji: '🔥', spriteKey: 'fireball', border: '#ff9f1c', bg: '#331e0c', fg: '#ffe0b5' };
     default:
-      return { emoji: '🗡️', border: '#d97757', bg: '#fff9eb' };
+      return { emoji: '🗡️', spriteKey: 'sword', border: '#d99b52', bg: '#241e30', fg: '#fff4dc' };
   }
 }
 
@@ -305,11 +307,13 @@ export function getEnemyBubbleRects(enemies = []) {
     const slot = getEnemySlotCoords(totalCount, idx);
     const isBoss = Boolean(en.isBoss);
     const size = isBoss && totalCount === 1 ? 136 : (isBoss ? Math.round(slot.size * 1.15) : slot.size);
-    const bw = en.intent && en.intent.type === 'regen_blast' ? 42 : 32;
-    const bh = 26;
-    const minTop = totalCount > 1 ? 72 : 20;
-    const cx = Math.max(205, Math.min(458, Math.round(slot.x - size * 0.36)));
-    const cy = Math.max(minTop + bh / 2, Math.round(slot.y - size * 0.80));
+    const hasDmg = en.intent && en.intent.dmg > 0 && (en.stun || 0) <= 0;
+    const dmgTxt = hasDmg ? (en.intent.hits > 1 ? `${en.intent.dmg}x${en.intent.hits}` : `${en.intent.dmg}`) : '';
+    const bw = hasDmg ? Math.max(44, 28 + dmgTxt.length * 8) : 34;
+    const bh = 28;
+    const minTop = totalCount > 1 ? 104 : 22;
+    const cx = Math.max(198, Math.min(452, Math.round(slot.x - size * 0.36)));
+    const cy = Math.max(minTop + bh / 2, Math.round(slot.y - size * 0.78));
     rects.push({ idx, cx, cy, x: Math.round(cx - bw / 2), y: Math.round(cy - bh / 2), w: bw, h: bh, headX: slot.x - Math.round(size * 0.14), headY: slot.y - Math.round(size * 0.64) });
   });
   return rects;
@@ -514,12 +518,12 @@ function drawBiomeBackdrop(ctx, W, H, theme, animTick, wallHeight) {
 }
 
 export function getExploreExitButtons(W = 480, H = 300) {
-  const s = 38;
+  const s = 48;
   return [
-    { dir: 'N', x: Math.round(W / 2 - s / 2), y: 54, w: s, h: s },
-    { dir: 'S', x: Math.round(W / 2 - s / 2), y: H - s - 8, w: s, h: s },
-    { dir: 'W', x: 10, y: Math.round(H / 2 - s / 2), w: s, h: s },
-    { dir: 'E', x: W - s - 10, y: Math.round(H / 2 - s / 2), w: s, h: s },
+    { dir: 'N', x: Math.round(W / 2 - s / 2), y: 48, w: s, h: s },
+    { dir: 'S', x: Math.round(W / 2 - s / 2), y: H - s - 6, w: s, h: s },
+    { dir: 'W', x: 8, y: Math.round(H / 2 - s / 2), w: s, h: s },
+    { dir: 'E', x: W - s - 8, y: Math.round(H / 2 - s / 2), w: s, h: s },
   ];
 }
 
@@ -774,12 +778,20 @@ export function drawBattleScene(canvas, state, animTick) {
       ctx.fillStyle = bInfo.bg;
       ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
 
-      // Emoji nitido centralizado
-      ctx.font = '14px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const labelEmoji = bInfo.badge ? `${bInfo.emoji}${bInfo.badge}` : bInfo.emoji;
-      ctx.fillText(labelEmoji, Math.round(bx + bw / 2), Math.round(by + bh / 2 + 1));
+      // Icone 16x16 pixel-art autentico + numero de dano previsto nitido no balao!
+      const iconCanvas = getAttackSpriteCanvas(bInfo.spriteKey || 'sword');
+      const hasDmg = en.intent && en.intent.dmg > 0 && (en.stun || 0) <= 0;
+      if (hasDmg) {
+        ctx.drawImage(iconCanvas, Math.round(bx + 4), Math.round(by + (bh - 16) / 2), 16, 16);
+        const dmgTxt = en.intent.hits > 1 ? `${en.intent.dmg}x${en.intent.hits}` : `${en.intent.dmg}`;
+        ctx.font = 'bold 12px Consolas, "Trebuchet MS", sans-serif';
+        ctx.fillStyle = bInfo.fg || '#fff4dc';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(dmgTxt, Math.round(bx + 22), Math.round(by + bh / 2 + 0.5));
+      } else {
+        ctx.drawImage(iconCanvas, Math.round(bx + (bw - 18) / 2), Math.round(by + (bh - 18) / 2), 18, 18);
+      }
       ctx.textBaseline = 'alphabetic';
     }
 
@@ -863,7 +875,7 @@ export function drawBattleScene(canvas, state, animTick) {
     ctx.strokeStyle = '#f7d547';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(bx - 42, by - 11, 84, 15);
-    ctx.font = 'bold 9px monospace';
+    ctx.font = 'bold 10px Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff5b8';
     ctx.fillText('★ ULT PRONTA', bx, by);

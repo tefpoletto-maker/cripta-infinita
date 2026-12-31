@@ -818,8 +818,8 @@ export const EXTRA_HERO_CLASSES = [
     levelGrowth: { maxHp: 3, maxMp: 2, magOdd: 1 },
     baseSkill: {
       id: 'dr_base', name: 'Chicote de Vinha', mp: 0, type: 'attack_regen', category: 'magic',
-      attackType: 'weapon', targetMode: 'single', mult: 1.02, mpGain: 4,
-      desc: 'Golpe natural sem custo que restaura 4 MP. Usa o tipo do Cajado.',
+      attackType: 'weapon', targetMode: 'single', mult: 1.05, mpGain: 4, adaptiveOff: true,
+      desc: 'Golpe natural sem custo que restaura 4 MP (escala c/ maior entre ATQ e MAG).',
     },
     baseDefenseSkill: {
       id: 'dr_def0', name: 'Casca de Carvalho', mp: 5, type: 'starter_defend', category: 'defense',
@@ -861,22 +861,22 @@ export const EXTRA_HERO_CLASSES = [
         nodes: {
           1: {
             name: 'Invocar Lobo', kind: 'active_passive',
-            summary: 'Ativa (Evoca Lobo de Terra) + Passiva (+20% HP em Evocacoes).',
-            passiveBonus: { summonHpPct: 0.20 },
+            summary: 'Ativa (Evoca Lobo de Terra + investida) + Passiva (+22% HP em Evocacoes).',
+            passiveBonus: { summonHpPct: 0.22 },
             skill: {
-              id: 'dr_b1', name: 'Invocar Lobo', mp: 15, type: 'summon_custom', category: 'magic',
-              attackType: 'earth', targetMode: 'self', summonKind: 'wolf', strikeMult: 1.05,
+              id: 'dr_b1', name: 'Invocar Lobo', mp: 14, type: 'summon_custom', category: 'magic',
+              attackType: 'earth', targetMode: 'self', summonKind: 'wolf', strikeMult: 1.28,
               desc: 'Evoca Lobo da floresta e ataca o alvo com raizes.',
             },
           },
-          3: { name: 'Uivo da Selva', kind: 'passive', summary: 'Evocacoes ganham +35% ATQ e +15% HP Maximo.', passiveBonus: { summonPower: 0.35, summonHpPct: 0.15 } },
+          3: { name: 'Uivo da Selva', kind: 'passive', summary: 'Evocacoes +42% ATQ/+25% HP; c/ evocacao viva seu Chicote causa +35% dano e cura aliados!', passiveBonus: { summonPower: 0.42, summonHpPct: 0.25 }, flag: 'dr_pack_whip' },
           5: {
             name: 'Invocar Espirito Guardiao', kind: 'active',
-            summary: 'Ativa (Evoca Espirito de Agua + Barreira + pulso espiritual).',
+            summary: 'Ativa (Evoca Espirito de Agua + +16 Barreira + pulso espiritual).',
             skill: {
-              id: 'dr_b5', name: 'Espirito da Mata', mp: 18, type: 'summon_custom', category: 'magic',
-              attackType: 'water', targetMode: 'self', summonKind: 'spirit', shieldBase: 14, strikeMult: 1.08,
-              desc: 'Evoca Espirito Guardiao de Agua (+14 Barreira) e ataca o alvo.',
+              id: 'dr_b5', name: 'Espirito da Mata', mp: 17, type: 'summon_custom', category: 'magic',
+              attackType: 'water', targetMode: 'self', summonKind: 'spirit', shieldBase: 16, strikeMult: 1.32,
+              desc: 'Evoca Espirito Guardiao de Agua (+16 Barreira) e ataca o alvo.',
             },
           },
           7: { name: 'Comunhao Animal', kind: 'passive', summary: 'Enquanto houver evocacao viva, voce sofre 22% menos dano.', flag: 'ev_symbiotic' },
@@ -1075,9 +1075,9 @@ export const EXTRA_HERO_CLASSES = [
                   attackType: 'water',
                   targetMode: 'self',
                   summonKind: 'spirit',
-                  shieldBase: 18,
-                  strikeMult: 1.2,
-                  desc: 'Invoca Espirito Guardiao de Agua (+18 Barreira) e dispara onda espiritual no alvo.',
+                  shieldBase: 20,
+                  strikeMult: 1.38,
+                  desc: 'Invoca Espirito Guardiao de Agua (+20 Barreira) e dispara onda espiritual forte no alvo.',
                 },
               },
               13: {
@@ -1266,12 +1266,12 @@ export const EXTRA_HERO_CLASSES = [
         nodes: {
           1: {
             name: 'Prece de Cura', kind: 'active_passive',
-            summary: 'Ativa (Proprio: Cura + Barreira + Purifica) + Passiva (+20% poder de cura).',
+            summary: 'Ativa (Sagrado, 1 Alvo: Cura + Barreira + Purifica + feixe de luz) + Passiva (+20% cura).',
             passiveBonus: { healPower: 0.20 },
             skill: {
               id: 'cl_b1', name: 'Prece de Cura', mp: 12, type: 'shield_heal', category: 'defense',
-              attackType: 'holy', targetMode: 'self', healBase: 24, shieldBase: 12, cleanse: true,
-              desc: 'Restaura Vida, cria Barreira e remove todas as penalidades.',
+              attackType: 'holy', targetMode: 'single', mult: 1.22, holy: true, healBase: 24, shieldBase: 12, cleanse: true,
+              desc: 'Restaura Vida, cria Barreira, purifica e projeta feixe Sagrado no alvo.',
             },
           },
           3: { name: 'Ervas e Bencaos', kind: 'passive', summary: '+20 HP Max, +15 MP Max e +10 HP ao vencer cada combate.', passiveBonus: { maxHp: 20, maxMp: 15, postCombatHeal: 10 } },
@@ -1285,7 +1285,7 @@ export const EXTRA_HERO_CLASSES = [
             },
           },
           7: { name: 'Graca Infinita', kind: 'passive', summary: '+2 MP por turno e curas +20% mais fortes.', passiveBonus: { turnMpRegen: 2, healPower: 0.20 } },
-          9: { name: 'Aura Imaculada', kind: 'capstone', summary: 'Estrela: +26 HP Max e -14% dano recebido.', passiveBonus: { maxHp: 26, dmgReduction: 0.14 } },
+          9: { name: 'Aura Imaculada', kind: 'capstone', summary: 'Estrela: +26 HP Max, -14% dano recebido e soma 45% da DEFM ao seu MAG!', passiveBonus: { maxHp: 26, dmgReduction: 0.14 }, flag: 'cl_mdef_to_mag' },
         },
       },
     },
@@ -1661,12 +1661,12 @@ export const EXTRA_HERO_CLASSES = [
         nodes: {
           1: {
             name: 'Frasco de Acido', kind: 'active_passive',
-            summary: 'Ativa (Veneno/MAG, 1 Alvo + Acido -38% DEF/DEFM) + Passiva (+25% pocoes, +2 MAG).',
+            summary: 'Ativa (Veneno/MAG, 1 Alvo + Acido -26% DEF/DEFM) + Passiva (+25% pocoes, +2 MAG).',
             passiveBonus: { potionPower: 0.25, mag: 2 },
             skill: {
               id: 'ar_a1', name: 'Frasco de Acido', mp: 12, type: 'acid_splash', category: 'magic',
-              attackType: 'poison', targetMode: 'single', mult: 1.44, pierceBonus: 0.20, applyAcid: 3, applyPoison: 2,
-              desc: 'Corroi 38% da DEF e DEFM do alvo por 3t e aplica Veneno.',
+              attackType: 'poison', targetMode: 'single', mult: 1.40, pierceBonus: 0.18, applyAcid: 3, applyPoison: 2,
+              desc: 'Corroi 26% da DEF e DEFM do alvo por 3t e aplica Veneno.',
             },
           },
           3: { name: 'Alquimia Aprimorada', kind: 'passive', summary: 'Pocoes +35% mais fortes e 25% de chance de nao consumir a pocao ao usar.', passiveBonus: { potionPower: 0.35, potionSaveChance: 0.25 } },
@@ -1693,7 +1693,7 @@ export const EXTRA_HERO_CLASSES = [
             passiveBonus: { summonHpPct: 0.18, def: 2 },
             skill: {
               id: 'ar_b1', name: 'Robo de Vapor', mp: 14, type: 'summon_custom', category: 'physical',
-              attackType: 'earth', targetMode: 'self', summonKind: 'steam_bot', shieldBase: 8, strikeMult: 1.05,
+              attackType: 'earth', targetMode: 'self', summonKind: 'steam_bot', shieldBase: 10, strikeMult: 1.24,
               desc: 'Evoca Robo de Vapor com barra de vida propria e dispara vapor no alvo.',
             },
           },
@@ -2053,8 +2053,8 @@ export const EXTRA_HERO_CLASSES = [
     sprite: 'barbarian',
     unlock: { mode: 'paid_or_souls', soulsCost: 500, priceLabel: 'R$ 7,90' },
     role: 'Bruto de Vida crua: Furia crescente ao apanhar ou contra-ataques e totens',
-    stats: { hp: 88, mp: 36, atk: 11, mag: 4, def: 3, mdef: 2, crit: 0.1, dodge: 0.04 },
-    levelGrowth: { maxHp: 5, maxMp: 1, atkOdd: 1 },
+    stats: { hp: 80, mp: 36, atk: 10, mag: 4, def: 3, mdef: 2, crit: 0.1, dodge: 0.04 },
+    levelGrowth: { maxHp: 4, maxMp: 1, atkOdd: 1 },
     baseSkill: {
       id: 'bb_base',
       name: 'Golpe Brutal',
@@ -2105,7 +2105,7 @@ export const EXTRA_HERO_CLASSES = [
               desc: 'Golpe brutal de duas maos que abre Sangramento por 2 turnos.',
             },
           },
-          3: { name: 'Sangue Fervendo', kind: 'passive', summary: 'Sempre que perde Vida em combate, acumula +8% ATQ (ate +40% na luta)!', flag: 'bb_rage_on_hit' },
+          3: { name: 'Sangue Fervendo', kind: 'passive', summary: 'Sempre que perde Vida em combate, acumula +6% ATQ (ate +30% na luta)!', flag: 'bb_rage_on_hit' },
           5: {
             name: 'Giro Carniceiro',
             kind: 'active',
@@ -2128,14 +2128,14 @@ export const EXTRA_HERO_CLASSES = [
           7: {
             name: 'Instinto Sanguinario',
             kind: 'passive',
-            summary: '+22% Perfuracao de Armadura e +10% Critico.',
-            passiveBonus: { armorPierce: 0.22, crit: 0.1 },
+            summary: '+16% Perfuracao de Armadura e +8% Critico.',
+            passiveBonus: { armorPierce: 0.16, crit: 0.08 },
           },
           9: {
             name: 'Ira Desmedida',
             kind: 'capstone',
-            summary: 'Estrela: causa ate +40% dano extra conforme sua Vida baixa e ganha +10% Roubo de Vida!',
-            passiveBonus: { lifesteal: 0.1 },
+            summary: 'Estrela: causa ate +28% dano extra conforme sua Vida baixa e ganha +7% Roubo de Vida!',
+            passiveBonus: { lifesteal: 0.07 },
             flag: 'bb_missing_hp_rage',
           },
         },
@@ -2712,7 +2712,7 @@ export const EXTRA_HERO_CLASSES = [
 export const EXTRA_WEAPON_TEMPLATES = {
   bruxo: [
     { name: 'Grimorio Maldito', attackType: 'cursed', effect: 'bleed', effectLabel: 'Maldito | Aplica Sangramento', build: (p) => ({ mag: Math.max(2, Math.round(2.7 * p)), maxMp: Math.round(6 * p) }) },
-    { name: 'Cajado de Ossos', attackType: 'cursed', effect: 'vamp', effectLabel: 'Maldito | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), lifesteal: 0.1, maxHp: Math.round(5 * p) }) },
+    { name: 'Cajado de Ossos', attackType: 'cursed', effect: 'vamp', effectLabel: 'Maldito | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), lifesteal: 0.13, maxHp: Math.round(5 * p) }) },
     { name: 'Varinha Venenosa', attackType: 'poison', effect: 'poison', effectLabel: 'Veneno | Aplica Veneno', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(8 * p) }) },
     { name: 'Orbe Infernal', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(3, Math.round(2.9 * p)), crit: 0.06 }) },
     { name: 'Foice Sombria', attackType: 'cursed', effect: 'pierce', effectLabel: 'Maldito | Perfura 30% defesa', build: (p) => ({ mag: Math.max(2, Math.round(2.8 * p)), atk: Math.max(1, Math.round(1.0 * p)) }) },
@@ -2729,11 +2729,11 @@ export const EXTRA_WEAPON_TEMPLATES = {
     { name: 'Totem da Tempestade', attackType: 'lightning', effect: 'lightning', effectLabel: 'Raio | Perfurante + Critico', build: (p) => ({ mag: Math.max(2, Math.round(2.6 * p)), crit: 0.08 }) },
     { name: 'Cajado da Mare', attackType: 'water', effect: 'chill', effectLabel: 'Agua | Congela alvo', build: (p) => ({ mag: Math.max(2, Math.round(2.4 * p)), maxMp: Math.round(9 * p) }) },
     { name: 'Galho Incandescente', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(3, Math.round(2.8 * p)), maxMp: Math.round(5 * p) }) },
-    { name: 'Cajado da Vida', attackType: 'earth', effect: 'vamp', effectLabel: 'Terra | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.1, maxHp: Math.round(6 * p) }) },
+    { name: 'Cajado da Vida', attackType: 'earth', effect: 'vamp', effectLabel: 'Terra | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.3 * p)), lifesteal: 0.13, maxHp: Math.round(6 * p) }) },
   ],
   cleric: [
     { name: 'Maca Sagrada', attackType: 'holy', effect: 'stun', effectLabel: 'Sagrado | 28% chance Stun', build: (p) => ({ atk: Math.max(2, Math.round(2.2 * p)), mag: Math.max(2, Math.round(2.2 * p)), def: Math.max(1, Math.round(1.0 * p)) }) },
-    { name: 'Cetro da Aurora', attackType: 'holy', effect: 'vamp', effectLabel: 'Sagrado | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.5 * p)), lifesteal: 0.1, maxMp: Math.round(8 * p) }) },
+    { name: 'Cetro da Aurora', attackType: 'holy', effect: 'vamp', effectLabel: 'Sagrado | Roubo de Vida', build: (p) => ({ mag: Math.max(2, Math.round(2.5 * p)), lifesteal: 0.13, maxMp: Math.round(8 * p) }) },
     { name: 'Martelo Inquisidor', attackType: 'holy', effect: 'heavy', effectLabel: 'Sagrado | Alto dano bruto', build: (p) => ({ atk: Math.max(3, Math.round(3.0 * p)), mag: Math.max(1, Math.round(1.4 * p)) }) },
     { name: 'Incensario Igneo', attackType: 'fire', effect: 'burn', effectLabel: 'Fogo | Aplica Queimadura', build: (p) => ({ mag: Math.max(2, Math.round(2.6 * p)), maxMp: Math.round(6 * p) }) },
     { name: 'Lanca Consagrada', attackType: 'holy', effect: 'pierce', effectLabel: 'Sagrado | Perfura 30% defesa', build: (p) => ({ atk: Math.max(2, Math.round(2.5 * p)), mag: Math.max(1, Math.round(1.5 * p)), maxHp: Math.round(6 * p) }) },
@@ -2748,7 +2748,7 @@ export const EXTRA_WEAPON_TEMPLATES = {
   barbarian: [
     { name: 'Machado Duplo Tribal', attackType: 'earth', effect: 'bleed', effectLabel: 'Terra | Aplica Sangramento', build: (p) => ({ atk: Math.max(3, Math.round(2.85 * p)), maxHp: Math.round(7 * p) }) },
     { name: 'Clava de Osso Colossal', attackType: 'earth', effect: 'stun', effectLabel: 'Terra | 28% chance Stun', build: (p) => ({ atk: Math.max(3, Math.round(2.75 * p)), def: Math.max(1, Math.round(1.1 * p)) }) },
-    { name: 'Quebra-Cranios Carmesim', attackType: 'fire', effect: 'vamp', effectLabel: 'Fogo | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.55 * p)), lifesteal: 0.10, maxHp: Math.round(8 * p) }) },
+    { name: 'Quebra-Cranios Carmesim', attackType: 'fire', effect: 'vamp', effectLabel: 'Fogo | Roubo de Vida', build: (p) => ({ atk: Math.max(2, Math.round(2.55 * p)), lifesteal: 0.13, maxHp: Math.round(8 * p) }) },
     { name: 'Machado Trovejante', attackType: 'lightning', effect: 'pierce', effectLabel: 'Raio | Perfura 30% defesa', build: (p) => ({ atk: Math.max(3, Math.round(2.70 * p)), crit: 0.08 }) },
     { name: 'Martelo Totemico', attackType: 'earth', effect: 'heavy', effectLabel: 'Terra | Alto dano e Vida', build: (p) => ({ atk: Math.max(3, Math.round(2.90 * p)), maxHp: Math.round(9 * p) }) },
   ],

@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css?v=137">
+  <link rel="stylesheet" href="css/style.css?v=138">
 </head>
 <body>
   <div id="app" class="phone-shell">
@@ -22,7 +22,7 @@
         </div>
         <div class="title-badge">VERSAO BETA v1.0.0</div>
         <h1>CRIPTA INFINITA</h1>
-        <p class="subtitle">Explore a masmorra infinita e desafie os chefes</p>
+        <p class="subtitle">Explore a masmorra e conquiste os 30 andares</p>
       </header>
 
       <div class="meta-bar">
@@ -34,23 +34,22 @@
       <div class="section-label">Escolha sua Classe</div>
       <div id="class-list" class="class-stack"></div>
 
-      <div id="menu-relics-bar" class="menu-relics-bar" role="button" tabindex="0" title="Abrir Forja de Reliquias">
+      <div id="menu-relics-bar" class="menu-relics-bar" role="button" tabindex="0" title="Toque para abrir a Forja Eterna">
         <span class="menu-relics-label">Reliquias (<span id="equipped-count">0</span>/3):</span>
         <div id="equipped-preview" class="equipped-preview"></div>
       </div>
 
       <div class="menu-actions">
         <button id="btn-resume-run" class="btn btn-hp btn-lg hidden">CONTINUAR PARTIDA</button>
-        <button id="btn-start-run" class="btn btn-primary btn-lg">ENTRAR NA MASMORRA</button>
-        <button id="btn-start-ad-equip" class="btn btn-gold">ENTRAR + EQUIP ALEATORIO (AD)</button>
-        <div class="menu-row">
-          <button id="btn-open-forge" class="btn btn-secondary">Forja de Reliquias</button>
-          <button id="btn-ad-chest" class="btn btn-secondary">Bau Almas (Ad)</button>
+        <div class="menu-start-row">
+          <button id="btn-start-run" class="btn btn-primary btn-lg">ENTRAR NA MASMORRA</button>
+          <button id="btn-start-ad-equip" class="btn btn-gold btn-ad-compact" title="Assistir anuncio e iniciar nova partida com equipamento extra">+ EQUIP (AD)</button>
         </div>
-        <div class="menu-footer-row">
-          <span class="version-label">Cripta Infinita v1.0.0 Beta</span>
-          <button id="btn-feedback" class="icon-btn feedback-btn">Enviar Feedback</button>
-        </div>
+        <nav class="menu-dock-row" aria-label="Atalhos da Taverna">
+          <button id="btn-open-forge" class="btn btn-secondary">Forja Eterna</button>
+          <button id="btn-ad-chest" class="btn btn-secondary">Almas (Ad)</button>
+          <button id="btn-feedback" class="btn btn-secondary feedback-dock-btn">Feedback</button>
+        </nav>
       </div>
     </section>
 
@@ -69,11 +68,12 @@
       <div id="relic-list" class="relic-list"></div>
     </section>
 
-    <!-- TELA DO JOGO (HUD ELABORADO + PALCO + PAINEL DINAMICO) -->
+    <!-- TELA DO JOGO (HUD ENXUTO SEM DUPLICACAO + PALCO + PAINEL DE 1 TOQUE) -->
     <section id="screen-game" class="screen">
-      <header class="rpg-hud">
-        <div id="hud-portrait-box" class="portrait-box" role="button" tabindex="0" title="Abrir Arvore de Habilidades" aria-label="Abrir Arvore de Habilidades">
+      <header id="game-top-hud" class="rpg-hud">
+        <div id="hud-portrait-box" class="portrait-box" role="button" tabindex="0" title="Toque para abrir a Arvore de Habilidades" aria-label="Abrir Arvore de Habilidades">
           <canvas id="hud-portrait" width="64" height="64"></canvas>
+          <span class="tree-signifier-pill" aria-hidden="true">ARV</span>
           <span id="hud-lvl" class="lvl-pill">Nv.0</span>
         </div>
         <div class="hud-center">
@@ -104,13 +104,11 @@
           <div class="hud-top-row">
             <div class="gold-pill">$<span id="hud-gold">0</span></div>
             <button class="gear-btn hud-gear" data-open-settings="1" title="Configuracoes" aria-label="Configuracoes">⚙</button>
+            <button id="btn-menu-exit" class="icon-btn exit-btn" title="Pausar ou sair para o menu">SAIR</button>
           </div>
           <div class="hud-mini-btns">
-            <button id="btn-open-equip" class="icon-btn equip-btn">EQP</button>
-          </div>
-          <div class="hud-mini-btns">
+            <button id="btn-open-equip" class="icon-btn equip-btn">MOCHILA</button>
             <button id="btn-open-types" class="icon-btn">TIPOS</button>
-            <button id="btn-menu-exit" class="icon-btn">SAIR</button>
           </div>
         </div>
       </header>
@@ -122,13 +120,13 @@
         <!-- Banner de sala (apenas na exploracao / eventos) -->
         <div id="room-banner" class="room-banner">Entrada da Masmorra</div>
 
-        <!-- Lista de placas de 1 a 3 inimigos clicaveis para selecionar alvo -->
+        <!-- Lista de placas de 1 a 3 inimigos clicaveis com previa de dano ao vivo -->
         <div id="enemy-plates-wrap" class="enemy-plates-wrap hidden"></div>
 
         <!-- Faixa visual em tela anunciando cada acao individual do combate -->
         <div id="combat-action-banner" class="combat-action-banner hidden" aria-live="polite"></div>
 
-        <!-- Placa do Heroi + Tipos Defensivos + Ate 2 Evocacoes com barra de vida -->
+        <!-- Placa Unica do Heroi em Combate + Tipos Defensivos + Ate 2 Evocacoes -->
         <div id="pkmn-hero-plate" class="pkmn-plate hero-plate hidden">
           <div class="pkmn-row">
             <span id="pkmn-h-name" class="pkmn-name">Guerreiro</span>
@@ -154,7 +152,7 @@
         </div>
       </div>
 
-      <!-- CAIXA DE DIALOGO ESTILO RPG -->
+      <!-- CAIXA DE DIALOGO COMPACTA -->
       <div id="combat-log" class="dialog-box">Explore o labirinto e derrote o Chefe do andar.</div>
 
       <!-- PAINEL EXPLORACAO -->
@@ -163,19 +161,19 @@
           <div class="minimap-wrap">
             <div class="mini-title" id="floor-theme-name">Catacumbas de Pedra</div>
             <div class="floor-mod-pill tt-trigger hidden" id="floor-mod-badge"></div>
-            <canvas id="minimap" class="minimap-canvas" width="154" height="134" title="Scroll/pinca para zoom, arraste para mover, clique em salas adjacentes ou resolvidas"></canvas>
+            <canvas id="minimap" class="minimap-canvas" width="154" height="134" title="Scroll ou pinca para zoom, arraste para mover, toque em salas adjacentes ou resolvidas"></canvas>
             <div id="minimap-zoom-bar" class="minimap-zoom-bar hidden">
-              <button id="btn-map-zoom-reset" class="minimap-zoom-btn" type="button" title="Resetar zoom do minimapa">1.0x ↺</button>
+              <button id="btn-map-zoom-reset" class="minimap-zoom-btn" type="button" title="Resetar zoom do minimapa">1.0x Reset</button>
             </div>
           </div>
           <div class="dpad-wrap">
-            <button class="dpad-btn up" data-dir="N">▲</button>
+            <button class="dpad-btn up" data-dir="N" aria-label="Mover Norte">▲</button>
             <div class="dpad-mid">
-              <button class="dpad-btn left" data-dir="W">◀</button>
+              <button class="dpad-btn left" data-dir="W" aria-label="Mover Oeste">◀</button>
               <div class="dpad-center-stone" aria-hidden="true">✦</div>
-              <button class="dpad-btn right" data-dir="E">▶</button>
+              <button class="dpad-btn right" data-dir="E" aria-label="Mover Leste">▶</button>
             </div>
-            <button class="dpad-btn down" data-dir="S">▼</button>
+            <button class="dpad-btn down" data-dir="S" aria-label="Mover Sul">▼</button>
             <button id="btn-long-rest" class="btn btn-sm btn-rest-long" title="Recupera 100% HP/MP com chance de emboscada">Descanso Longo</button>
           </div>
         </div>
@@ -184,29 +182,37 @@
         </div>
       </div>
 
-      <!-- PAINEL COMBATE ESTILO POKEMON -->
+      <!-- PAINEL COMBATE DIRETO EM 1 TOQUE (ZONA DO POLEGAR) -->
       <div id="panel-combat" class="action-panel hidden">
         <div id="enemy-intent-panel" class="enemy-intent-window" role="button" tabindex="0" title="Toque para abrir a janela detalhada das intencoes dos monstros"></div>
-        <div id="combat-turn-lock-banner" class="combat-turn-lock-bar hidden" aria-live="polite">⏳ Turno em andamento... Aguarde sua vez</div>
-        <div id="pkmn-root-menu" class="pkmn-cmd-grid">
-          <button id="cmd-fight" class="pkmn-cmd fight">LUTAR</button>
-          <button id="cmd-bag" class="pkmn-cmd bag">MOCHILA</button>
-          <button id="cmd-flee" class="pkmn-cmd flee">FUGIR</button>
-          <button id="cmd-status" class="pkmn-cmd info">EQUIP</button>
-        </div>
+        <div id="combat-turn-lock-banner" class="combat-turn-lock-bar hidden" aria-live="polite">Turno dos monstros em andamento... Aguarde sua vez</div>
 
-        <div id="pkmn-moves-menu" class="pkmn-subpanel hidden">
+        <div id="pkmn-moves-menu" class="pkmn-subpanel">
+          <div id="skills-filter-bar" class="skills-filter-bar hidden" role="tablist" aria-label="Filtrar habilidades">
+            <button type="button" class="skill-filter-pill active" data-skill-filter="all">Todas</button>
+            <button type="button" class="skill-filter-pill" data-skill-filter="offense">Ataque</button>
+            <button type="button" class="skill-filter-pill" data-skill-filter="support">Suporte e Evoc.</button>
+          </div>
           <div id="skills-grid" class="skills-grid"></div>
           <div class="moves-footer">
             <button id="btn-ultimate" class="btn btn-ult hidden">ULTIMATE</button>
-            <button id="btn-moves-back" class="btn btn-sm btn-secondary">Voltar</button>
+            <button id="btn-moves-back" class="btn btn-sm btn-secondary hidden">Menu</button>
           </div>
         </div>
 
         <div id="pkmn-bag-menu" class="pkmn-subpanel hidden">
           <div id="bag-turn-hint" class="bag-turn-hint">1 item por turno (acao livre)</div>
           <div id="combat-bag-grid" class="bag-grid"></div>
-          <button id="btn-bag-back" class="btn btn-sm btn-secondary">Voltar ao Menu</button>
+          <button id="btn-bag-back" class="btn btn-sm btn-secondary">Voltar para Habilidades</button>
+        </div>
+
+        <!-- BARRA INFERIOR UNIFICADA NA ZONA NATURAL DO POLEGAR (44px) -->
+        <div id="pkmn-root-menu" class="combat-dock" role="toolbar" aria-label="Acoes de Combate">
+          <button id="cmd-fight" class="combat-dock-btn fight active">HABILIDADES</button>
+          <button id="cmd-bag" class="combat-dock-btn bag">ITENS</button>
+          <button id="btn-cycle-target" class="combat-dock-btn target hidden" title="Alternar alvo na zona do polegar">ALVO 1/2</button>
+          <button id="cmd-status" class="combat-dock-btn info">MOCHILA</button>
+          <button id="cmd-flee" class="combat-dock-btn flee">FUGIR</button>
         </div>
       </div>
 
@@ -243,6 +249,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js?v=137"></script>
+  <script type="module" src="js/game.js?v=138"></script>
 </body>
 </html>
