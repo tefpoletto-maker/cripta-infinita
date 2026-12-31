@@ -3,7 +3,7 @@
 // - Arena multi-inimigos (1 a 3 oponentes simultaneos com mira dourada de selecao)
 // - Ate 2 evocacoes independentes com barra de vida propria na arena
 
-import { getAttackSpriteCanvas } from './vfx.js?v=139';
+import { getAttackSpriteCanvas } from './vfx.js?v=140';
 
 const SPRITE_KEYS = [
   'warrior', 'mage', 'rogue',

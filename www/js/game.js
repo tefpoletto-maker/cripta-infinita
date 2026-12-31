@@ -1,6 +1,6 @@
 import { SoundEngine } from './audio.js?v=133';
 import { AdMobBridge } from './admob.js?v=119';
-import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=139';
+import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=140';
 import {
   preloadAllSprites,
   getSpriteCanvas,
@@ -13,7 +13,7 @@ import {
   getSummonSlotCoords,
   getEnemyIntentBubbleInfo,
   getEnemyBubbleRects,
-} from './sprites.js?v=139';
+} from './sprites.js?v=140';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -56,14 +56,14 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=139';
+} from './data.js?v=140';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=139';
+} from './dungeon.js?v=140';
 
 function pxIconHtml(key, extraCls = '') {
   return `<img class="px-ico${extraCls ? ` ${extraCls}` : ''}" src="${getPixelIconDataUrl(key)}" alt="">`;
@@ -1313,13 +1313,51 @@ function consumeFromBackpack(r, kind) {
   return true;
 }
 
-function calcLegacyRelicSpent(rel, lvl) {
-  const base = rel.legacyBaseCost || rel.cost;
-  let total = base;
-  for (let k = 1; k < lvl; k++) {
-    total += Math.round(base * (1 + k * 0.55));
+function getRelicLevel(id) {
+  if (!state.meta.ownedRelics.includes(id)) return 0;
+  return Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
+}
+
+function getRelicUpgradeCost(rel, curLvl) {
+  return Math.round(rel.cost * (1 + curLvl * 0.55));
+}
+
+function describeRelicFixedEffectAtLevel(rel, lvl) {
+  const L = Math.max(1, lvl || 1);
+  switch (rel.id) {
+    case 'ruby_ring':
+      return `+${9 * L}% Vida Maxima e +${2 * L} Barreira inicial fixos`;
+    case 'sapphire_amulet':
+      return `+${9 * L}% Mana Maxima e +${Math.ceil(L / 2)} MP por sala fixos`;
+    case 'iron_buckler':
+      return `+${L} DEF Fisica e +${L} DEF Magica fixos`;
+    case 'fortune_coin':
+      return `+${6 * L}% Ouro e +${3 * L}% Almas Eternas fixos`;
+    case 'sage_tome':
+      return `+${6 * L}% XP ganho fixo`;
+    case 'runic_blade':
+      return `+${L} ATQ Fisico e +${L} ATQ Magico fixos`;
+    case 'shadow_cloak':
+      return `+${2 * L}% Esquiva e +${2 * L}% Critico fixos`;
+    case 'dragon_tooth':
+      return `+${5 * L}% dano de habilidades fixo`;
+    case 'vampire_fang':
+      return `+${2 * L}% Roubo de Vida fixo`;
+    default:
+      return rel.desc;
   }
-  return total;
+}
+
+function formatRelicForgeDesc(rel, owned, lvl) {
+  const maxLvl = rel.maxLvl || 1;
+  if (maxLvl <= 1) return rel.desc;
+  if (!owned) {
+    return `Bonus fixo no Nv.1: ${describeRelicFixedEffectAtLevel(rel, 1)} (melhora na Forja ate Nv.${maxLvl}: ${describeRelicFixedEffectAtLevel(rel, maxLvl)}).`;
+  }
+  if (lvl >= maxLvl) {
+    return `Bonus fixo ativo (Nv.${lvl}/${maxLvl} MAX): ${describeRelicFixedEffectAtLevel(rel, lvl)}.`;
+  }
+  return `Bonus fixo ativo (Nv.${lvl}/${maxLvl}): ${describeRelicFixedEffectAtLevel(rel, lvl)}. Proximo Nv.${lvl + 1}: ${describeRelicFixedEffectAtLevel(rel, lvl + 1)}.`;
 }
 
 function getRelicBonuses() {
@@ -1338,8 +1376,14 @@ function getRelicBonuses() {
   for (const id of activeIds) {
     const rel = PERMANENT_RELICS.find((r) => r.id === id);
     if (!rel || !isRelicUnlocked(rel)) continue;
+    const lvl = getRelicLevel(id);
     for (const [k, v] of Object.entries(rel.bonus)) {
-      b[k] = (b[k] || 0) + v;
+      if (k === 'roomMpHalf') {
+        b.roomMp += Math.ceil(lvl / 2) * v;
+        continue;
+      }
+      const mult = (k === 'autoRevive' || k === 'revealAdjacent') ? 1 : lvl;
+      b[k] = (b[k] || 0) + v * mult;
     }
   }
   return b;
@@ -1557,33 +1601,22 @@ function isRelicUnlocked(rel) {
 function sanitizeEquippedRelics() {
   if (!state.meta) return;
   let dirty = false;
-  // Reembolsa reliquias bloqueadas de saves antigos E reembolsa Almas extras gastas em antigos niveis (Nv.2+)
   if (Array.isArray(state.meta.ownedRelics)) {
     const keptOwned = [];
     for (const id of state.meta.ownedRelics) {
       const rel = PERMANENT_RELICS.find((r) => r.id === id);
-      const oldLvl = Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
       if (rel && !isRelicUnlocked(rel)) {
-        const refund = calcLegacyRelicSpent(rel, oldLvl);
+        const lvl = Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
+        let refund = rel.cost;
+        for (let k = 1; k < lvl; k++) refund += getRelicUpgradeCost(rel, k);
         state.meta.souls = (state.meta.souls || 0) + refund;
         if (state.meta.relicLevels) delete state.meta.relicLevels[id];
         dirty = true;
       } else {
-        if (rel && oldLvl > 1) {
-          const oldSpent = calcLegacyRelicSpent(rel, oldLvl);
-          const extraRefund = Math.max(0, oldSpent - rel.cost);
-          if (extraRefund > 0) state.meta.souls = (state.meta.souls || 0) + extraRefund;
-          state.meta.relicLevels[id] = 1;
-          dirty = true;
-        }
         keptOwned.push(id);
       }
     }
     if (dirty) state.meta.ownedRelics = keptOwned;
-  }
-  if (state.meta.relicLevels && Object.values(state.meta.relicLevels).some((v) => v > 1)) {
-    state.meta.relicLevels = {};
-    dirty = true;
   }
   if (Array.isArray(state.meta.equippedRelics)) {
     const filtered = state.meta.equippedRelics.filter((id) => {
@@ -1810,9 +1843,11 @@ function renderMenu() {
     state.meta.equippedRelics.forEach((id) => {
       const rel = PERMANENT_RELICS.find((r) => r.id === id);
       if (rel) {
+        const lvl = getRelicLevel(id);
         const chip = document.createElement('span');
         chip.className = 'relic-chip';
-        chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=110" alt=""><span>${rel.name}</span>`;
+        const lbl = (rel.maxLvl || 1) > 1 ? `${rel.name} Nv.${lvl}` : rel.name;
+        chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=110" alt=""><span>${lbl}</span>`;
         eq.appendChild(chip);
       }
     });
@@ -1871,6 +1906,9 @@ function renderForge() {
     const isPassiveAcc = Boolean(rel.passiveAccount);
     const equipped = unlocked && !isPassiveAcc && state.meta.equippedRelics.includes(rel.id);
     const passiveOn = unlocked && isPassiveAcc && owned;
+    const lvl = getRelicLevel(rel.id);
+    const maxLvl = rel.maxLvl || 1;
+    const dynDesc = formatRelicForgeDesc(rel, owned, lvl);
     const lockNote = !unlocked
       ? `<span class="relic-lock-pill">Supere o Andar ${rel.unlockFloor} p/ liberar compra (${rel.cost} Almas)</span>`
       : (passiveOn ? '<span class="relic-passive-pill">PASSIVA ATIVA (Nao ocupa slot!)</span>' : '');
@@ -1880,8 +1918,8 @@ function renderForge() {
       <div class="relic-card-main">
         <img class="relic-icon" src="assets/relics/${rel.id}.png?v=110" alt="${rel.name}">
         <div class="relic-card-text">
-          <h4>${rel.name} ${equipped ? '[EQUIPADA]' : (passiveOn ? '[SEMPRE ATIVA]' : '')}</h4>
-          <p>${rel.desc}</p>
+          <h4>${rel.name}${owned && maxLvl > 1 ? ` (Nv.${lvl}/${maxLvl})` : ''} ${equipped ? '[EQUIPADA]' : (passiveOn ? '[SEMPRE ATIVA]' : '')}</h4>
+          <p>${dynDesc}</p>
           ${lockNote}
         </div>
       </div>
@@ -1906,6 +1944,8 @@ function renderForge() {
         if (!isRelicUnlocked(rel) || state.meta.souls < rel.cost) return;
         state.meta.souls -= rel.cost;
         state.meta.ownedRelics.push(rel.id);
+        state.meta.relicLevels = state.meta.relicLevels || {};
+        state.meta.relicLevels[rel.id] = 1;
         writeSave(state.meta);
         sfx.treasure();
         if (rel.passiveAccount) {
@@ -1913,13 +1953,31 @@ function renderForge() {
         } else {
           const slotsNow = state.meta.equippedRelics.length;
           forgeNoticeMsg = slotsNow < 3
-            ? `Reliquia ${rel.name} forjada! Toque em Equipar para usa-la (Slots ${slotsNow}/3).`
-            : `Reliquia ${rel.name} forjada! Desequipe uma ativa se quiser usa-la (Slots 3/3).`;
+            ? `Reliquia ${rel.name} (Nv.1) forjada! Toque em Equipar para usa-la (Slots ${slotsNow}/3).`
+            : `Reliquia ${rel.name} (Nv.1) forjada! Desequipe uma ativa se quiser usa-la (Slots 3/3).`;
         }
         renderForge();
       });
       btnBox.appendChild(btn);
     } else {
+      if (lvl < maxLvl) {
+        const upgCost = getRelicUpgradeCost(rel, lvl);
+        const upgBtn = document.createElement('button');
+        upgBtn.className = 'btn btn-sm btn-gold';
+        upgBtn.textContent = `Melhorar Nv.${lvl + 1} (${upgCost})`;
+        upgBtn.disabled = state.meta.souls < upgCost;
+        upgBtn.addEventListener('click', () => {
+          state.meta.souls -= upgCost;
+          state.meta.relicLevels = state.meta.relicLevels || {};
+          state.meta.relicLevels[rel.id] = lvl + 1;
+          writeSave(state.meta);
+          sfx.upgrade();
+          forgeNoticeMsg = `${rel.name} aprimorada para Nv.${lvl + 1} (${describeRelicFixedEffectAtLevel(rel, lvl + 1)})!`;
+          renderForge();
+        });
+        btnBox.appendChild(upgBtn);
+      }
+
       if (rel.passiveAccount) {
         const pBtn = document.createElement('button');
         pBtn.className = 'btn btn-sm btn-mp';

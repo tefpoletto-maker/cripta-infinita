@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=139';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=140';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -1625,17 +1625,17 @@ export function calcBulbapediaDamage({
 // Reliquias Eternas (salvas entre rodadas e aprimoraveis ate Nv.7 na Forja!)
 // Reliquias mais fortes sao desbloqueadas ao superar os Andares 10, 15 e 20 com qualquer classe!
 export const PERMANENT_RELICS = [
-  { id: 'ruby_ring', name: 'Anel de Rubi', cost: 90, legacyBaseCost: 25, unlockFloor: 0, desc: 'Bonus fixo: +36% Vida Maxima e +10 Barreira no inicio de cada combate.', bonus: { hpPct: 0.36, startShield: 10 } },
-  { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 85, legacyBaseCost: 25, unlockFloor: 0, desc: 'Bonus fixo: +38% Mana Maxima e recupera +3 MP ao entrar em cada sala.', bonus: { mpPct: 0.38, roomMp: 3 } },
-  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 95, legacyBaseCost: 30, unlockFloor: 0, desc: 'Bonus fixo: +5 DEF Fisica e +5 DEF Magica permanentes.', bonus: { defFlat: 5, mdefFlat: 5 } },
-  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 80, legacyBaseCost: 35, unlockFloor: 0, desc: 'Bonus fixo: +30% Ouro encontrado e +15% Almas Eternas ganhas.', bonus: { goldPct: 0.30 } },
-  { id: 'sage_tome', name: 'Tomo do Sabio', cost: 85, legacyBaseCost: 35, unlockFloor: 0, desc: 'Bonus fixo: +28% XP ganho em todos os combates.', bonus: { xpPct: 0.28 } },
-  { id: 'runic_blade', name: 'Espada Runica', cost: 140, legacyBaseCost: 30, unlockFloor: 10, desc: 'Bonus fixo: +5 ATQ Fisico e +5 ATQ Magico permanentes.', bonus: { atkFlat: 5, magFlat: 5 } },
-  { id: 'cartographer_eye', name: 'Olho do Cartografo', cost: 110, legacyBaseCost: 50, unlockFloor: 10, passiveAccount: true, desc: '[Passiva Permanente: nao ocupa slot!] Revela salas adjacentes no minimapa.', bonus: { revealAdjacent: 1 } },
-  { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 180, legacyBaseCost: 45, unlockFloor: 15, desc: 'Bonus fixo: +10% Esquiva e +10% Chance de Critico.', bonus: { dodge: 0.10, crit: 0.10 } },
-  { id: 'dragon_tooth', name: 'Dente de Dragao', cost: 200, legacyBaseCost: 55, unlockFloor: 15, desc: 'Bonus fixo: +25% de dano em todas as habilidades.', bonus: { skillDmgPct: 0.25 } },
-  { id: 'vampire_fang', name: 'Presa Vampirica', cost: 230, legacyBaseCost: 70, unlockFloor: 20, desc: 'Bonus fixo: +10% de Roubo de Vida em todos os golpes.', bonus: { lifesteal: 0.10 } },
-  { id: 'phoenix_heart', name: 'Coracao de Fenix', cost: 260, legacyBaseCost: 130, unlockFloor: 20, desc: 'Bonus fixo: revive 1x por partida com 50% HP/MP, +12 Barreira inicial e cura 4% HP apos cada luta.', bonus: { autoRevive: 1, postCombatHealPct: 0.04, startShield: 12 } },
+  { id: 'ruby_ring', name: 'Anel de Rubi', cost: 25, maxLvl: 7, unlockFloor: 0, desc: 'Nv.1: +9% Vida Maxima e +2 Barreira fixos (ate +63% HP e +14 ESC no Nv.7 da reliquia).', bonus: { hpPct: 0.09, startShield: 2 } },
+  { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 25, maxLvl: 7, unlockFloor: 0, desc: 'Nv.1: +9% Mana Maxima e +1 MP/sala fixos (ate +63% MP e +4 MP/sala no Nv.7 da reliquia).', bonus: { mpPct: 0.09, roomMpHalf: 1 } },
+  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 7, unlockFloor: 0, desc: 'Nv.1: +1 DEF e +1 DEFM fixos (ate +7 DEF e +7 DEFM no Nv.7 da reliquia).', bonus: { defFlat: 1, mdefFlat: 1 } },
+  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 7, unlockFloor: 0, desc: 'Nv.1: +6% Ouro e +3% Almas fixos (ate +42% Ouro e +21% Almas no Nv.7 da reliquia).', bonus: { goldPct: 0.06 } },
+  { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 7, unlockFloor: 0, desc: 'Nv.1: +6% XP ganho fixo (ate +42% XP no Nv.7 da reliquia).', bonus: { xpPct: 0.06 } },
+  { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 7, unlockFloor: 10, desc: 'Nv.1: +1 ATQ e +1 MAG fixos (ate +7 ATQ e +7 MAG no Nv.7 da reliquia).', bonus: { atkFlat: 1, magFlat: 1 } },
+  { id: 'cartographer_eye', name: 'Olho do Cartografo', cost: 50, maxLvl: 1, unlockFloor: 10, passiveAccount: true, desc: '[Passiva Permanente: nao ocupa slot!] Revela salas adjacentes no minimapa.', bonus: { revealAdjacent: 1 } },
+  { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 45, maxLvl: 7, unlockFloor: 15, desc: 'Nv.1: +2% Esquiva e +2% Critico fixos (ate +14% no Nv.7 da reliquia).', bonus: { dodge: 0.02, crit: 0.02 } },
+  { id: 'dragon_tooth', name: 'Dente de Dragao', cost: 55, maxLvl: 7, unlockFloor: 15, desc: 'Nv.1: +5% dano de habilidades fixo (ate +35% no Nv.7 da reliquia).', bonus: { skillDmgPct: 0.05 } },
+  { id: 'vampire_fang', name: 'Presa Vampirica', cost: 70, maxLvl: 7, unlockFloor: 20, desc: 'Nv.1: +2% Roubo de Vida fixo (ate +14% no Nv.7 da reliquia).', bonus: { lifesteal: 0.02 } },
+  { id: 'phoenix_heart', name: 'Coracao de Fenix', cost: 130, maxLvl: 1, unlockFloor: 20, desc: 'Bonus fixo: revive 1x por partida com 50% HP/MP, +12 Barreira inicial e cura 4% HP apos cada luta.', bonus: { autoRevive: 1, postCombatHealPct: 0.04, startShield: 12 } },
 ];
 
 // Monstros, Elites e Bosses 16-bit 64x64 com separacao Fisico (ATQ/DEF) vs Magico (MAG/DEFM),
