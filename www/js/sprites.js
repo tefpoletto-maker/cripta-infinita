@@ -3,7 +3,7 @@
 // - Arena multi-inimigos (1 a 3 oponentes simultaneos com mira dourada de selecao)
 // - Ate 2 evocacoes independentes com barra de vida propria na arena
 
-import { getAttackSpriteCanvas } from './vfx.js?v=142';
+import { getAttackSpriteCanvas } from './vfx.js?v=143';
 
 const SPRITE_KEYS = [
   'warrior', 'mage', 'rogue',
@@ -237,20 +237,20 @@ function getWhiteFlashCanvas(srcCanvas, cacheKey) {
   return c;
 }
 
-// Posicoes canonicas de 1, 2 ou 3 inimigos na arena 480x300 (usadas por render, VFX e clique de alvo)
+// Posicoes canonicas de 1, 2 ou 3 inimigos na arena 480x300 (calibradas acima da hero-plate compacta para ZERO oclusao!)
 export function getEnemySlotCoords(count, idx) {
-  if (count <= 1) return { x: 372, y: 178, size: 120 };
+  if (count <= 1) return { x: 370, y: 170, size: 118 };
   if (count === 2) {
     const slots = [
-      { x: 306, y: 184, size: 92 },
-      { x: 412, y: 204, size: 92 },
+      { x: 300, y: 168, size: 88 },
+      { x: 408, y: 176, size: 88 },
     ];
     return slots[idx] || slots[0];
   }
   const slots = [
-    { x: 266, y: 176, size: 80 },
-    { x: 354, y: 194, size: 82 },
-    { x: 432, y: 210, size: 82 },
+    { x: 264, y: 160, size: 78 },
+    { x: 348, y: 170, size: 80 },
+    { x: 428, y: 180, size: 80 },
   ];
   return slots[idx] || slots[0];
 }
@@ -258,8 +258,8 @@ export function getEnemySlotCoords(count, idx) {
 // Posicoes canonicas de ate 2 evocacoes aliadas na arena 480x300
 export function getSummonSlotCoords(idx) {
   const slots = [
-    { x: 184, y: 224, size: 62 },
-    { x: 192, y: 282, size: 62 },
+    { x: 180, y: 218, size: 60 },
+    { x: 190, y: 274, size: 60 },
   ];
   return slots[idx] || slots[0];
 }
@@ -518,9 +518,9 @@ function drawBiomeBackdrop(ctx, W, H, theme, animTick, wallHeight) {
 }
 
 export function getExploreExitButtons(W = 480, H = 300) {
-  const s = 48;
+  const s = 56;
   return [
-    { dir: 'N', x: Math.round(W / 2 - s / 2), y: 48, w: s, h: s },
+    { dir: 'N', x: Math.round(W / 2 - s / 2), y: 44, w: s, h: s },
     { dir: 'S', x: Math.round(W / 2 - s / 2), y: H - s - 6, w: s, h: s },
     { dir: 'W', x: 8, y: Math.round(H / 2 - s / 2), w: s, h: s },
     { dir: 'E', x: W - s - 8, y: Math.round(H / 2 - s / 2), w: s, h: s },
@@ -865,20 +865,22 @@ export function drawBattleScene(canvas, state, animTick) {
   const heroImg = getSpriteCanvas(state.heroSprite);
   drawAnimatedActor(ctx, heroImg, state.heroSprite, hPlatX, hPlatY + 6, 118, state.heroAnim, 1, animTick);
 
-  // Indicador clicavel acima do Heroi quando a Ultimate esta pronta
+  // Indicador clicavel acima do Heroi quando a Ultimate esta pronta (icone pixel-art 16x16 nitido!)
   if (state.ultReady) {
-    const bob = Math.sin(animTick * 0.2) * 3;
+    const bob = state.reducedMotion ? 0 : Math.sin(animTick * 0.2) * 3;
     const bx = hPlatX;
     const by = hPlatY - 122 + bob;
-    ctx.fillStyle = 'rgba(18, 12, 26, 0.92)';
-    ctx.fillRect(bx - 42, by - 11, 84, 15);
+    ctx.fillStyle = 'rgba(18, 12, 26, 0.94)';
+    ctx.fillRect(bx - 46, by - 12, 92, 16);
     ctx.strokeStyle = '#f7d547';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(bx - 42, by - 11, 84, 15);
+    ctx.strokeRect(bx - 46, by - 12, 92, 16);
+    const starC = getAttackSpriteCanvas('star_gold');
+    ctx.drawImage(starC, bx - 42, by - 10, 12, 12);
     ctx.font = 'bold 10px Consolas, monospace';
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#fff5b8';
-    ctx.fillText('★ ULT PRONTA', bx, by);
+    ctx.fillText('ULT PRONTA', bx - 27, by);
   }
 
   // Ate 2 Evocacoes Independentes com Barra de Vida propria!
@@ -917,9 +919,9 @@ export function drawBattleScene(canvas, state, animTick) {
   }
 
   if (state.lowHp) {
-    const alpha = 0.18 + Math.sin(animTick * 0.16) * 0.08;
+    const alpha = state.reducedMotion ? 0.16 : (0.18 + Math.sin(animTick * 0.16) * 0.08);
     ctx.strokeStyle = `rgba(227, 59, 79, ${alpha})`;
-    ctx.lineWidth = 14;
+    ctx.lineWidth = 12;
     ctx.strokeRect(0, 0, W, H);
   }
 

@@ -706,6 +706,168 @@ const ATTACK_SPRITE_GRIDS = {
     '................',
     '................',
   ],
+  arrow_up: [
+    '.......KK.......',
+    '......KYYK......',
+    '.....KYWWYK.....',
+    '....KYYWWYYK....',
+    '...KYYYYYYYYK...',
+    '..KYYYYYYYYYYK..',
+    '.KYYYYOOOOYYYYK.',
+    '.KKKKKKKKKKKKKK.',
+    '.....KYYYYK.....',
+    '.....KYOOYK.....',
+    '.....KYOOYK.....',
+    '.....KYOOYK.....',
+    '.....KOOOO......'.replace('......', 'K.....'),
+    '.....KKKKKK.....',
+    '................',
+    '................',
+  ],
+  arrow_down: [
+    '................',
+    '.....KKKKKK.....',
+    '.....KYYYYK.....',
+    '.....KYOOYK.....',
+    '.....KYOOYK.....',
+    '.....KYOOYK.....',
+    '.KKKKKYYYYKKKKK.',
+    '.KYYYYWWWWYYYYK.',
+    '..KYYYYWWYYYYK..',
+    '...KYYYYYYYYK...',
+    '....KYYYYYYK....',
+    '.....KYOOYK.....',
+    '......KYYK......',
+    '.......KK.......',
+    '................',
+    '................',
+  ],
+  arrow_left: [
+    '................',
+    '......KK........',
+    '.....KYYK.......',
+    '....KYWWYK......',
+    '...KYYWWYKKKKKK.',
+    '..KYYYYYYYYYYYK.',
+    '.KYYYYWWWWOOOOOK',
+    '.KYYYYWWWWOOOOOK',
+    '..KYYYYYYYYYYYK.',
+    '...KYYOOYKKKKKK.',
+    '....KYOOYK......',
+    '.....KYYK.......',
+    '......KK........',
+    '................',
+    '................',
+    '................',
+  ],
+  arrow_right: [
+    '................',
+    '........KK......',
+    '.......KYYK.....',
+    '......KYWWYK....',
+    '.KKKKKKYWWYYK...',
+    '.KYYYYYYYYYYYK..',
+    'KOOOOOWWWWYYYYK.',
+    'KOOOOOWWWWYYYYK.',
+    '.KYYYYYYYYYYYK..',
+    '.KKKKKKYOOYYK...',
+    '......KYOOYK....',
+    '.......KYYK.....',
+    '........KK......',
+    '................',
+    '................',
+    '................',
+  ],
+  star_gold: [
+    '.......KK.......',
+    '......KYYK......',
+    '......KYWK......',
+    '.KKKKKKYYKKKKKK.',
+    'KYYYYYYWWYYYYYYK',
+    '.KYYYYWWWWYYYYK.',
+    '..KYYYYYYYYYYK..',
+    '...KYYYYYYYYK...',
+    '..KYYYYOOYYYYK..',
+    '..KYYYK..KYYYK..',
+    '.KYYYK....KYYYK.',
+    '.KYYK......KYYK.',
+    '.KKK........KKK.',
+    '................',
+    '................',
+    '................',
+  ],
+  diamond_gem: [
+    '.......KK.......',
+    '......KBBK......',
+    '.....KBWWBK.....',
+    '....KBBWWBBK....',
+    '...KBBBWWBBBK...',
+    '..KBBBBWWBBBBK..',
+    '.KBBWWWWWWWWBBK.',
+    'KBBWWBBBBBBWWBBK',
+    '.KBBBBUUUUUBBBK.',
+    '..KBBBUUUUBBBK..',
+    '...KBBUUUUBBK...',
+    '....KBUUUUBK....',
+    '.....KUUUUk.....'.replace('k', 'K'),
+    '......KUUk......'.replace('k', 'K'),
+    '.......KK.......',
+    '................',
+  ],
+  speed_icon: [
+    '..KK....KK......',
+    '..KYYK..KYYK....',
+    '..KYWYK.KYWYK...',
+    '..KYYWYKKYYWYK..',
+    '..KYYYYKYYYYYYK.',
+    '..KYYYYWKYYYYWWK',
+    '..KYYYYWKYYYYWWK',
+    '..KYYYYKYYYYYYK.',
+    '..KYYOYKKYYOYK..',
+    '..KYOYK.KYOYK...',
+    '..KYYK..KYYK....',
+    '..KK....KK......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  male_icon: [
+    '........KKKKKKK.',
+    '........KBBBBBK.',
+    '..........KWWBK.',
+    '.........KBWBK..',
+    '....KKKKKBBK.KK.',
+    '...KBBBBBBK..K..',
+    '..KBBKKKKBBK....',
+    '..KBK....KBK....',
+    '..KBK....KBK....',
+    '..KBBKKKKBBK....',
+    '...KBBBBBBK.....',
+    '....KKKKKK......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  female_icon: [
+    '....KKKKKK......',
+    '...KPPPPPPK.....',
+    '..KPPWWWWPPK....',
+    '..KPWKKKKWPK....',
+    '..KPK....KPK....',
+    '..KPPKKKKPPK....',
+    '...KPPPPPPK.....',
+    '....KKPPKK......',
+    '.....KPPK.......',
+    '...KKKPPKKK.....',
+    '...KPPPPPPK.....',
+    '...KKKPPKKK.....',
+    '.....KPPK.......',
+    '.....KKKK.......',
+    '................',
+    '................',
+  ],
 };
 
 const attackSpriteCache = new Map();
@@ -752,6 +914,8 @@ export class VfxEngine {
     this.hitStop = 0;     // frames congelados em criticos/ultimates
     this.flashColor = null;
     this.flashAlpha = 0;
+    this.reducedMotion = false;
+    this.speedMult = 1;
     this._timers = new Set();
   }
 
@@ -768,16 +932,22 @@ export class VfxEngine {
   }
 
   addTrauma(amount) {
+    if (this.reducedMotion) {
+      this.trauma = 0;
+      return;
+    }
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
   addHitStop(frames) {
-    this.hitStop = Math.max(this.hitStop, frames);
+    if (this.reducedMotion) return;
+    const scaled = this.speedMult > 1 ? Math.max(1, Math.round(frames / this.speedMult)) : frames;
+    this.hitStop = Math.max(this.hitStop, scaled);
   }
 
   flash(color, alpha = 0.45) {
     this.flashColor = color;
-    this.flashAlpha = alpha;
+    this.flashAlpha = this.reducedMotion ? Math.min(0.08, alpha * 0.25) : alpha;
   }
 
   addFloater(text, color, x, y, big = false) {
@@ -921,7 +1091,7 @@ export class VfxEngine {
   }
 
   getShakeOffset() {
-    if (this.trauma <= 0.01) return { x: 0, y: 0 };
+    if (this.reducedMotion || this.trauma <= 0.01) return { x: 0, y: 0 };
     const mag = this.trauma * this.trauma * 14;
     return {
       x: Math.round((Math.random() * 2 - 1) * mag),
@@ -934,27 +1104,28 @@ export class VfxEngine {
       this.hitStop -= 1;
       return false;
     }
-    this.trauma = Math.max(0, this.trauma - 0.042);
-    if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - 0.042);
+    const step = this.speedMult > 1 ? 2 : 1;
+    this.trauma = Math.max(0, this.trauma - 0.042 * step);
+    if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - 0.042 * step);
 
-    this.effects.forEach((ef) => { ef.t += 1; });
+    this.effects.forEach((ef) => { ef.t += step; });
     this.effects = this.effects.filter((ef) => ef.t < ef.maxLife);
 
-    this.spriteAnims.forEach((sa) => { sa.t += 1; });
+    this.spriteAnims.forEach((sa) => { sa.t += step; });
     this.spriteAnims = this.spriteAnims.filter((sa) => sa.t < sa.maxLife);
 
     this.particles.forEach((p) => {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += p.gravity;
-      p.life -= 1;
+      p.x += p.vx * step;
+      p.y += p.vy * step;
+      p.vy += p.gravity * step;
+      p.life -= step;
     });
     this.particles = this.particles.filter((p) => p.life > 0);
 
     this.floaters.forEach((f) => {
-      f.y += f.vy;
+      f.y += f.vy * step;
       f.vy *= 0.96;
-      f.life -= 1;
+      f.life -= step;
     });
     this.floaters = this.floaters.filter((f) => f.life > 0);
     return true;

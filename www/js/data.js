@@ -5,7 +5,7 @@
 // - Tooltips de todos os status de combate (ESC, VEN, SANG, QUEIM, GELO, STUN, ILUS, EVOC, FURIA)
 // - 3 Classes Base com arvore Nv.0 a Nv.20, 15 Armas Tematicas e 7 Conjuntos de Armadura (1 por tipo)
 
-import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=142';
+import { EXTRA_HERO_CLASSES, EXTRA_WEAPON_TEMPLATES, EXTRA_STARTER_GEAR } from './classes_extra.js?v=143';
 
 export const FLOOR_THEMES = [
   { name: 'Catacumbas de Pedra', biomeKey: 'biome_stone', banner: 'banner_red', wall: '#202230', floor: '#2a2d3d', floorDark: '#161824', floorAccent: '#34384c', platform: '#3c4057', trim: '#707894' },
@@ -211,7 +211,7 @@ export const HERO_CLASSES = [
     sprite: 'warrior',
     unlock: { mode: 'free' },
     role: 'Combate corpo a corpo versatil',
-    stats: { hp: 74, mp: 40, atk: 10, mag: 5, def: 4, mdef: 2, crit: 0.09, dodge: 0.06 },
+    stats: { hp: 78, mp: 42, atk: 11, mag: 5, def: 4, mdef: 3, crit: 0.09, dodge: 0.06 },
     levelGrowth: { maxHp: 4, maxMp: 1, atkOdd: 1 },
     baseSkill: {
       id: 'w_base',
@@ -345,8 +345,8 @@ export const HERO_CLASSES = [
         tag: 'Ramos: Penitencia (Cura/Buffs) ou Expurgo (Dano Sagrado/Debuffs)',
         desc: 'Campeao sagrado que escolhe entre autossustentacao divina inabalavel ou castigo luminoso contra os inimigos.',
         passiveName: 'Aura Consagrada',
-        passiveDesc: '+20 HP Max, +3 DEF e +20% dano extra contra criaturas Malditas.',
-        passiveBonus: { maxHp: 20, def: 3, holyVsEvil: 0.2 },
+        passiveDesc: '+24 HP Max, +3 DEF, +2 DEFM, +18% Perfuracao e +24% dano contra Malignos.',
+        passiveBonus: { maxHp: 24, def: 3, mdef: 2, armorPierce: 0.18, holyVsEvil: 0.24 },
         branches: {
           A: {
             id: 'A',
@@ -503,8 +503,8 @@ export const HERO_CLASSES = [
             category: 'physical',
             attackType: 'holy',
             targetMode: 'all',
-            mult: 2.35,
-            defScaling: 0.5,
+            mult: 2.65,
+            defScaling: 0.65,
             holy: true,
             cleanse: true,
             desc: 'Dano Sagrado em TODOS os inimigos, purifica penalidades e cura 38% HP.',
@@ -518,8 +518,8 @@ export const HERO_CLASSES = [
         tag: 'Ramos: Oportunista (Critico/Veneno/Sangra) ou Vingativo (Esquiva/Contra-Ataque)',
         desc: 'Combatente letal que explora feridas abertas com toxinas ou pune cada ataque inimigo com esquiva e riposta.',
         passiveName: 'Instinto Mercenario',
-        passiveDesc: '+4 ATQ e ataques ignoram 22% da defesa inimiga.',
-        passiveBonus: { atk: 4, armorPierce: 0.22 },
+        passiveDesc: '+5 ATQ, +12% dano em habilidades e ataques ignoram 26% da defesa inimiga.',
+        passiveBonus: { atk: 5, armorPierce: 0.26, skillDmgPct: 0.12 },
         branches: {
           A: {
             id: 'A',
@@ -667,7 +667,7 @@ export const HERO_CLASSES = [
             attackType: 'weapon',
             targetMode: 'all',
             hits: 2,
-            mult: 1.25,
+            mult: 1.48,
             desc: 'Ataques perfurantes em TODOS que explodem Sangramento acumulado.',
           },
         },
@@ -684,7 +684,7 @@ export const HERO_CLASSES = [
     sprite: 'mage',
     unlock: { mode: 'free' },
     role: 'Magias destrutivas ou controle elemental',
-    stats: { hp: 56, mp: 58, atk: 5, mag: 11, def: 2, mdef: 4, crit: 0.11, dodge: 0.06 },
+    stats: { hp: 64, mp: 60, atk: 5, mag: 11, def: 3, mdef: 4, crit: 0.11, dodge: 0.06 },
     levelGrowth: { maxHp: 2, maxMp: 3, magOdd: 1 },
     baseSkill: {
       id: 'mg_base',
@@ -722,8 +722,8 @@ export const HERO_CLASSES = [
           1: {
             name: 'Bola de Fogo',
             kind: 'active_passive',
-            summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+2 MAG).',
-            passiveBonus: { mag: 2 },
+            summary: 'Ativa Bola de Fogo (Fogo, 2 Alvos + Queima) + Passiva (+3 MAG, +10 HP).',
+            passiveBonus: { mag: 3, maxHp: 10 },
             skill: {
               id: 'mg_a1', name: 'Bola de Fogo', mp: 15, type: 'burn', category: 'magic',
               element: 'fire', attackType: 'fire', targetMode: 'multi2',
@@ -947,8 +947,8 @@ export const HERO_CLASSES = [
         tag: 'Ramos: Ampliar (Todos os Tipos/Duplo Tipo) ou Especializar (Elementais Fortes)',
         desc: 'Domina evocacoes vivas: amplia o repertorio para todos os tipos ocultos e duplos ou fortalece os elementais base.',
         passiveName: 'Vinculo Elemental',
-        passiveDesc: 'Sem trava de invocacao repetida; lancar magias com custo de MP invoca Elemental do elemento usado.',
-        passiveBonus: { maxHp: 16, maxMp: 16 },
+        passiveDesc: 'Sem trava de invocacao repetida; magias c/ MP invocam Elemental (+25% HP/+18% ATQ Evoc. e +16% Perfuracao).',
+        passiveBonus: { maxHp: 22, maxMp: 18, summonHpPct: 0.25, summonPower: 0.18, armorPierce: 0.16 },
         flag: 'ev_spell_summon',
         branches: {
           A: {
@@ -1111,7 +1111,7 @@ export const HERO_CLASSES = [
     sprite: 'rogue',
     unlock: { mode: 'free' },
     role: 'Venenos letais ou criticos precisos',
-    stats: { hp: 66, mp: 42, atk: 10, mag: 6, def: 3, mdef: 3, crit: 0.14, dodge: 0.13 },
+    stats: { hp: 70, mp: 44, atk: 11, mag: 6, def: 3, mdef: 3, crit: 0.14, dodge: 0.13 },
     levelGrowth: { maxHp: 3, maxMp: 2, atkOdd: 1, crit: 0.01 },
     baseSkill: {
       id: 'rg_base',
@@ -1122,9 +1122,9 @@ export const HERO_CLASSES = [
       attackType: 'weapon',
       targetMode: 'single',
       mult: 1.0,
-      mpGain: 3,
+      mpGain: 4,
       bonusCrit: 0.06,
-      desc: 'Corte agil sem custo que restaura 3 MP. Usa o tipo da Adaga.',
+      desc: 'Corte agil sem custo que restaura 4 MP. Usa o tipo da Adaga.',
     },
     baseDefenseSkill: {
       id: 'rg_def0',
@@ -1135,9 +1135,9 @@ export const HERO_CLASSES = [
       attackType: 'neutral',
       targetMode: 'self',
       dodgeBonus: 0.45,
-      shieldBase: 6,
+      shieldBase: 11,
       isStarterDefense: true,
-      desc: 'Evasao inicial: +45% Esquiva neste turno e +6 Barreira contra ataques pesados.',
+      desc: 'Evasao inicial: +45% Esquiva neste turno e +11 Barreira contra ataques pesados.',
     },
     branches: {
       A: {
@@ -1149,8 +1149,8 @@ export const HERO_CLASSES = [
           1: {
             name: 'Lamina Toxica',
             kind: 'active_passive',
-            summary: 'Ativa Lamina Toxica (Veneno, 1 Alvo) + Passiva (+20% dano de Veneno).',
-            passiveBonus: { poisonPower: 0.2 },
+            summary: 'Ativa Lamina Toxica (Veneno, 1 Alvo) + Passiva (+2 ATQ, +10 HP, +22% dano de Veneno).',
+            passiveBonus: { atk: 2, maxHp: 10, poisonPower: 0.22 },
             skill: {
               id: 'rg_a1', name: 'Lamina Toxica', mp: 12, type: 'poison', category: 'physical',
               attackType: 'poison', targetMode: 'single',
@@ -1181,8 +1181,8 @@ export const HERO_CLASSES = [
           1: {
             name: 'Golpe Preciso',
             kind: 'active_passive',
-            summary: 'Ativa Golpe Preciso (1 Alvo, +28% Critico) + Passiva (+8% Critico).',
-            passiveBonus: { crit: 0.08 },
+            summary: 'Ativa Golpe Preciso (1 Alvo, +28% Critico) + Passiva (+2 ATQ, +8 HP, +8% Critico).',
+            passiveBonus: { atk: 2, maxHp: 8, crit: 0.08 },
             skill: {
               id: 'rg_b1', name: 'Golpe Preciso', mp: 12, type: 'attack', category: 'physical',
               attackType: 'weapon', targetMode: 'single',
@@ -1627,15 +1627,15 @@ export function calcBulbapediaDamage({
 export const PERMANENT_RELICS = [
   { id: 'ruby_ring', name: 'Anel de Rubi', cost: 25, maxLvl: 5, unlockFloor: 0, desc: 'Nv.1: +8% Vida Maxima e +2 Barreira fixos (ate +40% HP e +10 ESC no Nv.5 da reliquia).', bonus: { hpPct: 0.08, startShield: 2 } },
   { id: 'sapphire_amulet', name: 'Amuleto de Safira', cost: 25, maxLvl: 5, unlockFloor: 0, desc: 'Nv.1: +8% Mana Maxima e +1 MP/sala fixos (ate +40% MP e +3 MP/sala no Nv.5 da reliquia).', bonus: { mpPct: 0.08, roomMpHalf: 1 } },
-  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 10, unlockFloor: 0, desc: 'Nv.1: +1 DEF e +1 DEFM fixos (ate +10 DEF e +10 DEFM no Nv.10 da reliquia).', bonus: { defFlat: 1, mdefFlat: 1 } },
-  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 5, unlockFloor: 0, desc: 'Nv.1: +5% Ouro ganho fixo (ate +25% Ouro no Nv.5 da reliquia).', bonus: { goldPct: 0.05 } },
+  { id: 'iron_buckler', name: 'Broquel Antigo', cost: 30, maxLvl: 10, unlockFloor: 0, tierFloorGates: { 8: 10 }, desc: 'Nv.1: +1 DEF e +1 DEFM fixos (ate +7 inicial; supere o Andar 10 p/ elevar ate +10 no Nv.10).', bonus: { defFlat: 1, mdefFlat: 1 } },
+  { id: 'fortune_coin', name: 'Moeda da Fortuna', cost: 35, maxLvl: 5, unlockFloor: 0, passiveAccount: true, desc: '[Passiva Permanente: nao ocupa slot!] Nv.1: +5% Ouro ganho fixo (ate +25% Ouro no Nv.5 da reliquia).', bonus: { goldPct: 0.05 } },
   { id: 'sage_tome', name: 'Tomo do Sabio', cost: 35, maxLvl: 5, unlockFloor: 0, desc: 'Nv.1: +5% XP ganho fixo (ate +25% XP no Nv.5 da reliquia).', bonus: { xpPct: 0.05 } },
   { id: 'runic_blade', name: 'Espada Runica', cost: 30, maxLvl: 10, unlockFloor: 10, desc: 'Nv.1: +1 ATQ e +1 MAG fixos (ate +10 ATQ e +10 MAG no Nv.10 da reliquia).', bonus: { atkFlat: 1, magFlat: 1 } },
   { id: 'cartographer_eye', name: 'Olho do Cartografo', cost: 50, maxLvl: 1, unlockFloor: 10, passiveAccount: true, desc: '[Passiva Permanente: nao ocupa slot!] Revela salas adjacentes no minimapa.', bonus: { revealAdjacent: 1 } },
   { id: 'shadow_cloak', name: 'Capa da Sombra', cost: 45, maxLvl: 10, unlockFloor: 15, desc: 'Nv.1: +2% Esquiva e +2% Critico fixos (ate +20% no Nv.10 da reliquia).', bonus: { dodge: 0.02, crit: 0.02 } },
   { id: 'dragon_tooth', name: 'Dente de Dragao', cost: 55, maxLvl: 5, unlockFloor: 15, desc: 'Nv.1: +4% dano de habilidades fixo (ate +20% no Nv.5 da reliquia).', bonus: { skillDmgPct: 0.04 } },
-  { id: 'vampire_fang', name: 'Presa Vampirica', cost: 70, maxLvl: 5, unlockFloor: 20, desc: 'Nv.1: +2% Roubo de Vida fixo (ate +10% no Nv.5 da reliquia).', bonus: { lifesteal: 0.02 } },
-  { id: 'phoenix_heart', name: 'Coracao de Fenix', cost: 130, maxLvl: 1, unlockFloor: 20, desc: 'Bonus fixo: revive 1x por partida com 50% HP/MP, +12 Barreira inicial e cura 4% HP apos cada luta.', bonus: { autoRevive: 1, postCombatHealPct: 0.04, startShield: 12 } },
+  { id: 'vampire_fang', name: 'Presa Vampirica', cost: 50, maxLvl: 5, unlockFloor: 20, desc: 'Nv.1: +2% Roubo de Vida e +1% Cura pos-luta fixos (ate +10% Vamp e +5% Cura no Nv.5).', bonus: { lifesteal: 0.02, postCombatHealPct: 0.01 } },
+  { id: 'phoenix_heart', name: 'Coracao de Fenix', cost: 240, maxLvl: 1, unlockFloor: 20, desc: 'Bonus fixo: revive 1x por partida com 50% HP/MP, +12 Barreira inicial e cura 4% HP apos cada luta.', bonus: { autoRevive: 1, postCombatHealPct: 0.04, startShield: 12 } },
 ];
 
 // Monstros, Elites e Bosses 16-bit 64x64 com separacao Fisico (ATQ/DEF) vs Magico (MAG/DEFM),
@@ -1919,7 +1919,7 @@ export const ARMOR_SETS = {
     id: 'gargoyle', name: 'Gargula', elementType: 'earth', color: '#deb887',
     pieces: { helmet: 'Elmo de Gargula', armor: 'Couraca de Gargula', accessory: 'Colar de Pedra Viva' },
     bonus2: '+16 Barreira inicial e +3 DEF',
-    bonus3: 'Pele Petrificada (-18% dano recebido, +2 ESC/andar e reflete 32% do dano)',
+    bonus3: 'Pele Petrificada (-20% dano recebido, +3 ESC/andar e reflete 45% do dano)',
   },
   phoenix: {
     id: 'phoenix', name: 'Fenix', elementType: 'fire', color: '#ff944d',
@@ -1943,13 +1943,13 @@ export const ARMOR_SETS = {
     id: 'shadow', name: 'Vibora', elementType: 'poison', color: '#85ff9e',
     pieces: { helmet: 'Capuz da Vibora', armor: 'Veste Venenosa', accessory: 'Colar da Peconha' },
     bonus2: '+12% Esquiva e +15 MP Max',
-    bonus3: 'Vulto Ilusorio (1 Esquiva Ilusoria inicial e +12% dano em alvos c/ penalidade)',
+    bonus3: 'Vulto Ilusorio (1 Esquiva Ilusoria inicial, -8% dano recebido e +18% dano em alvos c/ penalidade)',
   },
   seraph: {
     id: 'seraph', name: 'Serafim', elementType: 'holy', color: '#fff5b8',
     pieces: { helmet: 'Coroa Radiante', armor: 'Armadura Sagrada', accessory: 'Colar da Aurora' },
     bonus2: '+22 HP Max e +9% Roubo de Vida',
-    bonus3: 'Luz Protetora (purifica penalidades e +18% cura/barreira)',
+    bonus3: 'Luz Protetora (purifica penalidades, -10% dano recebido e +25% cura/barreira)',
   },
   skeleton: {
     id: 'skeleton', name: 'Esqueleto', elementType: 'cursed', color: '#d89eff',
@@ -2019,21 +2019,21 @@ const ARMOR_SET_KEYS = Object.keys(ARMOR_SETS).filter((k) => k !== 'cosmic');
 
 export const STARTER_GEAR = {
   warrior: {
-    weapon: { id: 'st_w', slot: 'weapon', name: 'Espada Enferrujada', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Arma inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1 }, sell: 6 },
+    weapon: { id: 'st_w', slot: 'weapon', name: 'Espada Enferrujada', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Arma inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 2 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_wa', slot: 'armor', name: 'Couraca Gasta', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 4 }, sell: 6 },
+    armor: { id: 'st_wa', slot: 'armor', name: 'Couraca Gasta', rarity: 0, setId: 'gargoyle', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, maxHp: 6 }, sell: 6 },
     accessory: null,
   },
   mage: {
-    weapon: { id: 'st_m', slot: 'weapon', name: 'Cajado Rachado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mag: 1, maxMp: 4 }, sell: 6 },
+    weapon: { id: 'st_m', slot: 'weapon', name: 'Cajado Rachado', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Cajado inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mag: 2, maxMp: 4 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_ma', slot: 'armor', name: 'Tunica Puida', rarity: 0, setId: 'arcane', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { mdef: 1, maxMp: 3 }, sell: 6 },
+    armor: { id: 'st_ma', slot: 'armor', name: 'Tunica Puida', rarity: 0, setId: 'arcane', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 1, mdef: 2, maxHp: 6, maxMp: 4 }, sell: 6 },
     accessory: null,
   },
   rogue: {
-    weapon: { id: 'st_r', slot: 'weapon', name: 'Adaga Cega', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Adaga inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 1, crit: 0.02 }, sell: 6 },
+    weapon: { id: 'st_r', slot: 'weapon', name: 'Adaga Cega', rarity: 0, attackType: 'neutral', weaponEffect: null, effectLabel: 'Neutro | Adaga inicial', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { atk: 2, crit: 0.03 }, sell: 6 },
     helmet: null,
-    armor: { id: 'st_ra', slot: 'armor', name: 'Veste Remendada', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 2, mdef: 1, dodge: 0.03, startShield: 6 }, sell: 6 },
+    armor: { id: 'st_ra', slot: 'armor', name: 'Veste Remendada', rarity: 0, setId: 'shadow', elementType: 'neutral', upgradeLvl: 0, spentGold: 0, enchants: [], stats: { def: 2, mdef: 2, dodge: 0.04, startShield: 8 }, sell: 6 },
     accessory: null,
   },
   ...EXTRA_STARTER_GEAR,

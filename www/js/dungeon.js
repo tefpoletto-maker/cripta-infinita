@@ -233,8 +233,8 @@ export function generateFloorMaze(floorNum, extraTreasure = false, infiniteMode 
   }
   if (extraTreasure) utilityTypes.push(ROOM_TYPES.TREASURE);
 
-  const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN];
-  const eventSlots = floorNum <= 3 ? 0 : 1;
+  const eventPool = [ROOM_TYPES.TRAP, ROOM_TYPES.ALTAR, ROOM_TYPES.FOUNTAIN, ROOM_TYPES.RIDDLE];
+  const eventSlots = floorNum <= 3 ? 0 : (floorNum >= 10 && targetRooms >= 12 ? 2 : 1);
 
   const remainingSlots = [
     ...farSlots.filter((r) => !usedDangerKeys.has(r.key)),

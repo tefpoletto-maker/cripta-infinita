@@ -93,8 +93,8 @@ export const EXTRA_HERO_CLASSES = [
         tag: 'Ramos: Drenar Vida (Cura Continua/Debuffs) ou Ressuscitar (Lacaios Descartaveis)',
         desc: 'Mestre da morte que suga a vitalidade inimiga a cada turno ou inunda a arena com lacaios descartaveis explosivos.',
         passiveName: 'Colheita de Almas',
-        passiveDesc: '+18 HP Max, +3 MAG, +18% Perfuracao e +10 HP ao vencer qualquer combate.',
-        passiveBonus: { maxHp: 18, mag: 3, armorPierce: 0.18, postCombatHeal: 10 },
+        passiveDesc: '+22 HP Max, +4 MAG, +22% Perfuracao, +22% HP Evoc. e +12 HP ao vencer qualquer combate.',
+        passiveBonus: { maxHp: 22, mag: 4, armorPierce: 0.22, summonHpPct: 0.22, postCombatHeal: 12 },
         branches: {
           A: {
             id: 'A',
@@ -249,8 +249,8 @@ export const EXTRA_HERO_CLASSES = [
         tag: 'Ramos: Evocar (Diabretes e Demonios) ou Sacrificar (Sangue e Explosao)',
         desc: 'Pactua com o abismo para comandar legioes de diabretes ou sacrificar invocacoes e a propria vida por poder brutal.',
         passiveName: 'Marca Abissal',
-        passiveDesc: '+4 MAG, +10% Critico e +14% dano magico.',
-        passiveBonus: { mag: 4, crit: 0.1, skillDmgPct: 0.14 },
+        passiveDesc: '+5 MAG, +10% Critico, +16% dano magico, +16% Perfuracao e +24% HP/ATQ de Evocacoes.',
+        passiveBonus: { mag: 5, crit: 0.1, skillDmgPct: 0.16, armorPierce: 0.16, summonHpPct: 0.24, summonPower: 0.24 },
         branches: {
           A: {
             id: 'A',
@@ -344,8 +344,8 @@ export const EXTRA_HERO_CLASSES = [
               13: {
                 name: 'Pacto de Sangue',
                 kind: 'passive',
-                summary: 'Magias ofensivas pagam 4% HP atual por +28% dano, +28% Perfuracao e ate +45% dano por Vida perdida!',
-                passiveBonus: { armorPierce: 0.28, lifesteal: 0.08 },
+                summary: 'Magias ofensivas pagam 4% HP atual por +22% dano, +24% Perfuracao e ate +34% dano por Vida perdida!',
+                passiveBonus: { armorPierce: 0.24, lifesteal: 0.10 },
                 flag: 'wl_blood_pact',
               },
               15: {
@@ -648,8 +648,8 @@ export const EXTRA_HERO_CLASSES = [
         tag: 'Ramos: Matilha (Multiplos Animais) ou Olhos de Aguia (Critico em Area)',
         desc: 'Guardiao implacavel que comanda uma matilha inteira de feras ou limpa salas com tiros criticos multi-alvo.',
         passiveName: 'Sentinela Selvagem',
-        passiveDesc: '+3 ATQ, +10% Critico e +8% Esquiva.',
-        passiveBonus: { atk: 3, crit: 0.1, dodge: 0.08 },
+        passiveDesc: '+4 ATQ, +10% Critico, +8% Esquiva, +16% Perfuracao e +22% HP/ATQ da Matilha.',
+        passiveBonus: { atk: 4, crit: 0.1, dodge: 0.08, armorPierce: 0.16, summonHpPct: 0.22, summonPower: 0.22 },
         branches: {
           A: {
             id: 'A',
@@ -1052,8 +1052,8 @@ export const EXTRA_HERO_CLASSES = [
         tag: 'Ramos: Evocador (Espiritos Animais) ou Incorporador (Canaliza Almas em Si)',
         desc: 'Comunga com o mundo espiritual: traz espiritos animais ao campo como aliados ou incorpora o poder deles no proprio corpo.',
         passiveName: 'Santuario das Almas',
-        passiveDesc: '+20 HP Max, +3 MAG, +20% poder de cura e +18% Perfuracao.',
-        passiveBonus: { maxHp: 20, mag: 3, healPower: 0.2, armorPierce: 0.18 },
+        passiveDesc: '+28 HP Max, +6 MAG, +2 DEF/DEFM, +28% cura, +18% dano Hab., +28% Perfuracao e +24% HP/ATQ Espiritual.',
+        passiveBonus: { maxHp: 28, mag: 6, def: 2, mdef: 2, healPower: 0.28, armorPierce: 0.28, skillDmgPct: 0.18, summonHpPct: 0.24, summonPower: 0.24 },
         branches: {
           A: {
             id: 'A',
@@ -1202,7 +1202,7 @@ export const EXTRA_HERO_CLASSES = [
             category: 'magic',
             attackType: 'water',
             targetMode: 'all',
-            mult: 2.15,
+            mult: 2.55,
             desc: 'Enche o campo de Espiritos Guardioes, cura 50% HP e ataca TODOS.',
           },
         },
@@ -1720,8 +1720,8 @@ export const EXTRA_HERO_CLASSES = [
         tag: 'Ramos: Formulas Basicas (Revestimento/Cura) ou Formulas Acidas (Fogo/Acido/Explosao)',
         desc: 'Domina a quimica de combate: sintetiza bases protetoras e regenerativas ou derrete tudo com acidos e explosivos.',
         passiveName: 'Destilacao Mestra',
-        passiveDesc: '+4 MAG, pocoes +45% mais eficazes, +20% chance de poupar pocoes e +18% Perfuracao.',
-        passiveBonus: { mag: 4, potionPower: 0.45, potionSaveChance: 0.2, armorPierce: 0.18 },
+        passiveDesc: '+4 MAG, pocoes +45% mais eficazes, +20% chance de poupar pocoes, +10% dano Hab. e +24% Perfuracao.',
+        passiveBonus: { mag: 4, potionPower: 0.45, potionSaveChance: 0.2, skillDmgPct: 0.1, armorPierce: 0.24 },
         branches: {
           A: {
             id: 'A',
@@ -2216,8 +2216,8 @@ export const EXTRA_HERO_CLASSES = [
         tag: 'Ramos: Descontrolado (Rajada Cega/Canhao de Vidro) ou Imortal (1 HP/Dano Ferido)',
         desc: 'Guerreiro tomado pela furia: desfere rajadas cegas abandonando a defesa ou recusa-se a morrer ficando mais letal ferido.',
         passiveName: 'Furia Sangrenta',
-        passiveDesc: '+24 HP Max, +4 ATQ e +10% Critico.',
-        passiveBonus: { maxHp: 24, atk: 4, crit: 0.1 },
+        passiveDesc: '+26 HP Max, +5 ATQ, +10% Critico, +20% Perfuracao e -8% dano recebido.',
+        passiveBonus: { maxHp: 26, atk: 5, crit: 0.1, armorPierce: 0.2, dmgReduction: 0.08 },
         branches: {
           A: {
             id: 'A',
@@ -2704,6 +2704,27 @@ export const EXTRA_HERO_CLASSES = [
             },
           },
         },
+      },
+    },
+    transcendence: {
+      name: 'Heroi do Povo',
+      summary: 'Nv.20 (5 Oficios Completos): +35% ATQ/MAG/DEF/DEFM, +28 HP Max, +24% Perfuracao e Ultimate Revolta da Aldeia (0 MP)!',
+      passiveBonus: { maxHp: 28, armorPierce: 0.24, dmgReduction: 0.10 },
+      flag: 'peasant_hero_of_people',
+      ultimate: {
+        id: 'ps_ult',
+        name: 'Revolta da Aldeia',
+        mp: 0,
+        cooldown: 10,
+        type: 'peasant_cauldron',
+        category: 'physical',
+        attackType: 'weapon',
+        targetMode: 'all',
+        mult: 2.55,
+        adaptiveOff: true,
+        cleanse: true,
+        shieldBase: 28,
+        desc: 'ULTIMATE (0 MP): une os 5 Oficios em golpe perfurante critico em TODOS, +28 Barreira, cura 35% HP e Purifica!',
       },
     },
   },

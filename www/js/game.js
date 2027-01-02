@@ -1,6 +1,6 @@
 import { SoundEngine } from './audio.js?v=133';
 import { AdMobBridge } from './admob.js?v=119';
-import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=142';
+import { VfxEngine, getPixelIconDataUrl } from './vfx.js?v=143';
 import {
   preloadAllSprites,
   getSpriteCanvas,
@@ -13,7 +13,7 @@ import {
   getSummonSlotCoords,
   getEnemyIntentBubbleInfo,
   getEnemyBubbleRects,
-} from './sprites.js?v=142';
+} from './sprites.js?v=143';
 import {
   FLOOR_THEMES,
   FLOOR_MODIFIERS,
@@ -56,14 +56,14 @@ import {
   generateEquipment,
   generateCosmicEquipment,
   formatEquipStats,
-} from './data.js?v=142';
+} from './data.js?v=143';
 import {
   ROOM_TYPES,
   ROOM_META,
   generateFloorMaze,
   revealNeighbors,
   getAdjacentRoom,
-} from './dungeon.js?v=142';
+} from './dungeon.js?v=143';
 
 function pxIconHtml(key, extraCls = '') {
   return `<img class="px-ico${extraCls ? ` ${extraCls}` : ''}" src="${getPixelIconDataUrl(key)}" alt="">`;
@@ -85,7 +85,7 @@ let hoveredPreviewSkillId = null;
 
 const SAVE_KEY = 'cripta_infinita_save_v4';
 const RUN_SAVE_KEY = 'cripta_infinita_run_v1';
-const GAME_VERSION = 'v1.0.0 Beta';
+const GAME_VERSION = 'v1.0.3 Beta (?v=143)';
 const FEEDBACK_REPO = 'https://github.com/tefpoletto-maker/cripta-infinita';
 const FEEDBACK_EMAIL = 'tefpoletto@gmail.com';
 const MAX_BACKPACK = 10;
@@ -95,6 +95,14 @@ const MAX_SUMMONS = 2;
 const MAX_RUN_SOULS = 200;
 const MAX_ULT_CHARGE = 10;
 const MAX_COMBAT_TURNS = 40;
+const MAX_CAMPFIRE_ADS_PER_RUN = 2;
+const FIRST_RUN_SOUL_BONUS = 12;
+
+function combatMs(ms) {
+  return (state && state.meta && state.meta.combatSpeed === 2)
+    ? Math.max(90, Math.round(ms * 0.48))
+    : ms;
+}
 
 function getCombatOvertimeMult(r) {
   const rd = (r && r.combatRound) || 1;
@@ -160,11 +168,15 @@ function loadSave() {
         adSoulCount: parsed.adSoulCount ?? 0,
         selectedClassId: parsed.selectedClassId || 'warrior',
         classGender: parsed.classGender ?? {},
+        combatSpeed: parsed.combatSpeed === 2 ? 2 : 1,
+        reducedMotion: parsed.reducedMotion ?? Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+        firstRunBonusClaimed: Boolean(parsed.firstRunBonusClaimed),
       };
     }
   } catch (e) {
     console.warn('Falha ao carregar save:', e);
   }
+  const sysRedMotion = Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   return {
     souls: 10,
     bestFloor: 1,
@@ -181,6 +193,9 @@ function loadSave() {
     adSoulCount: 0,
     selectedClassId: 'warrior',
     classGender: {},
+    combatSpeed: 1,
+    reducedMotion: sysRedMotion,
+    firstRunBonusClaimed: false,
   };
 }
 
@@ -293,6 +308,7 @@ function resumeSavedRun() {
     usedBlockBossSprites: parsed.usedBlockBossSprites || {},
     firstCombatDone: parsed.firstCombatDone ?? ((parsed.level || 0) > 0 || (parsed.floor || 1) > 1),
     adReviveUsedInRun: Boolean(parsed.adReviveUsedInRun || parsed.adReviveUsedThisFloor),
+    adCampfireUsed: parsed.adCampfireUsed || 0,
     respecCount: parsed.respecCount || 0,
     guaranteedRespecSpawned: Boolean(parsed.guaranteedRespecSpawned),
     runExtraSprites: Array.isArray(parsed.runExtraSprites) ? parsed.runExtraSprites : [],
@@ -1344,10 +1360,19 @@ function describeRelicFixedEffectAtLevel(rel, lvl) {
     case 'dragon_tooth':
       return `+${4 * L}% dano de habilidades fixo`;
     case 'vampire_fang':
-      return `+${2 * L}% Roubo de Vida fixo`;
+      return `+${2 * L}% Roubo de Vida e +${L}% Cura pos-luta fixos`;
     default:
       return rel.desc;
   }
+}
+
+function getRelicNextLevelGateFloor(rel, nextLvl) {
+  if (!rel || !rel.tierFloorGates) return 0;
+  let req = 0;
+  for (const [lvKey, flReq] of Object.entries(rel.tierFloorGates)) {
+    if (nextLvl >= Number(lvKey)) req = Math.max(req, Number(flReq) || 0);
+  }
+  return req;
 }
 
 function formatRelicForgeDesc(rel, owned, lvl) {
@@ -1450,8 +1475,8 @@ function getEffectiveStats(r) {
         if (item.weaponEffect === 'pierce') eq.armorPierce += 0.30;
         if (item.weaponEffect === 'arcane') eq.turnMpRegen += 3;
         if (item.weaponEffect === 'crit') eq.critMultAdd += 0.20;
-        if (item.weaponEffect === 'heavy') eq.skillDmgPct += 0.12;
-        if (item.weaponEffect === 'holy') eq.startShield += 8;
+        if (item.weaponEffect === 'heavy') eq.skillDmgPct += 0.20;
+        if (item.weaponEffect === 'holy') eq.startShield += 8 + Math.max(1, r.floor || 1) * 2;
       }
     }
     const enchList = getItemEnchants(item);
@@ -1466,7 +1491,7 @@ function getEffectiveStats(r) {
   const sets = getActiveArmorSets(r.equipment);
   const curFl = Math.max(1, r.floor || 1);
   if ((sets.gargoyle || 0) >= 2) { eq.startShield += 16; eq.def += 3; }
-  if ((sets.gargoyle || 0) >= 3) { eq.dmgReduction += 0.18; eq.reflectPct += 0.32; eq.startShield += curFl * 2; }
+  if ((sets.gargoyle || 0) >= 3) { eq.dmgReduction += 0.20; eq.reflectPct += 0.45; eq.startShield += curFl * 3; }
 
   if ((sets.skeleton || 0) >= 2) { eq.crit += 0.10; eq.dodge += 0.08; }
   if ((sets.skeleton || 0) >= 3) { eq.skeletonRevive = true; eq.armorPierce += 0.15; }
@@ -1478,10 +1503,10 @@ function getEffectiveStats(r) {
   if ((sets.glacier || 0) >= 3) { eq.dmgReduction += 0.15; eq.glacierChill = true; }
 
   if ((sets.shadow || 0) >= 2) { eq.dodge += 0.12; eq.maxMp += 15; }
-  if ((sets.shadow || 0) >= 3) { eq.startIllusions += 1; eq.comboAdd += 0.12; }
+  if ((sets.shadow || 0) >= 3) { eq.startIllusions += 1; eq.comboAdd += 0.18; eq.dmgReduction += 0.08; }
 
   if ((sets.seraph || 0) >= 2) { eq.maxHp += 22; eq.lifesteal += 0.09; eq.mdef += 2; }
-  if ((sets.seraph || 0) >= 3) { eq.seraphPurify = true; eq.healPower += 0.18; }
+  if ((sets.seraph || 0) >= 3) { eq.seraphPurify = true; eq.healPower += 0.25; eq.dmgReduction += 0.10; }
 
   if ((sets.arcane || 0) >= 2) { eq.maxMp += 22; eq.turnMpRegen += 4; eq.mdef += 2; }
   if ((sets.arcane || 0) >= 3) { eq.mpDiscount += 2; eq.skillDmgPct += 0.15; }
@@ -1520,21 +1545,22 @@ function getEffectiveStats(r) {
   const beastDef = r.beastTurns > 0 ? 5 : 0;
   const beastCrit = (r.beastTurns > 0 && r.flags.has('sh_beast_fury')) ? 0.15 : 0;
 
+  const heroPeopleMult = r.flags.has('peasant_hero_of_people') ? 1.35 : 1.0;
   const totemDefAdd = hasTotemAnimal ? 4 : 0;
-  const rawDef = Math.max(0, r.baseDef + eq.def + beastDef + totemDefAdd + (r.combatArmorBonus || 0));
-  const rawMdef = Math.max(0, baseMdefVal + eq.mdef + beastDef + totemDefAdd + (r.combatArmorBonus || 0));
+  const rawDef = Math.max(0, Math.round((r.baseDef + eq.def + beastDef + totemDefAdd + (r.combatArmorBonus || 0)) * heroPeopleMult));
+  const rawMdef = Math.max(0, Math.round((baseMdefVal + eq.mdef + beastDef + totemDefAdd + (r.combatArmorBonus || 0)) * heroPeopleMult));
 
   const rageMult = (r.barbRageStacks || 0) > 0 ? (1 + Math.min(5, r.barbRageStacks) * 0.06) : 1;
   const warTotemMult = hasTotemWar ? 1.32 : 1;
   const activeShieldConv = (r.shield || 0) > 0 ? Math.min(26, Math.round(r.shield * 0.20)) : 0;
   const shieldOffBonus = activeShieldConv + ((r.flags.has('am_shield_to_mag') && (r.shield || 0) > 0) ? Math.round(r.shield * 0.22) : 0);
-  const univBastionConv = Math.max(0, Math.round((rawDef + rawMdef - (16 + curFl * 1.85)) * 0.32));
+  const univBastionConv = Math.max(0, Math.round((rawDef + rawMdef - (16 + curFl * 1.85)) * 0.38));
   const sentinelConv = (sets.sentinel || 0) >= 3 ? Math.round(rawDef * 0.30) : 0;
   const defToAtkConv = ((r.flags.has('w_def_to_atk') || r.prestigeId === 'paladin') ? Math.round(rawDef * 0.34) : 0) + sentinelConv + univBastionConv;
   const mdefToMagConv = ((r.flags.has('mg_defm_to_mag') || r.flags.has('cl_mdef_to_mag') || r.prestigeId === 'priest') ? Math.round(rawMdef * 0.34) : 0) + sentinelConv + univBastionConv;
   const totemDefToAtk = (hasAnyTotem && r.flags.has('tot_def_to_atk')) ? Math.round(rawDef * 0.50) : 0;
-  const finalAtk = Math.round((r.baseAtk + eq.atk + beastAtk + totemDefToAtk + defToAtkConv + shieldOffBonus) * rageMult * warTotemMult);
-  const finalMag = Math.round(baseMagVal + eq.mag + beastMag + mdefToMagConv + shieldOffBonus);
+  const finalAtk = Math.round((r.baseAtk + eq.atk + beastAtk + totemDefToAtk + defToAtkConv + shieldOffBonus) * rageMult * warTotemMult * heroPeopleMult);
+  const finalMag = Math.round((baseMagVal + eq.mag + beastMag + mdefToMagConv + shieldOffBonus) * heroPeopleMult);
   const rawDodge = (r.exposedTurns || 0) > 0 ? 0 : Math.min(0.70, r.baseDodge + eq.dodge);
   const lowHpActive = (r.hp || maxHp) <= maxHp * 0.50;
   const extraLifesteal = (lowHpActive && r.flags.has('bz_low_hp_vamp') ? 0.22 : 0) + ((r.undyingVampTurns || 0) > 0 ? 0.35 : 0);
@@ -1615,7 +1641,15 @@ function sanitizeEquippedRelics() {
         if (state.meta.relicLevels) delete state.meta.relicLevels[id];
         dirty = true;
       } else {
-        const maxL = (rel && rel.maxLvl) || 1;
+        const baseMaxL = (rel && rel.maxLvl) || 1;
+        let maxL = baseMaxL;
+        if (rel && rel.tierFloorGates) {
+          for (const [lvKey, flReq] of Object.entries(rel.tierFloorGates)) {
+            if (getHighestClearedFloor() < Number(flReq)) {
+              maxL = Math.min(maxL, Math.max(1, Number(lvKey) - 1));
+            }
+          }
+        }
         const rawL = Math.max(1, (state.meta.relicLevels && state.meta.relicLevels[id]) || 1);
         if (rel && rawL > maxL) {
           let refund = 0;
@@ -1644,7 +1678,102 @@ function sanitizeEquippedRelics() {
 
 function hasMasterCrown() {
   const conq = state.meta.conqueredFloor30Classes || [];
+  const regularClasses = HERO_CLASSES.filter((c) => !c.isPeasant);
+  return regularClasses.length > 0 && regularClasses.every((c) => conq.includes(c.id));
+}
+
+function hasSupremeMasterCrown() {
+  const conq = state.meta.conqueredFloor30Classes || [];
   return HERO_CLASSES.length > 0 && HERO_CLASSES.every((c) => conq.includes(c.id));
+}
+
+function openClassPreviewTreeModal(cls) {
+  if (!cls) return;
+  sfx.click();
+  if (cls.isPeasant) {
+    const crafts = Object.values(cls.crafts || {});
+    const colsHtml = crafts.map((cr) => {
+      const stepsHtml = [1, 2, 3, 4, 5].map((n) => {
+        const st = cr.steps[n];
+        return `<div class="peasant-step ${n === 5 ? 'next-avail' : ''}" title="${st.summary}">
+          ${n === 5 ? 'N5' : `N${n}`}<br>${st.name.split(' ')[0]}
+        </div>`;
+      }).join('');
+      return `<div class="peasant-col">
+        <div class="peasant-col-head" style="color:${cr.color}">${cr.short}</div>
+        ${stepsHtml}
+      </div>`;
+    }).join('');
+    const detailsHtml = crafts.map((cr) => {
+      const s1 = cr.steps[1];
+      const s5 = cr.steps[5];
+      return `<div class="tree-node">
+        <strong style="color:${cr.color}">${cr.name}:</strong> ${cr.desc}<br>
+        <small>Nv.1: ${s1.name} | Nv.5: ${s5.name}</small>
+      </div>`;
+    }).join('');
+    const trHtml = cls.transcendence
+      ? `<div class="tree-node unlocked star"><strong>Nv.20 Transcendencia (${cls.transcendence.name}):</strong> ${cls.transcendence.summary}</div>`
+      : '';
+    openModal(
+      `Arvore da Classe: ${cls.name}`,
+      `<div class="tree-root-box">
+        <strong>Base: ${cls.baseSkill.name}</strong> (${cls.baseSkill.desc})<br>
+        <small>Defesa Inicial: <strong>${cls.baseDefenseSkill.name}</strong> (${cls.baseDefenseSkill.desc})</small>
+      </div>
+      <div class="peasant-grid">${colsHtml}</div>
+      ${detailsHtml}
+      ${trHtml}`,
+      [{ label: 'Fechar', cls: 'btn-primary', onClick: closeModal }],
+      { isDismissible: true }
+    );
+    return;
+  }
+
+  const bA = cls.branches.A;
+  const bB = cls.branches.B;
+  const [pA, pB] = Object.values(cls.prestiges);
+  const renderNodes = (nodesObj) => [1, 3, 5, 7, 9].map((i) => {
+    const n = nodesObj[i];
+    const isStar = i === 9;
+    return `<div class="tree-node ${isStar ? 'star' : ''}">
+      <strong>Nv.${i}${isStar ? ' (Topo)' : ''}: ${n.name}</strong><br>${n.summary}
+    </div>`;
+  }).join('');
+
+  // Diretriz de Design: na classe base mostra os ramos atuais (Nv.1 a 9) e os nomes das duas classes de Prestigio (Nv.10)
+  const html = `
+    <div class="tree-root-box">
+      <strong>Nv.0 (${cls.name}): ${cls.baseSkill.name}</strong><br>
+      <small>${cls.baseSkill.desc}</small><br>
+      <small style="color:#9ed6ff">Defesa Inicial: <strong>${cls.baseDefenseSkill.name}</strong> (${cls.baseDefenseSkill.mp} MP)</small>
+    </div>
+    <div class="tree-cols">
+      <div class="tree-col">
+        <div class="tree-col-head">${bA.name}<br><small>${bA.tag}</small></div>
+        ${renderNodes(bA.nodes)}
+      </div>
+      <div class="tree-col">
+        <div class="tree-col-head">${bB.name}<br><small>${bB.tag}</small></div>
+        ${renderNodes(bB.nodes)}
+      </div>
+    </div>
+    <div class="tree-divider">Nv.10: Evolucao de Classe de Prestigio</div>
+    <div class="tree-cols">
+      <div class="tree-col">
+        <div class="tree-col-head">${pA.name}<br><small>${pA.branches.A.name} / ${pA.branches.B.name}</small></div>
+      </div>
+      <div class="tree-col">
+        <div class="tree-col-head">${pB.name}<br><small>${pB.branches.A.name} / ${pB.branches.B.name}</small></div>
+      </div>
+    </div>
+  `;
+  openModal(
+    `Arvore da Classe: ${cls.name}`,
+    html,
+    [{ label: 'Fechar', cls: 'btn-primary', onClick: closeModal }],
+    { isDismissible: true }
+  );
 }
 
 function isClassUnlocked(cls) {
@@ -1684,6 +1813,11 @@ function openClassUnlockModal(cls) {
         },
       });
     }
+    actions.unshift({
+      label: 'Ver Arvore Completa (5 Oficios)',
+      cls: 'btn-secondary',
+      onClick: () => openClassPreviewTreeModal(cls),
+    });
     actions.push({
       label: cls.unlock.tempBetaPriceLabel ? 'Fechar' : 'Entendi',
       cls: cls.unlock.tempBetaPriceLabel ? 'btn-secondary' : 'btn-primary',
@@ -1694,8 +1828,9 @@ function openClassUnlockModal(cls) {
       `<p>${cls.unlock.desc}</p>
        <p><strong>Progresso:</strong> ${doneCount}/${reqClasses.length} classes concluidas no 10o Andar:</p>
        ${checklistHtml}
-       <p>O Campones e mais fraco e nao evolui para Prestigio, mas possui uma <strong>Arvore de 5 Oficios em Escada</strong> ate o Nv.20.</p>`,
-      actions
+       <p>O Campones evolui em uma <strong>Arvore de 5 Oficios em Escada</strong> e desperta a Transcendencia <strong>Heroi do Povo</strong> no Nv.20.</p>`,
+      actions,
+      { isDismissible: true }
     );
     return;
   }
@@ -1734,8 +1869,14 @@ function openClassUnlockModal(cls) {
           renderMenu();
         },
       },
+      {
+        label: `Inspecionar Arvore de ${cls.name}`,
+        cls: 'btn-secondary',
+        onClick: () => openClassPreviewTreeModal(cls),
+      },
       { label: 'Fechar', cls: 'btn-secondary', onClick: closeModal },
-    ]
+    ],
+    { isDismissible: true }
   );
 }
 
@@ -1746,7 +1887,14 @@ function renderMenu() {
   if ($('btn-sound-menu')) $('btn-sound-menu').textContent = `SOM: ${sfx.enabled ? 'ON' : 'OFF'}`;
 
   const crownBox = $('master-crown-box');
-  if (crownBox) crownBox.classList.toggle('hidden', !hasMasterCrown());
+  if (crownBox) {
+    const showCrown = hasMasterCrown();
+    crownBox.classList.toggle('hidden', !showCrown);
+    const lblEl = crownBox.querySelector('.master-crown-label');
+    if (lblEl) {
+      lblEl.textContent = hasSupremeMasterCrown() ? 'COROA SOBERANA SUPREMA (10/10)' : 'COROA SOBERANA (9/9)';
+    }
+  }
   const conqAll = state.meta.conqueredFloor30Classes || [];
   const sealsCount = HERO_CLASSES.filter((c) => conqAll.includes(c.id)).length;
   const sealsPill = $('meta-seals-pill');
@@ -1782,7 +1930,7 @@ function renderMenu() {
       seal.className = 'class-conquest-seal';
       seal.title = `Selo de Conquista: ${cls.name} venceu o Andar 30!`;
       seal.setAttribute('aria-label', `Selo de Conquista Andar 30 de ${cls.name}`);
-      seal.textContent = '★';
+      seal.innerHTML = pxIconHtml('star_gold');
       spriteWrap.appendChild(seal);
     }
 
@@ -1791,7 +1939,7 @@ function renderMenu() {
     gBtn.className = `gender-swap-btn ${gender === 'f' ? 'is-f' : ''}`;
     gBtn.title = 'Trocar visual Masculino / Feminino (apenas estetico)';
     gBtn.setAttribute('aria-label', `Trocar visual de ${cls.name}`);
-    gBtn.textContent = gender === 'f' ? '♀' : '♂';
+    gBtn.innerHTML = pxIconHtml(gender === 'f' ? 'female_icon' : 'male_icon');
     gBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       sfx.click();
@@ -1828,8 +1976,20 @@ function renderMenu() {
       <div class="class-paths">${pathsTxt}</div>
       <div class="class-stats">HP ${cls.stats.hp} | MP ${cls.stats.mp} | ATQ ${cls.stats.atk}/MAG ${cls.stats.mag ?? cls.stats.atk} | DEF ${cls.stats.def}/DEFM ${cls.stats.mdef ?? cls.stats.def}</div>
     `;
+    const treeBtn = document.createElement('button');
+    treeBtn.type = 'button';
+    treeBtn.className = 'class-tree-peek-btn';
+    treeBtn.title = `Ver Arvore de Habilidades de ${cls.name}`;
+    treeBtn.setAttribute('aria-label', `Ver Arvore de ${cls.name}`);
+    treeBtn.innerHTML = `${pxIconHtml('tree_icon')}<span>ARVORE</span>`;
+    treeBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      openClassPreviewTreeModal(cls);
+    });
+
     card.appendChild(spriteWrap);
     card.appendChild(info);
+    card.appendChild(treeBtn);
 
     card.addEventListener('click', () => {
       sfx.click();
@@ -1865,7 +2025,8 @@ function renderMenu() {
     passiveOwned.forEach((rel) => {
       const chip = document.createElement('span');
       chip.className = 'relic-chip passive-chip';
-      chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=110" alt=""><span>${rel.name} (Passiva)</span>`;
+      const pLbl = (rel.maxLvl || 1) > 1 ? `${rel.name} Nv.${getRelicLevel(rel.id)}` : rel.name;
+      chip.innerHTML = `<img class="relic-chip-icon" src="assets/relics/${rel.id}.png?v=110" alt=""><span>${pLbl} (Passiva)</span>`;
       eq.appendChild(chip);
     });
   }
@@ -1911,7 +2072,22 @@ function renderForge() {
   const list = $('relic-list');
   list.innerHTML = '';
 
-  PERMANENT_RELICS.forEach((rel) => {
+  const forgeGroups = [
+    { title: 'Passivas Permanentes da Conta (0 Slots)', items: PERMANENT_RELICS.filter((r) => r.passiveAccount) },
+    { title: 'Reliquias de Combate: Iniciais', items: PERMANENT_RELICS.filter((r) => !r.passiveAccount && (r.unlockFloor || 0) === 0) },
+    { title: 'Marco de Desbloqueio: Andar 10+', items: PERMANENT_RELICS.filter((r) => !r.passiveAccount && r.unlockFloor === 10) },
+    { title: 'Marco de Desbloqueio: Andar 15+', items: PERMANENT_RELICS.filter((r) => !r.passiveAccount && r.unlockFloor === 15) },
+    { title: 'Marco de Desbloqueio: Andar 20+', items: PERMANENT_RELICS.filter((r) => !r.passiveAccount && r.unlockFloor === 20) },
+  ];
+
+  forgeGroups.forEach((grp) => {
+    if (!grp.items.length) return;
+    const div = document.createElement('div');
+    div.className = 'forge-tier-divider';
+    div.textContent = grp.title;
+    list.appendChild(div);
+
+    grp.items.forEach((rel) => {
     const owned = state.meta.ownedRelics.includes(rel.id);
     const unlocked = isRelicUnlocked(rel);
     const isPassiveAcc = Boolean(rel.passiveAccount);
@@ -1919,10 +2095,26 @@ function renderForge() {
     const passiveOn = unlocked && isPassiveAcc && owned;
     const lvl = getRelicLevel(rel.id);
     const maxLvl = rel.maxLvl || 1;
+    const nextGateFl = owned && lvl < maxLvl ? getRelicNextLevelGateFloor(rel, lvl + 1) : 0;
+    const nextGateLocked = nextGateFl > 0 && getHighestClearedFloor() < nextGateFl;
     const dynDesc = formatRelicForgeDesc(rel, owned, lvl);
+    let segBarHtml = '';
+    if (maxLvl > 1) {
+      const segs = [];
+      for (let s = 1; s <= maxLvl; s++) {
+        const gReq = getRelicNextLevelGateFloor(rel, s);
+        const isGated = gReq > 0 && getHighestClearedFloor() < gReq;
+        segs.push(`<span class="relic-lvl-seg ${owned && s <= lvl ? 'filled' : (isGated ? 'gated' : '')}"></span>`);
+      }
+      segBarHtml = `<div class="relic-lvl-bar" aria-hidden="true">${segs.join('')}</div>`;
+    }
     const lockNote = !unlocked
       ? `<span class="relic-lock-pill">Supere o Andar ${rel.unlockFloor} p/ liberar compra (${rel.cost} Almas)</span>`
-      : (passiveOn ? '<span class="relic-passive-pill">PASSIVA ATIVA (Nao ocupa slot!)</span>' : '');
+      : (nextGateLocked
+        ? `<span class="relic-lock-pill">Supere o Andar ${nextGateFl} p/ liberar Nv.${lvl + 1} a Nv.${maxLvl}</span>`
+        : (isPassiveAcc
+          ? `<span class="relic-passive-pill">${passiveOn ? 'PASSIVA ATIVA (Nao ocupa slot!)' : 'Passiva Permanente: 0 slots'}</span>`
+          : ''));
     const card = document.createElement('div');
     card.className = `relic-card ${equipped ? 'equipped' : ''} ${passiveOn ? 'passive-active' : ''} ${unlocked ? '' : 'locked-relic'}`;
     card.innerHTML = `
@@ -1930,6 +2122,7 @@ function renderForge() {
         <img class="relic-icon" src="assets/relics/${rel.id}.png?v=110" alt="${rel.name}">
         <div class="relic-card-text">
           <h4>${rel.name}${owned && maxLvl > 1 ? ` (Nv.${lvl}/${maxLvl})` : ''} ${equipped ? '[EQUIPADA]' : (passiveOn ? '[SEMPRE ATIVA]' : '')}</h4>
+          ${segBarHtml}
           <p>${dynDesc}</p>
           ${lockNote}
         </div>
@@ -1975,9 +2168,10 @@ function renderForge() {
         const upgCost = getRelicUpgradeCost(rel, lvl);
         const upgBtn = document.createElement('button');
         upgBtn.className = 'btn btn-sm btn-gold';
-        upgBtn.textContent = `Melhorar Nv.${lvl + 1} (${upgCost})`;
-        upgBtn.disabled = state.meta.souls < upgCost;
+        upgBtn.textContent = nextGateLocked ? `Nv.${lvl + 1} (Andar ${nextGateFl}+)` : `Melhorar Nv.${lvl + 1} (${upgCost})`;
+        upgBtn.disabled = nextGateLocked || state.meta.souls < upgCost;
         upgBtn.addEventListener('click', () => {
+          if (nextGateLocked || state.meta.souls < upgCost) return;
           state.meta.souls -= upgCost;
           state.meta.relicLevels = state.meta.relicLevels || {};
           state.meta.relicLevels[rel.id] = lvl + 1;
@@ -2023,6 +2217,7 @@ function renderForge() {
     }
     card.appendChild(btnBox);
     list.appendChild(card);
+    });
   });
 }
 
@@ -2205,6 +2400,7 @@ function startRun(bonusAdItem = null) {
     autoRevivesLeft: bonus.autoRevive,
     skeletonReviveUsed: false,
     adReviveUsedInRun: false,
+    adCampfireUsed: 0,
     floor: 1,
     floorMod: FLOOR_MODIFIERS[0],
     floorLongRests: 0,
@@ -2549,9 +2745,20 @@ function openPeasantCraftLevelModal(lvl) {
       if (!step) return;
       r.peasantCrafts[cr.id] = nextLvl;
       unlockTreeNode(lvl, step);
+      let trNote = '';
+      if (r.level >= 20 && r.cls.transcendence && !r.flags.has('peasant_hero_of_people')) {
+        if (r.cls.transcendence.passiveBonus) applyPassiveBonusToRun(r, r.cls.transcendence.passiveBonus);
+        r.flags.add('peasant_hero_of_people');
+        if (r.cls.transcendence.ultimate) {
+          r.ultimate = { ...r.cls.transcendence.ultimate };
+          r.ultCharge = MAX_ULT_CHARGE;
+        }
+        syncHeroCaps(r);
+        trNote = ' Transcendencia HEROI DO POVO + Ultimate Revolta da Aldeia desbloqueadas!';
+      }
       sfx.levelUp();
       closeModal();
-      setLog(`Campones Nv.${lvl}: ${cr.name} Nv.${nextLvl} (${step.name}) aprendido!`);
+      setLog(`Campones Nv.${lvl}: ${cr.name} Nv.${nextLvl} (${step.name}) aprendido!${trNote}`);
       processNextLevelUp();
     });
   });
@@ -2847,10 +3054,12 @@ function openTreeModal() {
 
     openModal(
       `Oficios do Campones (Nv.${r.level}/20)`,
-      `<div class="tree-root-box"><strong>Nv.0: ${cls.baseSkill.name}</strong><br><small>Sem prestigio: 20 escolhas livres em escada linear nos 5 oficios!</small></div>
+      `<div class="tree-root-box"><strong>Nv.0: ${cls.baseSkill.name}</strong><br><small>20 escolhas livres em escada nos 5 oficios + Transcendencia Nv.20!</small></div>
        <div class="peasant-grid">${colsHtml}</div>
-       ${detailsHtml}`,
-      [{ label: 'Fechar', cls: 'btn-primary', onClick: closeModal }]
+       ${detailsHtml}
+       ${cls.transcendence ? `<div class="tree-node ${r.flags.has('peasant_hero_of_people') ? 'unlocked' : ''} star"><strong>Nv.20 (${cls.transcendence.name}):</strong> ${cls.transcendence.summary}</div>` : ''}`,
+      [{ label: 'Fechar', cls: 'btn-primary', onClick: closeModal }],
+      { isDismissible: true }
     );
     return;
   }
@@ -2948,8 +3157,7 @@ function getFloorRefineMult() {
 
 function getUpgradeCost(item) {
   if (isCosmicEquip(item)) {
-    // Custo late game pesado p/ drenar Gold acumulado: comeca em 890g e escala ate 5400g no +5!
-    const cosmicSteps = [890, 1480, 2350, 3600, 5400];
+    const cosmicSteps = [750, 1250, 1850, 2600, 3500];
     const stepBase = cosmicSteps[Math.min(cosmicSteps.length - 1, item.upgradeLvl || 0)];
     return Math.round(stepBase * getFloorRefineMult());
   }
@@ -3166,17 +3374,40 @@ function openEquipModal() {
     });
   });
 
+  if (isModalPeekActive()) {
+    document.querySelectorAll('#modal-body .bp-equip-btn, #modal-body .bp-use-btn, #modal-body .bp-drop-btn, #modal-body .bp-enchant-btn').forEach((b) => {
+      b.disabled = true;
+    });
+  }
+
   document.querySelectorAll('.bp-drop-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (isModalPeekActive()) return;
       const idx = Number(btn.dataset.idx);
       const item = r.backpack[idx];
       if (!item) return;
-      const hadQty = getItemQty(item);
-      removeOneFromBackpack(r, idx);
-      sfx.click();
-      setLog(`Descartou ${hadQty > 1 ? '1x ' : ''}${item.name} da mochila.`);
-      updateGameUI();
-      openEquipModal();
+      const needsConfirm = (item.itemKind === 'equip' && (item.rarity || 0) >= 2) || item.itemKind === 'crystal';
+      const doTrash = () => {
+        const hadQty = getItemQty(item);
+        removeOneFromBackpack(r, idx);
+        sfx.click();
+        setLog(`Descartou ${hadQty > 1 ? '1x ' : ''}${item.name} da mochila.`);
+        updateGameUI();
+        openEquipModal();
+      };
+      if (needsConfirm) {
+        openModal(
+          'Confirmar Descarte Permanente',
+          `<p>Tem certeza que deseja descartar permanentemente <strong>${item.name}${item.upgradeLvl ? ` +${item.upgradeLvl}` : ''}</strong>?</p>`,
+          [
+            { label: 'Descartar Item', cls: 'btn-primary', onClick: () => { closeModal(); doTrash(); } },
+            { label: 'Cancelar', cls: 'btn-secondary', onClick: () => { closeModal(); openEquipModal(); } },
+          ],
+          { isDismissible: true }
+        );
+        return;
+      }
+      doTrash();
     });
   });
 }
@@ -3706,7 +3937,7 @@ function enterRoom(room, { isTeleport = false } = {}) {
     case ROOM_TYPES.ENCHANTER: room.cleared = true; setLog('Sala vazia.'); updateGameUI(); break;
     case ROOM_TYPES.TRAP: sfx.trapSpring(); vfx.addTrauma(0.22); triggerTrapEvent(room); break;
     case ROOM_TYPES.TREASURE: sfx.treasure(); vfx.spawnEffect('coin_burst', hPtRoom.x, hPtRoom.y, hPtRoom.x, hPtRoom.y); triggerTreasureEvent(room); break;
-    case ROOM_TYPES.RIDDLE: room.cleared = true; setLog('Sala vazia.'); updateGameUI(); break;
+    case ROOM_TYPES.RIDDLE: sfx.magic(); vfx.spawnEffect('prismatic', hPtRoom.x, hPtRoom.y, hPtRoom.x, hPtRoom.y); triggerRiddleEvent(room); break;
     case ROOM_TYPES.REST: sfx.heal(); vfx.spawnEffect('heal', hPtRoom.x, hPtRoom.y, hPtRoom.x, hPtRoom.y); triggerRestEvent(room); break;
     case ROOM_TYPES.ALTAR: sfx.playSkillSound('altar_enter', 'skull'); vfx.spawnEffect('shadow_combo', hPtRoom.x, hPtRoom.y, hPtRoom.x, hPtRoom.y); triggerAltarEvent(room); break;
     case ROOM_TYPES.MERCHANT: sfx.treasure(); vfx.spawnEffect('coin_burst', hPtRoom.x, hPtRoom.y, hPtRoom.x, hPtRoom.y); triggerMerchantEvent(room); break;
@@ -4499,9 +4730,11 @@ function summonElementalFor(element, forceAvatar = false, secondaryElement = nul
   const eff = getEffectiveStats(r);
   const offPower = Math.max(eff.atk, eff.mag);
   const el = normalizeType(element || 'fire');
-  const hpMult = 1 + (r.passives.summonHpPct || 0);
+  const lateHpMult = Math.pow(1.055, Math.max(0, (r.floor || 1) - 12));
+  const latePowMult = Math.pow(1.028, Math.max(0, (r.floor || 1) - 14));
+  const hpMult = (1 + (r.passives.summonHpPct || 0)) * lateHpMult;
   const earlyAtkMult = r.floor === 1 ? 0.80 : (r.floor === 2 ? 0.90 : 1.0);
-  const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult;
+  const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult * latePowMult;
 
   let sm;
   if (forceAvatar) {
@@ -4665,9 +4898,11 @@ function summonCustomCreature(kind) {
   const r = state.run;
   const eff = getEffectiveStats(r);
   const offPower = Math.max(eff.atk, eff.mag);
-  const hpMult = 1 + (r.passives.summonHpPct || 0);
+  const lateHpMult = Math.pow(1.055, Math.max(0, (r.floor || 1) - 12));
+  const latePowMult = Math.pow(1.028, Math.max(0, (r.floor || 1) - 14));
+  const hpMult = (1 + (r.passives.summonHpPct || 0)) * lateHpMult;
   const earlyAtkMult = r.floor === 1 ? 0.80 : (r.floor === 2 ? 0.90 : 1.0);
-  const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult;
+  const powMult = (1 + (r.passives.summonPower || 0)) * earlyAtkMult * latePowMult;
   const specs = {
     imp: { name: 'Diabrete', sprite: 'summon_imp', element: 'fire', dmgStyle: 'magic', hpBase: 10, hpFloor: 8, atkMult: 0.56, taunt: 0.26, sh: 0 },
     skeleton: { name: 'Esqueleto', sprite: 'summon_skeleton', element: 'cursed', dmgStyle: 'physical', hpBase: 14, hpFloor: 11, atkMult: 0.52, taunt: 0.44, sh: 3 },
@@ -4767,6 +5002,8 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   if (isHoly && e.evil && r.passives.holyVsEvil > 0) {
     otherMult *= (1 + r.passives.holyVsEvil);
   }
+  if (eff.weaponEffect === 'holy' && e.evil) otherMult *= 1.15;
+  if (eff.weaponEffect === 'stun' && (e.stunImmune || 0) > 0) otherMult *= 1.16;
 
   const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
   const totComboBonus = (r.passives.comboBonus || 0) + (eff.comboAdd || 0);
@@ -4777,7 +5014,7 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
     otherMult *= 1.35;
   }
   const missingPct = 1 - (r.hp / Math.max(1, r.maxHp));
-  if (r.flags.has('wl_blood_pact')) otherMult *= (1.28 + missingPct * 0.45);
+  if (r.flags.has('wl_blood_pact')) otherMult *= (1.22 + missingPct * 0.34);
   if (r.flags.has('bb_missing_hp_rage')) otherMult *= (1 + missingPct * 0.28);
   if (r.flags.has('bz_low_hp_vamp') && missingPct >= 0.50) {
     const selfDebs = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
@@ -4788,13 +5025,15 @@ function computeDamageHit(skill, enemyIdx, multOverride = null, forceCrit = fals
   }
 
   // 3. Defesa Efetiva do Alvo (Critico ignora bonus defensivo da variante Blindado, conforme Bulbapedia!)
-  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
+  const extraSkillPierce = (skill.type === 'curse_detonate' || skill.type === 'warlock_explode') ? 0.55 : 0;
+  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + extraSkillPierce + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (isCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
   const rawEnemyDef = (isCrit && e.visualVariant === 2) ? Math.max(0, targetDefStat - 2) : targetDefStat;
   let effDef = rawEnemyDef * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
   if ((e.acid || 0) > 0) effDef *= 0.74;
+  if (e.chill > 0 && eff.weaponEffect === 'chill') effDef *= 0.90;
 
   // 4. Redutor de Multiplos Alvos (Spread Move factor da Bulbapedia) quando atinge 2+ inimigos vivos ao mesmo tempo
   const tMode = skill.targetMode || 'single';
@@ -5166,7 +5405,7 @@ function executeSkill(skill, isUltimate = false) {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
       const hits = skill.hits || 2;
-      for (let i = 0; i < hits; i++) totalDmgAll += computeDamageHit(skill, tIdx, skill.mult, false, true).dmg;
+      for (let i = 0; i < hits; i++) totalDmgAll += computeDamageHit(skill, tIdx, skill.mult, true, true).dmg;
       vfx.spawnMultiHit(hPt.x, hPt.y, ePt.x, ePt.y, hits);
       if (e.bleed > 0 && e.hp > 0) {
         const burst = Math.round(e.bleed * (14 + r.floor * 5));
@@ -5253,7 +5492,7 @@ function executeSkill(skill, isUltimate = false) {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
       const deb = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
-      totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * (1 + deb * 0.4), false, true).dmg;
+      totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * (1 + deb * 0.32), false, false).dmg;
       vfx.spawnEffect('shadow_combo', hPt.x, hPt.y, ePt.x, ePt.y);
     });
     sfx.magic();
@@ -5291,7 +5530,7 @@ function executeSkill(skill, isUltimate = false) {
       targets.forEach((tIdx) => {
         const e = r.enemies[tIdx];
         const ePt = getEnemyPoint(tIdx);
-        totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * 1.25, true, true).dmg;
+        totalDmgAll += computeDamageHit(skill, tIdx, skill.mult * 1.20, true, false).dmg;
         e.burn = Math.max(e.burn, 3);
         vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
       });
@@ -5303,7 +5542,7 @@ function executeSkill(skill, isUltimate = false) {
       targets.forEach((tIdx) => {
         const e = r.enemies[tIdx];
         const ePt = getEnemyPoint(tIdx);
-        totalDmgAll += computeDamageHit(skill, tIdx, null, true, true).dmg;
+        totalDmgAll += computeDamageHit(skill, tIdx, null, true, false).dmg;
         if (e.hp > 0) e.burn = Math.max(e.burn, 3);
         vfx.spawnEffect('fire', hPt.x, hPt.y, ePt.x, ePt.y);
       });
@@ -5329,7 +5568,7 @@ function executeSkill(skill, isUltimate = false) {
   } else if (skill.type === 'warlock_ult') {
     const bloodCost = Math.max(1, Math.round(r.hp * 0.2));
     r.hp = Math.max(1, r.hp - bloodCost);
-    const sacBonus = 1 + r.summons.length * 0.45;
+    const sacBonus = 1 + r.summons.length * 0.35;
     r.summons = [];
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
@@ -5445,7 +5684,7 @@ function executeSkill(skill, isUltimate = false) {
     const hl = healHero((skill.healBase || 20) * (1 + eff.healPower));
     r.shield += sh;
     r.heroDebuffs = { poison: 0, burn: 0, bleed: 0, chill: 0 };
-    const shieldPulse = Math.round(r.shield * 0.30);
+    const shieldPulse = Math.round(r.shield * 0.22);
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
@@ -5476,7 +5715,8 @@ function executeSkill(skill, isUltimate = false) {
     vfx.addTrauma(0.85); vfx.addHitStop(6); sfx.ultimate();
     notes.push(`ULT MILAGRE SOLAR (+${hl} HP, +40 ESC, ${totalDmgAll} Sagrado)!`);
   } else if (skill.type === 'peasant_cauldron') {
-    const hl = healHero(r.maxHp * 0.30);
+    if (skill.shieldBase) r.shield += Math.round(skill.shieldBase * (1 + eff.healPower));
+    const hl = healHero(r.maxHp * (skill.id === 'ps_ult' ? 0.35 : 0.30));
     targets.forEach((tIdx) => {
       const e = r.enemies[tIdx];
       const ePt = getEnemyPoint(tIdx);
@@ -5928,7 +6168,7 @@ function executeSkill(skill, isUltimate = false) {
   }
 
   // Ritmo mobile legivel e agil: tempo exato do impacto e animacao antes das Evocacoes/Monstros agirem
-  const heroPauseMs = (transformed || isUltimate) ? 840 : 620;
+  const heroPauseMs = combatMs((transformed || isUltimate) ? 840 : 620);
   setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) runSummonsAttackPhase(); }, heroPauseMs);
 }
 
@@ -6042,7 +6282,7 @@ function runSummonsAttackPhase() {
       ensureValidTarget();
       updateGameUI();
     }, delay);
-    delay += 540;
+    delay += combatMs(540);
   });
 
   setTimeout(() => {
@@ -6052,7 +6292,7 @@ function runSummonsAttackPhase() {
     } else {
       enemyTurnPhase();
     }
-  }, delay + 110);
+  }, delay + combatMs(110));
 }
 
 // Fase dos Inimigos: DOTs + cada inimigo vivo age em sequencia (com chance de atingir Evocacoes!)
@@ -6152,7 +6392,7 @@ function enemyTurnPhase() {
     if (!state.run || state.run.mode !== 'combat' || combatSeq !== seq || state.run.hp <= 0) return;
     if (getLivingEnemyIndices().length === 0) {
       updateGameUI();
-      setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 760);
+      setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, combatMs(760));
       return;
     }
     if (step >= actors.length) {
@@ -6171,15 +6411,15 @@ function enemyTurnPhase() {
     updateGameUI();
     if (!state.run || state.run.mode !== 'combat' || combatSeq !== seq || r.hp <= 0) return;
     if (getLivingEnemyIndices().length === 0) {
-      setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, 520);
+      setTimeout(() => { if (state.run && state.run.mode === 'combat' && combatSeq === seq) winCombat(); }, combatMs(520));
       return;
     }
-    const actorPause = actors.length >= 3 ? 560 : 650;
+    const actorPause = combatMs(actors.length >= 3 ? 560 : 650);
     setTimeout(runNextActor, actorPause);
   };
 
   if (dotEvents.length > 0) {
-    setTimeout(runNextActor, 460);
+    setTimeout(runNextActor, combatMs(460));
   } else {
     runNextActor();
   }
@@ -7063,8 +7303,7 @@ function resetRunSkillsOnly(r, onComplete = null) {
 }
 
 function getRespecCost(r) {
-  // Custo alto late-game para drenar Gold acumulado nos andares avancados (Nv.20+)
-  return Math.round((1650 + (r.floor || 15) * 85) * (1 + (r.respecCount || 0) * 0.90));
+  return Math.round((950 + (r.floor || 15) * 45) * (1 + (r.respecCount || 0) * 0.85));
 }
 
 function triggerRespecEvent(room) {
@@ -7155,17 +7394,22 @@ function triggerRestEvent(room) {
       },
     },
     {
-      label: 'Descanso + Treino Completos (Ad)',
+      label: (r.adCampfireUsed || 0) >= MAX_CAMPFIRE_ADS_PER_RUN
+        ? `Fogueira Completa (Ad 0/${MAX_CAMPFIRE_ADS_PER_RUN} restantes na run)`
+        : `Completo (+${fullHp} HP, +${fullMp} MP, +2 ATQ/MAG, +1 DEF, +${fullXp} XP) [Ad ${MAX_CAMPFIRE_ADS_PER_RUN - (r.adCampfireUsed || 0)}/${MAX_CAMPFIRE_ADS_PER_RUN}]`,
       cls: 'btn-gold',
+      disabled: (r.adCampfireUsed || 0) >= MAX_CAMPFIRE_ADS_PER_RUN,
       onClick: async () => {
+        if ((r.adCampfireUsed || 0) >= MAX_CAMPFIRE_ADS_PER_RUN) return;
         const ok = await ads.showRewarded(`Fogueira Completa: +${fullHp} HP, +${fullMp} MP, +2 ATQ/MAG, +1 DEF/DEFM e +${fullXp} XP`);
         if (ok) {
+          r.adCampfireUsed = (r.adCampfireUsed || 0) + 1;
           r.hp = Math.min(r.maxHp, r.hp + fullHp); r.mp = Math.min(r.maxMp, r.mp + fullMp);
           r.baseAtk += 2; r.baseMag = (r.baseMag ?? r.baseAtk) + 2; r.baseDef += 1; r.baseMdef = (r.baseMdef ?? r.baseDef) + 1;
           const hPt = getHeroPoint(); playHeroAnim('cast', 26);
           vfx.spawnEffect('heal', hPt.x, hPt.y, hPt.x, hPt.y); vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
           sfx.levelUp();
-          finishEvent(room, `Fogueira Completa! +${fullHp} HP, +${fullMp} MP, +2 ATQ/MAG, +1 DEF/DEFM e +${fullXp} XP!`);
+          finishEvent(room, `Fogueira Completa (${r.adCampfireUsed}/${MAX_CAMPFIRE_ADS_PER_RUN} na run)! +${fullHp} HP, +${fullMp} MP, +2 ATQ/MAG, +1 DEF/DEFM e +${fullXp} XP!`);
           gainXp(fullXp);
         }
       },
@@ -7497,32 +7741,65 @@ function triggerTreasureEvent(room) {
 
 function triggerRiddleEvent(room) {
   const r = state.run;
-  const riddle = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
-  setEventUI('riddle', 'Estatua do Enigma', riddle.q, riddle.options.map((opt, idx) => ({
-    label: opt, cls: 'btn-primary',
+  if (!room.eventData) {
+    room.eventData = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
+  }
+  const rd = room.eventData;
+  const goldPrize = 22 + r.floor * 6;
+  const xpPrize = 34 + r.floor * 10;
+  const failDmg = Math.round(10 + r.floor * 3.5);
+  const hPt = getHeroPoint();
+  const choices = rd.options.map((opt, idx) => ({
+    label: `Responder: "${opt}"`,
+    cls: 'btn-primary',
     onClick: () => {
-      if (idx === riddle.answer) {
-        const xp = 34 + r.floor * 10; r.gold += 18; r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.5));
-        const hPt = getHeroPoint(); playHeroAnim('cast', 20);
-        vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y); vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y); sfx.treasure();
-        finishEvent(room, `Correto! +50% MP, +18 Ouro e +${xp} XP!`); gainXp(xp);
+      if (idx === rd.answer) {
+        r.gold += goldPrize;
+        r.mp = Math.min(r.maxMp, r.mp + Math.round(r.maxMp * 0.5));
+        const crys = rollRandomCrystal();
+        const added = addToBackpack(r, crys);
+        playHeroAnim('cast', 24);
+        vfx.spawnEffect('mana', hPt.x, hPt.y, hPt.x, hPt.y);
+        vfx.spawnEffect('coin_burst', hPt.x, hPt.y, hPt.x, hPt.y);
+        sfx.treasure();
+        if (!added) {
+          finishEvent(room, `Enigma decifrado! +${goldPrize}g, +${xpPrize} XP e ${crys.name}!`);
+          gainXp(xpPrize);
+          openBackpackFullSwapModal(crys, 'Premio da Esfinge');
+          return;
+        }
+        showLootToast(crys, `Enigma Decifrado (+${goldPrize}g)`);
+        finishEvent(room, `Enigma decifrado! Ganhou +${goldPrize}g, +50% MP, +${xpPrize} XP e ${crys.name}!`);
+        gainXp(xpPrize);
       } else {
-        const dmg = 14 + r.floor * 5; r.hp = Math.max(0, r.hp - dmg);
-        const hPt = getHeroPoint();
-        playHeroAnim('hurt', 22); vfx.spawnEffect('lightning', 352, 170, hPt.x, hPt.y); vfx.addTrauma(0.45); sfx.lightning();
-        addFloaterAt(`-${dmg}`, '#e33b4f', hPt.x, hPt.y, true);
-        if (r.hp <= 0) return handleHeroDeath();
-        finishEvent(room, `Errado! Raio arcano causou ${dmg} de dano.`);
+        r.hp = Math.max(1, r.hp - failDmg);
+        playHeroAnim('hurt', 22);
+        vfx.spawnEffect('lightning', 352, 170, hPt.x, hPt.y);
+        vfx.addTrauma(0.45);
+        sfx.lightning();
+        addFloaterAt(`-${failDmg} HP`, '#ff5c72', hPt.x, hPt.y, true);
+        finishEvent(room, `Resposta incorreta! A maldicao da Estatua tirou ${failDmg} HP.`);
       }
     },
-  })));
+  }));
+  choices.push({
+    label: 'Recuar em Seguranca (Sem Risco)',
+    cls: 'btn-secondary',
+    onClick: () => finishEvent(room, 'Voce respeitou o silencio da Estatua do Enigma e seguiu adiante.'),
+  });
+  setEventUI(
+    'riddle',
+    'Estatua do Enigma',
+    `"${rd.q}" (Acerto: +${goldPrize}g, +50% MP, +${xpPrize} XP e 1 Pedra de Encantamento | Erro: -${failDmg} HP)`,
+    choices
+  );
 }
 
 function triggerAltarEvent(room) {
   const r = state.run;
   const costHp = Math.round(r.maxHp * 0.28);
   const hPt = getHeroPoint();
-  setEventUI('altar', 'Altar Sombrio', 'O altar exige sangue em troca de poder ou reliquia.', [
+  setEventUI('altar', 'Altar Sombrio', 'O altar exige sangue em troca de poder permanente ou equipamento raro.', [
     {
       label: `Sacrificar ${costHp} HP por +4 ATQ/MAG`,
       cls: 'btn-hp',
@@ -7567,9 +7844,14 @@ function triggerAltarEvent(room) {
 
 function triggerFountainEvent(room) {
   const r = state.run;
-  setEventUI('fountain', 'Fonte Arcana', 'Agua luminosa preenche a fonte antiga.', [
+  const toxDmg = 12 + r.floor * 4;
+  setEventUI(
+    'fountain',
+    'Fonte Arcana',
+    `Agua luminosa instavel: 45% Cura (+45% HP e 100% MP) | 33% Bencao (+12 HP Max e +2 ATQ/MAG) | 22% Agua Toxica (-${toxDmg} HP).`,
+    [
     {
-      label: 'Beber da Fonte', cls: 'btn-primary',
+      label: 'Beber da Fonte (45% Cura | 33% Buff | 22% Dano)', cls: 'btn-primary',
       onClick: () => {
         const roll = Math.random();
         const hPt = getHeroPoint();
@@ -8036,20 +8318,22 @@ function handleHeroDeath(fromEnemyTurn = false) {
       },
     });
   }
-  const doubledSouls = Math.min(MAX_RUN_SOULS, r.soulsEarned * 2);
-  if (doubledSouls > r.soulsEarned) {
+  const d1Bonus = !state.meta.firstRunBonusClaimed ? FIRST_RUN_SOUL_BONUS : 0;
+  const baseTotalSouls = r.soulsEarned + d1Bonus;
+  const doubledSouls = Math.min(MAX_RUN_SOULS, r.soulsEarned * 2) + d1Bonus;
+  if (doubledSouls > baseTotalSouls) {
     actions.push({
-      label: `Dobrar Almas (+${doubledSouls}) (Ad)`,
+      label: `Dobrar Almas (+${doubledSouls} total) (Ad)`,
       cls: 'btn-secondary',
       onClick: async () => {
         closeModal();
         const ok = await ads.showRewarded(`Dobrar Almas (+${doubledSouls})`);
-        finishRun(ok ? doubledSouls : r.soulsEarned);
+        finishRun(ok ? Math.min(MAX_RUN_SOULS, r.soulsEarned * 2) : r.soulsEarned);
       },
     });
   }
   actions.push({
-    label: `Voltar a Taverna (+${r.soulsEarned} Almas)`,
+    label: `Voltar a Taverna (+${baseTotalSouls} Almas)`,
     cls: 'btn-secondary',
     onClick: async () => {
       closeModal();
@@ -8062,6 +8346,7 @@ function handleHeroDeath(fromEnemyTurn = false) {
     'Voce Caiu na Masmorra',
     `<p>Classe: <strong>${getHeroDisplayName()} (Nv.${r.level})</strong> | Andar ${r.floor}</p>
      <p>Almas Eternas coletadas: <strong>+${r.soulsEarned}/${MAX_RUN_SOULS}</strong></p>
+     ${d1Bonus > 0 ? `<div class="choice-mod"><strong>Bonus Unico de 1a Incursao: +${d1Bonus} Almas!</strong> (Total garantido: +${baseTotalSouls} Almas p/ forjar sua 1a reliquia!)</div>` : ''}
      <p class="muted-note">${r.adReviveUsedInRun ? 'Ressurreicao por anuncio ja utilizada nesta partida (limite: 1 por run).' : 'Voce pode ressuscitar assistindo anuncio apenas 1 vez por run.'}</p>`,
     actions
   );
@@ -8072,7 +8357,9 @@ function finishRun(soulsGain) {
   combatSeq += 1;
   vfx.clear();
   clearSavedRun();
-  const capped = Math.min(MAX_RUN_SOULS, Math.max(0, Math.round(soulsGain || 0)));
+  const d1Bonus = !state.meta.firstRunBonusClaimed ? FIRST_RUN_SOUL_BONUS : 0;
+  if (d1Bonus > 0) state.meta.firstRunBonusClaimed = true;
+  const capped = Math.min(MAX_RUN_SOULS, Math.max(0, Math.round(soulsGain || 0))) + d1Bonus;
   state.meta.souls += capped;
   writeSave(state.meta);
   state.run = null;
@@ -8117,8 +8404,8 @@ function estimateSkillDamage(skill, isUltimate = false) {
   const targetDefStat = dmgStyle === 'magic' ? (e.mdef ?? e.def) : e.def;
   let mult = skill.mult || 1;
   let atkType = getSkillAttackType(skill, eff);
-  let fullPierce = ['pierce', 'pierce_bleed', 'curse_detonate', 'paladin_ult', 'merc_ult', 'archmage_ult', 'evoker_ult', 'trickster_ult', 'necro_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'spirit_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'peasant_steal', 'berzerker_ult', 'totemic_ult'].includes(skill.type);
-  let forceCrit = ['ambush', 'paladin_ult', 'archmage_ult', 'trickster_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'berzerker_ult', 'totemic_ult'].includes(skill.type) || r.nextCritGuaranteed;
+  let fullPierce = ['pierce', 'pierce_bleed', 'paladin_ult', 'merc_ult', 'archmage_ult', 'evoker_ult', 'trickster_ult', 'necro_ult', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'spirit_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'peasant_steal', 'berzerker_ult', 'totemic_ult'].includes(skill.type);
+  let forceCrit = ['ambush', 'paladin_ult', 'merc_ult', 'archmage_ult', 'trickster_ult', 'warlock_explode', 'warlock_ult', 'hunter_ult', 'warden_ult', 'shaman_ult', 'priest_ult', 'alchemist_ult', 'mechanic_ult', 'peasant_cauldron', 'berzerker_ult', 'totemic_ult'].includes(skill.type) || r.nextCritGuaranteed;
 
   let hits = 1;
   const livingCount = getLivingEnemyIndices().length;
@@ -8148,15 +8435,15 @@ function estimateSkillDamage(skill, isUltimate = false) {
     mult *= 1.35;
   } else if (skill.type === 'curse_detonate') {
     const deb = (e.poison > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
-    mult *= (1 + deb * 0.4);
+    mult *= (1 + deb * 0.32);
   } else if (skill.type === 'assassin_combo') {
     if (e.stun > 0) { mult *= 1.9; fullPierce = true; }
     else if (e.poison > 0) { mult *= 1.2; }
     else if (e.bleed > 0) { mult *= 1.4; forceCrit = true; fullPierce = true; }
   } else if (skill.type === 'warlock_explode') {
-    if (r.summons.length > 0) mult *= 1.25;
+    if (r.summons.length > 0) mult *= 1.20;
   } else if (skill.type === 'warlock_ult') {
-    mult *= (1 + r.summons.length * 0.45);
+    mult *= (1 + r.summons.length * 0.35);
   } else if (skill.type === 'hunter_cycle_ammo') {
     const cycle = ['fire', 'water', 'lightning', 'poison'];
     atkType = cycle[(cycle.indexOf(r.hunterAmmo || 'fire') + 1) % cycle.length];
@@ -8186,6 +8473,8 @@ function estimateSkillDamage(skill, isUltimate = false) {
   const stabMult = getHeroStabMult(atkType, eff);
   const isHoly = atkType === 'holy' || skill.holy || eff.weaponEffect === 'holy' || eff.enchantEffects.has('holy');
   if (isHoly && e.evil && r.passives.holyVsEvil > 0) otherMult *= (1 + r.passives.holyVsEvil);
+  if (eff.weaponEffect === 'holy' && e.evil) otherMult *= 1.15;
+  if (eff.weaponEffect === 'stun' && (e.stunImmune || 0) > 0) otherMult *= 1.16;
 
   const negCount = (e.poison > 0 ? 1 : 0) + (e.stun > 0 ? 1 : 0) + (e.bleed > 0 ? 1 : 0) + (e.burn > 0 ? 1 : 0) + (e.chill > 0 ? 1 : 0) + ((e.acid || 0) > 0 ? 1 : 0);
   const totEstCombo = (r.passives.comboBonus || 0) + (eff.comboAdd || 0);
@@ -8196,7 +8485,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
     otherMult *= 1.35;
   }
   const missEst = 1 - (r.hp / Math.max(1, r.maxHp));
-  if (r.flags.has('wl_blood_pact')) otherMult *= (1.28 + missEst * 0.45);
+  if (r.flags.has('wl_blood_pact')) otherMult *= (1.22 + missEst * 0.34);
   if (r.flags.has('bb_missing_hp_rage')) otherMult *= (1 + missEst * 0.28);
   if (r.flags.has('bz_low_hp_vamp') && missEst >= 0.50) {
     const sDeb = Object.values(r.heroDebuffs || {}).filter((v) => v > 0).length;
@@ -8208,13 +8497,15 @@ function estimateSkillDamage(skill, isUltimate = false) {
 
   const warDrumsEst = (r.flags.has('tot_war_drums') && (r.summons || []).some((s) => s && s.hp > 0 && s.kind === 'totem_war')) ? 0.40 : 0;
   const critMult = forceCrit ? (1.50 + (r.passives.critMultBonus || 0) + (eff.critMultAdd || 0) + warDrumsEst) : 1.0;
-  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + (hasLinkPact ? 0.25 : 0));
+  const extraEstPierce = (skill.type === 'curse_detonate' || skill.type === 'warlock_explode') ? 0.55 : 0;
+  let pierce = fullPierce ? 1 : Math.min(0.95, eff.armorPierce + (skill.pierceBonus || 0) + extraEstPierce + (hasLinkPact ? 0.25 : 0));
   if (eff.weaponEffect === 'lightning') pierce = Math.min(0.95, pierce + 0.25);
   if (forceCrit && r.flags.has('rg_crit_pierce')) pierce = Math.min(0.95, pierce + 0.35);
   const rawEnemyDef = (forceCrit && e.visualVariant === 2) ? Math.max(0, targetDefStat - 2) : targetDefStat;
   let effDef = rawEnemyDef * (1 - pierce);
   if (e.poison > 0 && r.flags.has('rg_corrosive')) effDef *= 0.65;
   if ((e.acid || 0) > 0) effDef *= 0.74;
+  if (e.chill > 0 && eff.weaponEffect === 'chill') effDef *= 0.90;
 
   const tMode = skill.targetMode || 'single';
   const hitTargets = tMode === 'all' ? livingCount : (tMode === 'multi2' ? Math.min(2, livingCount) : 1);
@@ -8236,7 +8527,7 @@ function estimateSkillDamage(skill, isUltimate = false) {
   });
   if (skill.type === 'priest_dome') {
     const sh = Math.round((skill.shieldBase || 28) * (1 + eff.healPower));
-    perHit += Math.round((r.shield + sh) * 0.30 * typeMatch.mult);
+    perHit += Math.round((r.shield + sh) * 0.22 * typeMatch.mult);
   }
 
   const label = hits > 1 ? `~${perHit}x${hits}` : `~${perHit}`;
@@ -8305,8 +8596,14 @@ function updateGameUI() {
 
   const isCombat = r.mode === 'combat';
   if ($('game-top-hud')) $('game-top-hud').classList.toggle('in-combat-slim', isCombat);
+  if ($('btn-open-tree')) $('btn-open-tree').innerHTML = `${pxIconHtml('tree_icon')} ARVORE`;
   if ($('btn-open-equip')) $('btn-open-equip').innerHTML = `${pxIconHtml('bag_icon')} MOCHILA`;
   if ($('btn-open-types')) $('btn-open-types').innerHTML = `${pxIconHtml('book_icon')} TIPOS`;
+  if ($('btn-combat-speed')) {
+    const sp2 = state.meta && state.meta.combatSpeed === 2;
+    $('btn-combat-speed').classList.toggle('fast-2x', Boolean(sp2));
+    $('btn-combat-speed').innerHTML = `${pxIconHtml('speed_icon')} ${sp2 ? '2x' : '1x'}`;
+  }
   $('room-banner').classList.toggle('hidden', isCombat);
   $('enemy-plates-wrap').classList.toggle('hidden', !isCombat);
   $('pkmn-hero-plate').classList.toggle('hidden', !isCombat);
@@ -8526,9 +8823,11 @@ function updateGameUI() {
             ? `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Cura sua Vida, ergue Barreira e dispara todo turno.`
             : `Tipo ${tName} | ATQ ${sm.atk} | HP ${sm.hp}/${sm.maxHp} | Ataca automaticamente todo turno e divide os ataques inimigos.`);
         return `<div class="summon-chip tt-trigger" data-tt-kind="summon" data-tt-title="${sm.name}" data-tt-detail="${detail}">
-          <span class="summon-chip-name">${shortName}</span>
+          <div class="summon-chip-top">
+            <span class="summon-chip-name">${shortName}</span>
+            <span class="summon-chip-hp">${sm.hp}/${sm.maxHp}</span>
+          </div>
           <div class="summon-hp-track"><div class="summon-hp-fill" style="width:${pct}%"></div></div>
-          <span class="summon-chip-hp">${sm.hp}/${sm.maxHp}</span>
         </div>`;
       }).join('');
     } else {
@@ -8558,7 +8857,7 @@ function updateGameUI() {
       $('btn-cycle-target').innerHTML = `${pxIconHtml('target_icon')} ALVO ${selOrder}/${livEnemies.length}`;
     }
     if ($('cmd-status')) {
-      $('cmd-status').innerHTML = `${pxIconHtml('bag_icon')} EQUIP`;
+      $('cmd-status').innerHTML = `${pxIconHtml('bag_icon')} MOCHILA (${r.backpack.length}/${MAX_BACKPACK})`;
     }
     if ($('cmd-flee')) {
       $('cmd-flee').disabled = Boolean(r.isBoss || r.turnLock);
@@ -9046,15 +9345,134 @@ function renderMinimap() {
   ctx.restore();
 }
 
-function openModal(title, htmlBody, actions) {
+const modalStack = [];
+let currentModalDismissible = false;
+let currentModalIsPeek = false;
+
+function isModalPeekActive() {
+  return currentModalIsPeek;
+}
+
+function shouldOfferBuildPeekBar(title, opts = {}) {
+  if (opts.isPeek) return false;
+  if (typeof opts.showPeekBar === 'boolean') return opts.showPeekBar;
+  if (!state || !state.run) return false;
+  const t = String(title || '');
+  return (
+    t.startsWith('Nivel ') ||
+    t.startsWith('NIVEL 20') ||
+    t.startsWith('Campones Nv.') ||
+    t.startsWith('Limite de ') ||
+    t.startsWith('Item Encontrado') ||
+    t.startsWith('Recompensa do Chefe') ||
+    t.startsWith('MEGA BAU') ||
+    t.startsWith('CHEFE SECRETO') ||
+    t.startsWith('Mochila Cheia') ||
+    t.startsWith('Ferreiro') ||
+    t.startsWith('Aplicar Encantamento')
+  );
+}
+
+function pushCurrentModalAndPeek(openPeekFn) {
+  if (!state || !state.run) return;
+  const secCard = $('modal-secondary-card');
+  const secBody = $('modal-sec-body');
+  const bodyEl = $('modal-body');
+  const actEl = $('modal-actions');
+
+  const bodyFrag = document.createDocumentFragment();
+  while (bodyEl.firstChild) bodyFrag.appendChild(bodyEl.firstChild);
+
+  const actFrag = document.createDocumentFragment();
+  while (actEl.firstChild) actFrag.appendChild(actEl.firstChild);
+
+  const secFrag = document.createDocumentFragment();
+  const hadSec = Boolean(secCard && !secCard.classList.contains('hidden'));
+  if (hadSec && secBody) {
+    while (secBody.firstChild) secFrag.appendChild(secBody.firstChild);
+  }
+
+  modalStack.push({
+    title: $('modal-title').textContent,
+    secTitle: $('modal-sec-title') ? $('modal-sec-title').textContent : '',
+    hadSec,
+    bodyFrag,
+    actFrag,
+    secFrag,
+    dismissible: currentModalDismissible,
+    showPeekBar: Boolean($('modal-peek-bar') && !$('modal-peek-bar').classList.contains('hidden')),
+  });
+
+  currentModalIsPeek = true;
+  openPeekFn();
+}
+
+function renderModalPeekBar(show) {
+  const bar = $('modal-peek-bar');
+  if (!bar) return;
+  if (!show) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <span class="modal-peek-lbl">Consultar:</span>
+    <button type="button" class="modal-peek-btn" data-peek="tree">${pxIconHtml('tree_icon')} Arvore</button>
+    <button type="button" class="modal-peek-btn" data-peek="bag">${pxIconHtml('bag_icon')} Mochila</button>
+    <button type="button" class="modal-peek-btn" data-peek="types">${pxIconHtml('book_icon')} Tipos</button>
+  `;
+  bar.querySelector('[data-peek="tree"]').addEventListener('click', () => {
+    sfx.click();
+    pushCurrentModalAndPeek(() => openTreeModal());
+  });
+  bar.querySelector('[data-peek="bag"]').addEventListener('click', () => {
+    sfx.click();
+    pushCurrentModalAndPeek(() => openEquipModal());
+  });
+  bar.querySelector('[data-peek="types"]').addEventListener('click', () => {
+    sfx.click();
+    pushCurrentModalAndPeek(() => openTypeChartModal());
+  });
+}
+
+function openModal(title, htmlBody, actions, opts = {}) {
   hideTooltip();
+  if (!currentModalIsPeek && !opts.preserveStack) {
+    modalStack.length = 0;
+  }
+  const isPeekNow = Boolean(currentModalIsPeek || opts.isPeek);
+  currentModalIsPeek = isPeekNow;
+  const infoTitles = [
+    'Arvore de Habilidades',
+    'Oficios do Campones',
+    'Arvore da Classe',
+    'Tabela de Tipos',
+    'Intencoes e Detalhes',
+    'Equipamentos e Mochila',
+    'Configuracoes',
+    'Pausar Partida',
+  ];
+  currentModalDismissible = Boolean(
+    isPeekNow ||
+    opts.isDismissible ||
+    infoTitles.some((prefix) => String(title || '').startsWith(prefix))
+  );
+
   const secCard = $('modal-secondary-card');
   if (secCard) secCard.classList.add('hidden');
   $('modal-title').textContent = title;
-  $('modal-body').innerHTML = htmlBody;
+  renderModalPeekBar(shouldOfferBuildPeekBar(title, { ...opts, isPeek: isPeekNow }));
+  const peekNote = isPeekNow
+    ? '<div class="choice-mod" style="margin-bottom:4px"><strong>Modo Consulta Rapida:</strong> sua escolha anterior esta salva abaixo. Toque em Voltar para retomar.</div>'
+    : '';
+  $('modal-body').innerHTML = peekNote + htmlBody;
   const actEl = $('modal-actions');
   actEl.innerHTML = '';
-  actions.forEach((a) => {
+  const finalActions = isPeekNow
+    ? [{ label: 'Voltar para Escolha Anterior', cls: 'btn-gold', onClick: closeModal }]
+    : actions;
+  finalActions.forEach((a) => {
     const btn = document.createElement('button');
     btn.className = `btn ${a.cls || 'btn-secondary'}`;
     btn.textContent = a.label;
@@ -9066,6 +9484,36 @@ function openModal(title, htmlBody, actions) {
 }
 
 function closeModal() {
+  if (modalStack.length > 0) {
+    const prev = modalStack.pop();
+    currentModalIsPeek = modalStack.length > 0;
+    currentModalDismissible = prev.dismissible;
+    $('modal-title').textContent = prev.title;
+    const bodyEl = $('modal-body');
+    bodyEl.innerHTML = '';
+    bodyEl.appendChild(prev.bodyFrag);
+    const actEl = $('modal-actions');
+    actEl.innerHTML = '';
+    actEl.appendChild(prev.actFrag);
+    const secCard = $('modal-secondary-card');
+    const secBody = $('modal-sec-body');
+    if (secCard) {
+      if (prev.hadSec && secBody) {
+        if ($('modal-sec-title')) $('modal-sec-title').textContent = prev.secTitle;
+        secBody.innerHTML = '';
+        secBody.appendChild(prev.secFrag);
+        secCard.classList.remove('hidden');
+      } else {
+        secCard.classList.add('hidden');
+      }
+    }
+    renderModalPeekBar(prev.showPeekBar);
+    $('modal-overlay').classList.remove('hidden');
+    return;
+  }
+  currentModalIsPeek = false;
+  currentModalDismissible = false;
+  renderModalPeekBar(false);
   const secCard = $('modal-secondary-card');
   if (secCard) secCard.classList.add('hidden');
   $('modal-overlay').classList.add('hidden');
@@ -9110,6 +9558,7 @@ function animationLoop() {
       summonAnims: state.summonAnims,
       vfx,
       lowHp: state.run.hp / state.run.maxHp <= 0.25,
+      reducedMotion: Boolean(state.meta && state.meta.reducedMotion),
     };
     if (state.run.mode === 'combat') drawBattleScene(canvas, payload, state.animTick);
     else drawExploreScene(canvas, payload, state.animTick);
@@ -9366,8 +9815,42 @@ function openLegalModal(tab = 'privacy') {
   );
 }
 
+function syncMotionAndSpeedPrefs() {
+  const sp = state.meta && state.meta.combatSpeed === 2 ? 2 : 1;
+  const rm = Boolean(state.meta && state.meta.reducedMotion);
+  vfx.speedMult = sp;
+  vfx.reducedMotion = rm;
+  document.body.classList.toggle('reduced-motion', rm);
+  if ($('btn-combat-speed')) {
+    $('btn-combat-speed').classList.toggle('fast-2x', sp === 2);
+    $('btn-combat-speed').innerHTML = `${pxIconHtml('speed_icon')} ${sp === 2 ? '2x' : '1x'}`;
+  }
+}
+
+function toggleCombatSpeed() {
+  state.meta.combatSpeed = state.meta.combatSpeed === 2 ? 1 : 2;
+  writeSave(state.meta);
+  syncMotionAndSpeedPrefs();
+  sfx.click();
+  if (state.run) updateGameUI();
+}
+
 function openSettingsModal() {
+  const isFast = state.meta.combatSpeed === 2;
+  const isRed = Boolean(state.meta.reducedMotion);
   const bodyHtml = `
+    <div class="settings-group">
+      <div class="settings-group-title">Ergonomia, Ritmo e Conforto Visual</div>
+      <div class="settings-row">
+        <span>Velocidade de Combate</span>
+        <button id="set-combat-speed" class="btn btn-sm settings-toggle ${isFast ? 'btn-gold' : 'btn-secondary'}">${isFast ? '2x RAPIDO' : '1x NORMAL'}</button>
+      </div>
+      <div class="settings-row">
+        <span>Tremor de Tela e Flashes</span>
+        <button id="set-reduced-motion" class="btn btn-sm settings-toggle ${isRed ? 'btn-mp' : 'btn-hp'}">${isRed ? 'REDUZIDOS' : 'NORMAIS'}</button>
+      </div>
+    </div>
+
     <div class="settings-group">
       <div class="settings-group-title">Audio</div>
       <div class="settings-row">
@@ -9385,19 +9868,8 @@ function openSettingsModal() {
     </div>
 
     <div class="settings-group">
-      <div class="settings-group-title">Idioma (Em breve mais opcoes)</div>
-      <div class="lang-pills">
-        <span class="lang-pill active">Portugues (BR)</span>
-        <span class="lang-pill soon">English (Em breve)</span>
-        <span class="lang-pill soon">Espanol (Em breve)</span>
-        <span class="lang-pill soon">日本語 (Em breve)</span>
-        <span class="lang-pill soon">中文 (Em breve)</span>
-      </div>
-    </div>
-
-    <div class="settings-group">
       <div class="settings-group-title">Informacoes Legais e Suporte</div>
-      <div class="legal-meta">Cripta Infinita <strong>${GAME_VERSION}</strong> | Progresso salvo localmente neste dispositivo.</div>
+      <div class="legal-meta">Cripta Infinita <strong>${GAME_VERSION}</strong> | Idioma ativo: Portugues (BR) | Progresso salvo neste dispositivo.</div>
       <div class="menu-row">
         <button id="set-open-privacy" class="btn btn-sm btn-secondary">Privacidade</button>
         <button id="set-open-terms" class="btn btn-sm btn-secondary">Termos / Legal</button>
@@ -9408,8 +9880,19 @@ function openSettingsModal() {
 
   openModal('Configuracoes', bodyHtml, [
     { label: 'Fechar', cls: 'btn-primary', onClick: closeModal },
-  ]);
+  ], { isDismissible: true });
 
+  $('set-combat-speed').addEventListener('click', () => {
+    toggleCombatSpeed();
+    openSettingsModal();
+  });
+  $('set-reduced-motion').addEventListener('click', () => {
+    state.meta.reducedMotion = !state.meta.reducedMotion;
+    writeSave(state.meta);
+    syncMotionAndSpeedPrefs();
+    sfx.click();
+    openSettingsModal();
+  });
   $('set-audio-master').addEventListener('click', () => {
     sfx.toggle();
     if (sfx.enabled) sfx.click();
@@ -9447,9 +9930,19 @@ if ($('hud-portrait-box')) {
     }
   });
 }
-$('btn-open-equip').addEventListener('click', () => { sfx.click(); openEquipModal(); });
+if ($('btn-open-equip')) $('btn-open-equip').addEventListener('click', () => { sfx.click(); openEquipModal(); });
+if ($('btn-combat-speed')) $('btn-combat-speed').addEventListener('click', () => toggleCombatSpeed());
 $('btn-open-types').addEventListener('click', () => { sfx.click(); openTypeChartModal(); });
 $('btn-bag').addEventListener('click', () => { sfx.click(); openEquipModal(); });
+
+if ($('modal-overlay')) {
+  $('modal-overlay').addEventListener('click', (ev) => {
+    if (ev.target === $('modal-overlay') && currentModalDismissible) {
+      sfx.click();
+      closeModal();
+    }
+  });
+}
 
 // Interacoes do minimapa: Zoom (scroll do mouse / pinca touch), arraste (pan) e clique/toque para andar/teleportar
 const minimapEl = $('minimap');
@@ -9699,8 +10192,15 @@ if ($('skills-filter-bar')) {
 $('btn-ultimate').addEventListener('click', () => { if (state.run && state.run.ultimate) executeSkill(state.run.ultimate, true); });
 
 window.addEventListener('keydown', (ev) => {
+  if (!$('modal-overlay').classList.contains('hidden')) {
+    if (ev.key === 'Escape' && currentModalDismissible) {
+      ev.preventDefault();
+      sfx.click();
+      closeModal();
+    }
+    return;
+  }
   if (!state.run || !screens.game.classList.contains('active')) return;
-  if (!$('modal-overlay').classList.contains('hidden')) return;
   const k = ev.key.toLowerCase();
   if (state.run.mode === 'explore') {
     if (k === 'arrowup' || k === 'w') moveDir('N');
@@ -9714,11 +10214,26 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
+function hydrateStaticPixelIcons() {
+  document.querySelectorAll('.gear-btn').forEach((b) => { b.innerHTML = pxIconHtml('gear', 'lg'); });
+  const dirIcons = { N: 'arrow_up', S: 'arrow_down', W: 'arrow_left', E: 'arrow_right' };
+  document.querySelectorAll('.dpad-btn').forEach((b) => {
+    const ic = dirIcons[b.dataset.dir];
+    if (ic) b.innerHTML = pxIconHtml(ic, 'lg');
+  });
+  document.querySelectorAll('.dpad-center-stone').forEach((el) => { el.innerHTML = pxIconHtml('diamond_gem'); });
+}
+
 async function boot() {
+  hydrateStaticPixelIcons();
+  syncMotionAndSpeedPrefs();
   await preloadAllSprites();
   ads.init();
   renderMenu();
   requestAnimationFrame(animationLoop);
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js?v=143').catch(() => {});
+  }
 
   // Inicia musica ambiente/bioma no primeiro toque/clique (regra de autoplay iOS/mobile + desktop)
   const unlockAudio = () => {
